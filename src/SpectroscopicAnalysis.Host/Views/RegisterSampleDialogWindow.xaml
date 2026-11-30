@@ -138,6 +138,8 @@
                         <StackPanel Grid.Column="1" Margin="8,0,0,0">
                             <TextBox Text="{Binding AlloyType, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Text="{Binding AlloyTypeError}" Style="{StaticResource FieldError}" />
+                            <!-- 原铝判定约定提示：AlloyType 以"原铝"开头即按 GB/T 1196-2023 自动定级判定 -->
+                            <TextBlock Text="原铝样填“原铝”开头即按 GB/T 1196 自动定级判定" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>

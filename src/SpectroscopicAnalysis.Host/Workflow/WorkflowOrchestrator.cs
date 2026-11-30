@@ -718,21 +718,43 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
     /// 测定/校正浓度与系数版本待 GNR 真实协议的元素强度解析接入后回填（Stub 阶段为 null）。
     /// 仅生产样归档——表外键引用 Production_Sample（任务清单：生产样分析归档）；SCT 样审计在 SCT_OperationLog。
     /// 激发失败不归档（无结果数据）。归档失败进错误链，不阻断流程收尾。
+    /// 成分判定：原铝样（AlloyType 以"原铝"开头）且元素浓度就绪时按 GB/T 1196-2023 自动定级判定（Correction 模块），
+    /// 不合格 IsPass=false；浓度未就绪（Stub/GNR 未接入）维持 IsPass=true，接入后自动生效。
     /// </summary>
-    private void ArchiveSparkResult(string sampleId, SparkResult spark)
+    private void ArchiveSparkResult(string sampleId, SparkResult spark, IReadOnlyDictionary<string, double>? elementConcentrations = null)
     {
-        if (!spark.Success || !_production.GetAll().Any(s => s.SampleId == sampleId))
+        var productionSample = _production.GetAll().FirstOrDefault(s => s.SampleId == sampleId);
+        if (!spark.Success || productionSample is null)
         {
             return;
         }
 
         try
         {
+            // 成分标准判定（仅原铝样；浓度未就绪时不判定）
+            bool isPass = true;
+            if (elementConcentrations is not null
+                && (productionSample.AlloyType ?? string.Empty).StartsWith(Correction.CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+            {
+                var evaluation = Correction.CompositionStandardEvaluator.EvaluateRawAluminum(elementConcentrations);
+                isPass = evaluation.IsPass;
+                if (!evaluation.IsPass)
+                {
+                    // 失败明细进全流程日志（Analysis_Result 无备注列，不做表结构变更）
+                    _systemLog.Log("设备操作",
+                        $"原铝判定不合格（GB/T 1196）：{string.Join("；", evaluation.FailedItems)}（样品 {sampleId}）");
+                }
+                else
+                {
+                    _systemLog.Log("设备操作", $"原铝自动定级：{evaluation.Grade}（GB/T 1196-2023，样品 {sampleId}）");
+                }
+            }
+
             _production.InsertResult(new AnalysisResult
             {
                 SampleId = sampleId,
                 RawIntensity = spark.RawIntensity,
-                IsPass = true,
+                IsPass = isPass,
                 ResultStatus = AnalysisResultStatus.Success,
                 OperationTime = DateTime.Now,
             });

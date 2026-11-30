@@ -22,18 +22,12 @@
             <Grid Margin="16,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 项目系统名称标题（顶栏最左侧） -->
-                <TextBlock Grid.Column="0" Text="Automated Sample Analysis System" VerticalAlignment="Center"
-                           FontSize="{DynamicResource FontSize.PageTitle}" FontWeight="SemiBold"
-                           Foreground="{DynamicResource Brush.Text.Primary}" Margin="0,0,24,0" />
-
                 <!-- 模式按钮组（静态占位，切换交互随功能阶段接入；置于顶栏最左侧；字体加大+间距加宽） -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <StackPanel.Resources>
                         <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
                             <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
@@ -46,7 +40,7 @@
                 </StackPanel>
 
                 <!-- 右侧状态/操作组（右对齐） -->
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                         <Ellipse Style="{StaticResource StatusDot}" Fill="{DynamicResource Brush.Status.Running}" />
                         <TextBlock Text="PLC" Style="{StaticResource Text.Caption}" Margin="6,0,0,0" VerticalAlignment="Center" />

@@ -127,8 +127,58 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 生产样：合金类型（必填；与类型标准样「关联合金」共用同一 VM 属性，按类型互斥显示） -->
+                <!-- 生产样：铝锭类型（必选；原铝/铸造铝合金/变形铝/压铸铝合金） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ProductionRow}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="铝锭类型*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" Margin="8,0,0,0"
+                                  ItemsSource="{Binding IngotCategoryOptions}"
+                                  SelectedItem="{Binding SelectedIngotCategory}" />
+                    </Grid>
+                </StackPanel>
+                <!-- 生产样：铸造铝合金二级合金代号（选定后 AlloyType 合成"铸造铝-代号"，判级按 GB/T 1173 匹配） -->
+                <StackPanel Orientation="Vertical" Margin="0,0,0,8">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCastingCategory}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="合金代号*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                            <ComboBox ItemsSource="{Binding CastingAlloyChoices}"
+                                      SelectedValue="{Binding SelectedCastingCode}"
+                                      SelectedValuePath="Code"
+                                      DisplayMemberPath="Display" />
+                            <TextBlock Text="{Binding AlloyTypeError}" Style="{StaticResource FieldError}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+                <!-- 生产样：合金类型（变形铝/压铸铝合金手填；原铝/铸造铝由下拉自动合成故隐藏） -->
+                <StackPanel Orientation="Vertical" Margin="0,0,0,8">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsTextAlloyCategory}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
@@ -138,8 +188,6 @@
                         <StackPanel Grid.Column="1" Margin="8,0,0,0">
                             <TextBox Text="{Binding AlloyType, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Text="{Binding AlloyTypeError}" Style="{StaticResource FieldError}" />
-                            <!-- 原铝判定约定提示：AlloyType 以"原铝"开头即按 GB/T 1196-2023 自动定级判定 -->
-                            <TextBlock Text="原铝样填“原铝”开头即按 GB/T 1196 自动定级判定" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>

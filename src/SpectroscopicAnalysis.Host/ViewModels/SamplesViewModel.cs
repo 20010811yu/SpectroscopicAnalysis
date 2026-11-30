@@ -895,10 +895,17 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     {
         OnPropertyChanged(nameof(RegCurrentRackOptions));
         OnPropertyChanged(nameof(RegRackFullHint));
+        OnPropertyChanged(nameof(RegIsCastingCategory));
+        OnPropertyChanged(nameof(RegIsTextAlloyCategory));
         // 切类型后已选架位若不在新编号空间（A01–E05 ↔ P01–P25）则清空，避免跨空间残留
         if (!string.IsNullOrEmpty(RegRackPosition) && !RegCurrentRackOptions.Contains(RegRackPosition, StringComparer.Ordinal))
         {
             RegRackPosition = null;
+        }
+        // 非生产样：铝锭类型合成的合金值不适用（SCT 样合金为手填关联），清空待手填/缺合金校验生效
+        if (TypeDisplayToKey(value) != SampleType.Production)
+        {
+            RegAlloyType = null;
         }
     }
 
@@ -908,6 +915,51 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
     [ObservableProperty]
     private string? _regAlloyType;
+
+    /// <summary>铝锭类型下拉选项（生产样注册专用）。</summary>
+    public IReadOnlyList<string> RegIngotCategoryOptions { get; } = Correction.CompositionStandards.IngotCategoryOptions;
+
+    /// <summary>铸造铝合金二级合金代号选项（Code+Display 对）。</summary>
+    public IReadOnlyList<(string Code, string Display)> RegCastingAlloyChoices { get; } =
+        Correction.CompositionStandards.CastingAlloyChoices;
+
+    /// <summary>铝锭类型（生产样必选；默认原铝，自动合成 RegAlloyType="原铝"）。</summary>
+    [ObservableProperty]
+    private string _regSelectedIngotCategory = Correction.CompositionStandards.RawAluminumAlloyPrefix;
+
+    /// <summary>铸造铝合金二级合金代号（仅铸造铝时显示/必选）。</summary>
+    [ObservableProperty]
+    private string? _regSelectedCastingCode;
+
+    /// <summary>铸造铝类别标记（驱动合金代号下拉行显隐）。</summary>
+    public bool RegIsCastingCategory =>
+        TypeDisplayToKey(RegSampleType) == SampleType.Production
+        && RegSelectedIngotCategory == Correction.CompositionStandards.CastingAlloyPrefix;
+
+    /// <summary>文本合金类别标记（变形铝/压铸铝合金：合金类型文本框手填）。</summary>
+    public bool RegIsTextAlloyCategory =>
+        TypeDisplayToKey(RegSampleType) == SampleType.Production
+        && RegSelectedIngotCategory is not (Correction.CompositionStandards.RawAluminumAlloyPrefix
+            or Correction.CompositionStandards.CastingAlloyPrefix);
+
+    partial void OnRegSelectedIngotCategoryChanged(string value)
+    {
+        OnPropertyChanged(nameof(RegIsCastingCategory));
+        OnPropertyChanged(nameof(RegIsTextAlloyCategory));
+        RegSelectedCastingCode = null;
+        // 原铝直接合成；铸造铝待代号选定后合成；文本类清空待手填
+        RegAlloyType = value == Correction.CompositionStandards.RawAluminumAlloyPrefix
+            ? Correction.CompositionStandards.RawAluminumAlloyPrefix
+            : string.Empty;
+    }
+
+    partial void OnRegSelectedCastingCodeChanged(string? value)
+    {
+        if (RegIsCastingCategory && !string.IsNullOrEmpty(value))
+        {
+            RegAlloyType = $"{Correction.CompositionStandards.CastingAlloyPrefix}-{value}";
+        }
+    }
 
     /// <summary>检查样兼任类型标准化样（勾选后同事务创建 TypeStd 孪生档案，编号 -T 后缀、同架位；合金必填）。</summary>
     [ObservableProperty]
@@ -1197,10 +1249,14 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         var type = TypeDisplayToKey(RegSampleType);
         if (type == SampleType.Production)
         {
-            // 生产样：编号/名称 + 分析方法 + 合金类型 + 架位（必填，注册即确定分析样货架位置）
+            // 生产样：编号/名称 + 分析方法 + 铝锭类型/合金 + 架位（必填，注册即确定分析样货架位置）
             if (string.IsNullOrWhiteSpace(RegAnalysisMethod))
             {
                 return "请选择分析方法";
+            }
+            if (RegIsCastingCategory && string.IsNullOrEmpty(RegSelectedCastingCode))
+            {
+                return "请选择合金代号";
             }
             if (string.IsNullOrWhiteSpace(RegAlloyType))
             {

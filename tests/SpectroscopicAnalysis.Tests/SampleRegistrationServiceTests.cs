@@ -120,6 +120,30 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
+    public async Task 生产样_铸造铝合法代号入库()
+    {
+        var error = await Create().RegisterAsync(MakeProductionForm(id: "P-C1", alloy: "铸造铝-ZL104"));
+        Assert.Null(error);
+        Assert.Equal("铸造铝-ZL104", _production.Store.Single(s => s.SampleId == "P-C1").AlloyType);
+    }
+
+    [Fact]
+    public async Task 生产样_铸造铝非法代号被拒()
+    {
+        var error = await Create().RegisterAsync(MakeProductionForm(id: "P-C2", alloy: "铸造铝-ABC999"));
+        Assert.Contains("铸造铝合金代号无法识别", error);
+        Assert.Empty(_production.Store.Where(s => s.SampleId == "P-C2"));
+    }
+
+    [Fact]
+    public async Task 生产样_原铝类别入库()
+    {
+        var error = await Create().RegisterAsync(MakeProductionForm(id: "P-C3", alloy: "原铝"));
+        Assert.Null(error);
+        Assert.Equal("原铝", _production.Store.Single(s => s.SampleId == "P-C3").AlloyType);
+    }
+
+    [Fact]
     public async Task 控样_架位厚度使用次数齐全时入库初始化并入队标准化()
     {
         var error = await Create().RegisterAsync(MakeSctForm(SampleType.SettingUp));

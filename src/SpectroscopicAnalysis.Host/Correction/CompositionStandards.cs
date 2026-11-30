@@ -13,6 +13,25 @@ public static class CompositionStandards
     /// <summary>铸造铝合金样在 AlloyType 中的类别前缀约定（如"铸造铝-ZL104"）：以该前缀开头按 GB/T 1173 按合金代号判定。</summary>
     public const string CastingAlloyPrefix = "铸造铝";
 
+    /// <summary>压铸铝合金样在 AlloyType 中的类别前缀约定（GB/T 15115，标准限值未录入，判级暂跳过）。</summary>
+    public const string DieCastingAlloyPrefix = "压铸铝";
+
+    /// <summary>注册表单"铝锭类型"选项（生产样专用；判级标准录入情况见 CategoryStandardNames）。</summary>
+    public static readonly IReadOnlyList<string> IngotCategoryOptions =
+        [RawAluminumAlloyPrefix, CastingAlloyPrefix, "变形铝", DieCastingAlloyPrefix];
+
+    /// <summary>铸造铝合金二级"合金代号"选项（Code+Display；ZL101H 注册显示别名 ZL101A）。</summary>
+    public static readonly IReadOnlyList<(string Code, string Display)> CastingAlloyChoices =
+    [
+        ("ZL101", "ZL101"),
+        ("ZL101H", "ZL101H(ZL101A)"),
+        ("AlSi7Mg", "AlSi7Mg"),
+        ("AlSi7MgE", "AlSi7MgE"),
+        ("AlSi10Mg", "AlSi10Mg"),
+        ("ZL104", "ZL104"),
+        ("ZL201", "ZL201"),
+    ];
+
     /// <summary>类别 → 判级标准号对照（GB/T 7999 方法标准之外）；限值表当前已录入原铝与铸造铝合金。</summary>
     public static readonly IReadOnlyDictionary<string, string> CategoryStandardNames = new Dictionary<string, string>
     {

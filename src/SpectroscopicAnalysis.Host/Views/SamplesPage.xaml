@@ -131,8 +131,41 @@
                             <TextBlock Text="分析方法*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
                             <ComboBox ItemsSource="{Binding AnalysisMethodOptions}" SelectedItem="{Binding RegAnalysisMethod}" />
                         </StackPanel>
-                        <!-- 生产样：合金类型（必填；与类型标准样「关联合金」共用 RegAlloyType，按类型互斥显示） -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Style="{StaticResource ProductionRow}">
+                        <!-- 生产样：铝锭类型下拉（原铝/铸造铝合金/变形铝/压铸铝合金） -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="铝锭类型*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding RegIngotCategoryOptions}" SelectedItem="{Binding RegSelectedIngotCategory}" MinWidth="110" />
+                        </StackPanel>
+                        <!-- 生产样：铸造铝合金二级合金代号（选定后 RegAlloyType 合成"铸造铝-代号"） -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RegIsCastingCategory}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="合金代号*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
+                            <ComboBox ItemsSource="{Binding RegCastingAlloyChoices}"
+                                      SelectedValue="{Binding RegSelectedCastingCode}"
+                                      SelectedValuePath="Code"
+                                      DisplayMemberPath="Display" MinWidth="140" />
+                        </StackPanel>
+                        <!-- 生产样：合金类型（变形铝/压铸铝合金手填；原铝/铸造铝由下拉自动合成故隐藏） -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RegIsTextAlloyCategory}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
                             <TextBlock Text="合金类型*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
                             <TextBox Text="{Binding RegAlloyType, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>

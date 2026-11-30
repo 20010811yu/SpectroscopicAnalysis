@@ -1,3 +1,4 @@
+using Correction = SpectroscopicAnalysis.Host.Correction;
 using SpectroscopicAnalysis.Host.Data.Models;
 using SpectroscopicAnalysis.Host.ViewModels;
 
@@ -161,5 +162,53 @@ public sealed class SampleRegisterFormViewModelTests
 
         Assert.Contains(nameof(SampleRegisterFormViewModel.Confirmed), changes);
         Assert.Equal(2, changes.Count(c => c == nameof(SampleRegisterFormViewModel.Confirmed)));
+    }
+
+    // ==================== 铝锭类型/合金代号联动 ====================
+
+    [Fact]
+    public void 铝锭类型_默认原铝并自动合成AlloyType()
+    {
+        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+
+        Assert.Equal(Correction.CompositionStandards.RawAluminumAlloyPrefix, vm.SelectedIngotCategory);
+        Assert.Equal("原铝", vm.AlloyType);   // 原铝由下拉自动合成，无需手填
+        Assert.False(vm.IsCastingCategory);
+        Assert.False(vm.IsTextAlloyCategory);
+    }
+
+    [Fact]
+    public void 铝锭类型_铸造铝需选代号并合成AlloyType()
+    {
+        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+
+        vm.SelectedIngotCategory = Correction.CompositionStandards.CastingAlloyPrefix;
+        Assert.True(vm.IsCastingCategory);
+
+        // 未选代号：字段级校验失败并提示选择合金代号
+        vm.SampleId = "P-1";
+        vm.SampleName = "铸造铝样";
+        vm.AnalysisMethod = "GB/T 7999-A";
+        vm.RackPosition = "C-01";
+        var validate = vm.GetType().GetMethod("ValidateFields", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        Assert.False((bool)validate.Invoke(vm, null)!);
+        Assert.Equal("请选择合金代号", vm.AlloyTypeError);
+
+        // 选定代号：AlloyType 合成"铸造铝-ZL104"
+        vm.SelectedCastingCode = "ZL104";
+        Assert.Equal("铸造铝-ZL104", vm.AlloyType);
+    }
+
+    [Fact]
+    public void 铝锭类型_变形铝文本手填()
+    {
+        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+
+        vm.SelectedIngotCategory = "变形铝";
+        Assert.True(vm.IsTextAlloyCategory);
+        Assert.Equal(string.Empty, vm.AlloyType);   // 清空待手填
+
+        vm.AlloyType = "1050";
+        Assert.Equal("1050", vm.AlloyType);
     }
 }

@@ -200,6 +200,12 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
             {
                 return "请填写合金类型";
             }
+            // 铸造铝防御校验：AlloyType 以"铸造铝"开头时必须能解析出已录入标准的合金代号（判级按代号匹配）
+            if (form.AlloyType.TrimStart().StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)
+                && !Correction.CompositionStandards.TryParseCastingAlloyCode(form.AlloyType.TrimStart(), out _))
+            {
+                return "铸造铝合金代号无法识别（已录入：ZL101/ZL101H/AlSi7Mg/AlSi7MgE/AlSi10Mg/ZL104/ZL201）";
+            }
             if (string.IsNullOrWhiteSpace(form.RackPosition))
             {
                 return "样品架位置不能为空";

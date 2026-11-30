@@ -9,20 +9,15 @@
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 顶部行：样品注册入口（右上角；页标题删除，导航由侧栏承载） -->
-        <DockPanel Grid.Row="0" Margin="{DynamicResource Spacing.CardGap}">
-                <!-- 样品注册入口：固定右上角，不随数据表切换显隐；点击打开共享注册弹窗（与生产日志同一模式） -->
+            <!-- 筛选/查询行：类型筛选（左）+ 样品注册、关键词查询（右，注册与"全部"等按钮同行） -->
+            <DockPanel Grid.Row="0" Margin="{DynamicResource Spacing.CardGap}">
+                <!-- 样品注册入口：点击打开共享注册弹窗（与生产日志同一模式） -->
                 <Button Content="＋ 样品注册" Command="{Binding OpenSampleRegisterCommand}"
-                        HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Style="{StaticResource PrimaryBtn}" Padding="10,5" />
-            </DockPanel>
-
-            <!-- 关键词查询（对当前激活数据表生效，关键词按表独立记忆）+ 类型筛选/状态筛选（仅样品台账表显示） -->
-            <DockPanel Grid.Row="1" Margin="{DynamicResource Spacing.CardGap}">
+                        DockPanel.Dock="Right" VerticalAlignment="Center"
+                        Style="{StaticResource PrimaryBtn}" Padding="10,5" Margin="0,0,12,0" />
                 <!-- 统一搜索框：绑定按表路由的 SearchText，切表时内容与提示词随表切换 -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right" Margin="12,0,0,0">
                     <Grid Width="200" VerticalAlignment="Center">
@@ -130,7 +125,7 @@
 
             <!-- 两个独立模块：左=表格卡（标题+表格+分页脚），右=样品详情卡（高度与左卡同行 Stretch 平齐）；
                  其余 5 张数据表激活时左卡跨两列全宽、右详情卡隐藏 -->
-            <Grid Grid.Row="2" Margin="{DynamicResource Spacing.CardGap}">
+            <Grid Grid.Row="1" Margin="{DynamicResource Spacing.CardGap}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.7*" MinWidth="420" />
                     <ColumnDefinition Width="0.9*" MinWidth="280" />

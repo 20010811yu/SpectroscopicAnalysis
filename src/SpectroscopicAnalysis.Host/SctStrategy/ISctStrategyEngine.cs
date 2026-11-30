@@ -10,6 +10,9 @@ public interface ISctStrategyEngine
     /// <summary>提交任务（手动触发挂点 / 外部请求）；重复目标同类型未完成任务去重合并，返回 TaskId。</summary>
     int SubmitTask(string taskType, string? sampleId, string reason);
 
+    /// <summary>提交任务并附带判级数据（生产样分析完成后入队 Grading 判级任务用；浓度随任务上下文内存传递）。</summary>
+    int SubmitTask(string taskType, string? sampleId, string reason, IReadOnlyDictionary<string, double>? elementConcentrations);
+
     /// <summary>尝试出队下一个可执行任务（优先级序，同优先级 FIFO；同时仅一个任务 Running）。</summary>
     bool TryDequeue(out SctTask task);
 

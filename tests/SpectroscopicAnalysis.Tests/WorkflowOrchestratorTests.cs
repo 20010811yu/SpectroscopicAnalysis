@@ -336,6 +336,82 @@ public sealed class WorkflowOrchestratorTests
         Assert.NotNull(result.OperationTime);
     }
 
+    // ==================== 判级任务（生产样专用） ====================
+
+    /// <summary>注册原铝生产样并归档一条待判级结果（判级用例前置）。</summary>
+    private ProductionSample SeedRawAluminumWithResult(string id = "P-201")
+    {
+        _production.Store.Add(new ProductionSample
+        {
+            SampleId = id,
+            SampleName = "原铝生产样",
+            SampleType = "Production",
+            AlloyType = "原铝",
+            Status = ProductionStatus.Completed,
+            CreatedTime = DateTime.Now,
+        });
+        _production.InsertResult(new AnalysisResult
+        {
+            SampleId = id,
+            RawIntensity = "1000",
+            IsPass = true,   // 归档默认 true = 待判级
+            ResultStatus = AnalysisResultStatus.Success,
+            OperationTime = DateTime.Now,
+        });
+        return _production.Store.Single(s => s.SampleId == id);
+    }
+
+    [Fact]
+    public async Task 判级任务_超限浓度回写IsPass失败()
+    {
+        SeedRawAluminumWithResult();
+        var (engine, orchestrator) = Create();
+        // Fe 0.60 超全部牌号限值（Al99.00 限 0.50）→ 判定不合格
+        engine.SubmitTask(SctTaskType.Grading, "P-201", SctTaskType.ReasonProductionGrading,
+            new Dictionary<string, double> { ["Si"] = 0.35, ["Fe"] = 0.60 });
+
+        await orchestrator.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => engine.GetRecentTasks().Any(t => t.TaskType == SctTaskType.Grading && t.Status == SctTaskStatus.Completed));
+        await orchestrator.StopAsync(CancellationToken.None);
+
+        Assert.False(_production.GetResults("P-201").Single().IsPass);
+    }
+
+    [Fact]
+    public async Task 判级任务_达标浓度IsPass保持合格()
+    {
+        SeedRawAluminumWithResult();
+        var (engine, orchestrator) = Create();
+        // 全元素达标（杂质总和 0.096 ≤ 0.15）→ 定级 Al99.85，IsPass 保持 true
+        engine.SubmitTask(SctTaskType.Grading, "P-201", SctTaskType.ReasonProductionGrading,
+            new Dictionary<string, double>
+            {
+                ["Si"] = 0.04, ["Fe"] = 0.06, ["Cu"] = 0.004, ["Ga"] = 0.02,
+                ["Mg"] = 0.005, ["Zn"] = 0.01, ["V"] = 0.005, ["Ti"] = 0.005,
+            });
+
+        await orchestrator.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => engine.GetRecentTasks().Any(t => t.TaskType == SctTaskType.Grading && t.Status == SctTaskStatus.Completed));
+        await orchestrator.StopAsync(CancellationToken.None);
+
+        Assert.True(_production.GetResults("P-201").Single().IsPass);
+    }
+
+    [Fact]
+    public async Task 判级任务_浓度缺失跳过不失败()
+    {
+        SeedRawAluminumWithResult();
+        var (engine, orchestrator) = Create();
+        engine.SubmitTask(SctTaskType.Grading, "P-201", SctTaskType.ReasonProductionGrading);   // 无浓度（三参签名）
+
+        await orchestrator.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => engine.GetRecentTasks().Any(t => t.TaskType == SctTaskType.Grading && t.Status == SctTaskStatus.Completed));
+        await orchestrator.StopAsync(CancellationToken.None);
+
+        // 数据未就绪：任务完成但 IsPass 不变（待判级语义保留）
+        Assert.True(_production.GetResults("P-201").Single().IsPass);
+    }
+
     [Fact]
     public async Task 任务时长_执行过程补足到配置时长()
     {

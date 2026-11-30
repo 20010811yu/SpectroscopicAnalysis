@@ -166,6 +166,22 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>判级回写：更新该样最新一条分析结果的 IsPass（判级 Grading 任务专用；无结果时静默忽略）。</summary>
+    public void UpdateLatestResultGrading(string sampleId, bool isPass)
+    {
+        using var conn = _db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE Analysis_Result SET IsPass = $pass
+            WHERE ResultId = (
+                SELECT ResultId FROM Analysis_Result WHERE SampleID = $id
+                ORDER BY datetime(OperationTime) DESC, ResultId DESC LIMIT 1)
+            """;
+        cmd.Parameters.AddWithValue("$id", sampleId);
+        cmd.Parameters.AddWithValue("$pass", isPass ? 1 : 0);
+        cmd.ExecuteNonQuery();
+    }
+
     public IReadOnlyList<AnalysisResult> GetResults(string sampleId)
     {
         var list = new List<AnalysisResult>();

@@ -395,6 +395,9 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             case SctTaskType.Production:
                 await RunProductionAsync(task, ct);
                 break;
+            case SctTaskType.Grading:
+                await RunGradingAsync(task, ct);
+                break;
             default:
                 _engine.CompleteTask(task.TaskId, success: true, null);
                 return;
@@ -455,6 +458,17 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             ArchiveSparkResult(sampleId, spark);   // 激发结果归档（Analysis_Result；生产样无 SCT 档案，无使用次数记录）
             // 生产样状态流转：分析完成置 Completed（ProductionSample 模型注释语义；此前无写入点导致 KPI「今日已完成」恒 0）
             _production.UpdateStatus(sampleId, ProductionStatus.Completed);
+
+            // 判级任务独立入队（生产样专用）：原铝样且元素浓度就绪时入 Grading 队列按 GB/T 1196 自动定级；
+            // 浓度待 GNR 真实协议接入（Stub 为 null → 不入队，判级链路接入后自动生效）
+            IReadOnlyDictionary<string, double>? elementConcentrations = null;
+            var alloy = _production.GetAll().FirstOrDefault(p => p.SampleId == sampleId)?.AlloyType;
+            if (elementConcentrations is not null
+                && (alloy ?? string.Empty).StartsWith(Correction.CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+            {
+                _engine.SubmitTask(SctTaskType.Grading, sampleId, SctTaskType.ReasonProductionGrading, elementConcentrations);
+                _systemLog.Log(LogCategoryOf(SctTaskType.Grading), $"样品 {sampleId} 分析完成，判级任务已自动入队");
+            }
         }
         else
         {
@@ -718,43 +732,22 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
     /// 测定/校正浓度与系数版本待 GNR 真实协议的元素强度解析接入后回填（Stub 阶段为 null）。
     /// 仅生产样归档——表外键引用 Production_Sample（任务清单：生产样分析归档）；SCT 样审计在 SCT_OperationLog。
     /// 激发失败不归档（无结果数据）。归档失败进错误链，不阻断流程收尾。
-    /// 成分判定：原铝样（AlloyType 以"原铝"开头）且元素浓度就绪时按 GB/T 1196-2023 自动定级判定（Correction 模块），
-    /// 不合格 IsPass=false；浓度未就绪（Stub/GNR 未接入）维持 IsPass=true，接入后自动生效。
+    /// IsPass 默认 true 为"待判级"语义：原铝样的成分判定由独立的 Grading 判级任务完成（RunGradingAsync）。
     /// </summary>
-    private void ArchiveSparkResult(string sampleId, SparkResult spark, IReadOnlyDictionary<string, double>? elementConcentrations = null)
+    private void ArchiveSparkResult(string sampleId, SparkResult spark)
     {
-        var productionSample = _production.GetAll().FirstOrDefault(s => s.SampleId == sampleId);
-        if (!spark.Success || productionSample is null)
+        if (!spark.Success || !_production.GetAll().Any(s => s.SampleId == sampleId))
         {
             return;
         }
 
         try
         {
-            // 成分标准判定（仅原铝样；浓度未就绪时不判定）
-            bool isPass = true;
-            if (elementConcentrations is not null
-                && (productionSample.AlloyType ?? string.Empty).StartsWith(Correction.CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
-            {
-                var evaluation = Correction.CompositionStandardEvaluator.EvaluateRawAluminum(elementConcentrations);
-                isPass = evaluation.IsPass;
-                if (!evaluation.IsPass)
-                {
-                    // 失败明细进全流程日志（Analysis_Result 无备注列，不做表结构变更）
-                    _systemLog.Log("设备操作",
-                        $"原铝判定不合格（GB/T 1196）：{string.Join("；", evaluation.FailedItems)}（样品 {sampleId}）");
-                }
-                else
-                {
-                    _systemLog.Log("设备操作", $"原铝自动定级：{evaluation.Grade}（GB/T 1196-2023，样品 {sampleId}）");
-                }
-            }
-
             _production.InsertResult(new AnalysisResult
             {
                 SampleId = sampleId,
                 RawIntensity = spark.RawIntensity,
-                IsPass = isPass,
+                IsPass = true,
                 ResultStatus = AnalysisResultStatus.Success,
                 OperationTime = DateTime.Now,
             });
@@ -764,6 +757,29 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
         {
             _errors.Collect(ErrorCodes.SctSampleMaintainFailed, "激发结果归档失败", sampleId, ex);
         }
+    }
+
+    /// <summary>
+    /// 判级任务（生产样专用，纯计算无 PLC 动作）：原铝样按 GB/T 1196-2023 自动定级（Correction 模块），
+    /// 更新该样最新一条 Analysis_Result 的 IsPass，定级/超限明细写全流程日志。
+    /// 浓度缺失（任务上下文 null）或样品非原铝 → 记日志后正常完成（不失败）；失败不自动重试。
+    /// </summary>
+    private Task RunGradingAsync(SctTask task, CancellationToken ct)
+    {
+        var sampleId = task.SampleId ?? "Unknown";
+        var concentrations = task.ElementConcentrations;
+        if (concentrations is null)
+        {
+            _systemLog.Log(LogCategoryOf(SctTaskType.Grading), $"样品 {sampleId} 判级数据未就绪（元素浓度缺失），跳过判定");
+            return Task.CompletedTask;
+        }
+
+        var evaluation = Correction.CompositionStandardEvaluator.EvaluateRawAluminum(concentrations);
+        _production.UpdateLatestResultGrading(sampleId, evaluation.IsPass);
+        _systemLog.Log(LogCategoryOf(SctTaskType.Grading), evaluation.IsPass
+            ? $"原铝自动定级：{evaluation.Grade}（GB/T 1196-2023，样品 {sampleId}）"
+            : $"原铝判定不合格（GB/T 1196）：{string.Join("；", evaluation.FailedItems)}（样品 {sampleId}）");
+        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -850,6 +866,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
         SctTaskType.TypeStandardize => "类型标准化",
         SctTaskType.HeightMeasure => "测高",
         SctTaskType.Production => "生产分析",
+        SctTaskType.Grading => "判级",
         SctTaskType.Archive => "归档",
         _ => operationType,
     };

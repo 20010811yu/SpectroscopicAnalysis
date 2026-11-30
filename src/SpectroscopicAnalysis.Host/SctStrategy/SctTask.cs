@@ -21,6 +21,12 @@ public static class SctTaskType
     /// <summary>归档。</summary>
     public const string Archive = "Archive";
 
+    /// <summary>判级（生产样专用：原铝按 GB/T 1196-2023 自动定级；纯计算任务，无 PLC 动作）。</summary>
+    public const string Grading = "Grading";
+
+    /// <summary>生产样分析完成后判级触发原因（编排器入队 Grading 任务用）。</summary>
+    public const string ReasonProductionGrading = "分析完成待判级";
+
     /// <summary>
     /// 注册测高触发原因前缀（新样注册未填初始厚度时入队 HeightMeasure 用）。
     /// 编排器据此在测高合格后按样品类型补入注册分析任务（自动入队闭环）。
@@ -76,4 +82,7 @@ public sealed class SctTask
 
     /// <summary>超差闭环验证重测标记（ControlCheck 任务专用）。</summary>
     public bool IsRecheck { get; init; }
+
+    /// <summary>元素浓度字典（判级 Grading 任务专用：分析产出的元素→质量分数，随任务上下文内存传递；null=数据未就绪，判级跳过）。</summary>
+    public IReadOnlyDictionary<string, double>? ElementConcentrations { get; init; }
 }

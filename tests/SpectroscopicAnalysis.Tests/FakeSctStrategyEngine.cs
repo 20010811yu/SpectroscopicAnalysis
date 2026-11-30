@@ -14,6 +14,12 @@ internal sealed class FakeSctStrategyEngine : ISctStrategyEngine
         return Submitted.Count;
     }
 
+    public int SubmitTask(string taskType, string? sampleId, string reason, IReadOnlyDictionary<string, double>? elementConcentrations)
+    {
+        Submitted.Add((taskType, sampleId, reason));
+        return Submitted.Count;
+    }
+
     public bool TryDequeue(out SctTask task)
     {
         task = null!;

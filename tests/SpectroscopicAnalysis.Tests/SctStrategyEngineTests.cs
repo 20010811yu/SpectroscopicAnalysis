@@ -57,6 +57,44 @@ public sealed class SctStrategyEngineTests
     // ==================== 优先级队列 ====================
 
     [Fact]
+    public void 队列_判级优先级介于生产分析与归档之间()
+    {
+        var engine = Create();
+        var concentrations = new Dictionary<string, double> { ["Si"] = 0.05 };
+        engine.SubmitTask(SctTaskType.Archive, "P-001", "分析完成归档");
+        engine.SubmitTask(SctTaskType.Grading, "P-001", SctTaskType.ReasonProductionGrading, concentrations);
+        engine.SubmitTask(SctTaskType.Production, "P-001", "样品注册自动入队");
+
+        // P29：生产分析(5) > 判级(6) > 归档(7)
+        Assert.True(engine.TryDequeue(out var t1));
+        Assert.Equal(SctTaskType.Production, t1.TaskType);
+        engine.CompleteTask(t1.TaskId, true, null);
+
+        Assert.True(engine.TryDequeue(out var t2));
+        Assert.Equal(SctTaskType.Grading, t2.TaskType);
+        Assert.NotNull(t2.ElementConcentrations);   // 判级数据随任务上下文传递
+        engine.CompleteTask(t2.TaskId, true, null);
+
+        Assert.True(engine.TryDequeue(out var t3));
+        Assert.Equal(SctTaskType.Archive, t3.TaskType);
+        engine.CompleteTask(t3.TaskId, true, null);
+        Assert.False(engine.TryDequeue(out _));
+    }
+
+    [Fact]
+    public void 队列_判级任务同样品去重()
+    {
+        var engine = Create();
+        var id1 = engine.SubmitTask(SctTaskType.Grading, "P-001", SctTaskType.ReasonProductionGrading,
+            new Dictionary<string, double> { ["Si"] = 0.05 });
+        var id2 = engine.SubmitTask(SctTaskType.Grading, "P-001", SctTaskType.ReasonProductionGrading,
+            new Dictionary<string, double> { ["Si"] = 0.06 });
+
+        Assert.Equal(id1, id2);   // 同类型同目标未完成任务去重合并
+        Assert.Single(engine.GetQueuedTasks());
+    }
+
+    [Fact]
     public void 队列_优先级次序与互斥()
     {
         var engine = Create();

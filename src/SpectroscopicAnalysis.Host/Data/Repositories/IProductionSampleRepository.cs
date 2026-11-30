@@ -27,6 +27,9 @@ public interface IProductionSampleRepository
     /// <summary>插入分析结果。</summary>
     void InsertResult(AnalysisResult result);
 
+    /// <summary>判级回写：更新该样最新一条分析结果的 IsPass（判级 Grading 任务专用；无结果时静默忽略）。</summary>
+    void UpdateLatestResultGrading(string sampleId, bool isPass);
+
     /// <summary>按样品查询分析结果（时间倒序）。</summary>
     IReadOnlyList<AnalysisResult> GetResults(string sampleId);
 

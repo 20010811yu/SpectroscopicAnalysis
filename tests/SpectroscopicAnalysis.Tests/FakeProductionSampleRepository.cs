@@ -78,6 +78,16 @@ internal sealed class FakeProductionSampleRepository : IProductionSampleReposito
 
     public void InsertResult(AnalysisResult result) => Results.Add(result);
 
+    /// <summary>判级回写：镜像真实仓储语义——更新该样最新一条结果（按时间倒序取首行）；无结果静默忽略。</summary>
+    public void UpdateLatestResultGrading(string sampleId, bool isPass)
+    {
+        var latest = GetResults(sampleId).FirstOrDefault();
+        if (latest is not null)
+        {
+            latest.IsPass = isPass;
+        }
+    }
+
     public IReadOnlyList<AnalysisResult> GetResults(string sampleId) =>
         Results.Where(r => r.SampleId == sampleId).OrderByDescending(r => r.OperationTime).ToList();
 

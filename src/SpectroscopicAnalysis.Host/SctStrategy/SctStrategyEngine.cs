@@ -27,8 +27,11 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
     /// <summary>优先级 5：生产样品分析。</summary>
     public const int PriorityProduction = 5;
 
-    /// <summary>优先级 6：归档。</summary>
-    public const int PriorityArchive = 6;
+    /// <summary>优先级 6：判级（生产样专用，分析归档之后、归档任务之前；纯计算）。</summary>
+    public const int PriorityGrading = 6;
+
+    /// <summary>优先级 7：归档。</summary>
+    public const int PriorityArchive = 7;
 
     private readonly ISctPolicyStore _policyStore;
     private readonly ISctSampleRepository _samples;
@@ -86,10 +89,15 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
 
     /// <inheritdoc />
     public int SubmitTask(string taskType, string? sampleId, string reason) =>
-        SubmitTaskCore(taskType, sampleId, reason, isRecheck: false);
+        SubmitTaskCore(taskType, sampleId, reason, isRecheck: false, elementConcentrations: null);
 
-    /// <summary>入队核心（isRecheck：超差闭环验证重测标记，供执行编排与记录区分）。</summary>
-    private int SubmitTaskCore(string taskType, string? sampleId, string reason, bool isRecheck)
+    /// <inheritdoc />
+    public int SubmitTask(string taskType, string? sampleId, string reason, IReadOnlyDictionary<string, double>? elementConcentrations) =>
+        SubmitTaskCore(taskType, sampleId, reason, isRecheck: false, elementConcentrations);
+
+    /// <summary>入队核心（isRecheck：超差闭环验证重测标记；elementConcentrations：判级数据，供执行编排与记录区分）。</summary>
+    private int SubmitTaskCore(string taskType, string? sampleId, string reason, bool isRecheck,
+        IReadOnlyDictionary<string, double>? elementConcentrations = null)
     {
         lock (_gate)
         {
@@ -120,6 +128,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
                 EnqueueTime = _time.GetLocalNow().DateTime,
                 Priority = GetPriority(taskType),
                 IsRecheck = isRecheck,
+                ElementConcentrations = elementConcentrations,
             };
             _queue.Add(task);
             // 全流程日志：任务入队（系统自动动作留痕；此前入队不记，执行期间主控台不可见）
@@ -954,6 +963,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         SctTaskType.TypeStandardize => PriorityTypeStandardize,
         SctTaskType.HeightMeasure => PriorityHeightMeasure,
         SctTaskType.Production => PriorityProduction,
+        SctTaskType.Grading => PriorityGrading,
         SctTaskType.Archive => PriorityArchive,
         _ => PriorityProduction,
     };
@@ -999,6 +1009,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         SctTaskType.TypeStandardize => "类型标准化",
         SctTaskType.HeightMeasure => "测高",
         SctTaskType.Production => "生产分析",
+        SctTaskType.Grading => "判级",
         SctTaskType.Archive => "归档",
         _ => operationType,
     };

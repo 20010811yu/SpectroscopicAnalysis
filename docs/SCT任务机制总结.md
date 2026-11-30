@@ -99,6 +99,8 @@ MeasuringHeight 仅测高链经过，UpdatingCoeff 仅标准化链；主任务�
 | `PeriodicStandardizeEnabled`（默认关） | 启用定时标准化 | 长生产批次防漂移 |
 | `PeriodicStandardizeHours`（默认 8） | 定时间隔（小时） | 按班次时长设置 |
 
+UI 入口：顶栏模式按钮（`MainViewModel.SetModeCommand`，启动默认手动模式）切入自动模式时经 `ISctStrategyEngine.NotifyModeChanged(true)` 通知引擎（切出通知 false），引擎按上表 `StandardizeOnAutoMode` 配置决定是否入队标准化；系统模式枚举 `Workflow.SystemMode`（Manual/Auto/Maintenance/Emergency）与任务清单第 7 节一致。
+
 ### 类型标准化触发项
 
 | 配置项 | 说明 | 用法 |

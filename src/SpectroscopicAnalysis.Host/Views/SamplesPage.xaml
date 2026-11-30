@@ -18,34 +18,6 @@
                 <Button Content="＋ 样品注册" Command="{Binding OpenSampleRegisterCommand}"
                         DockPanel.Dock="Right" VerticalAlignment="Center"
                         Style="{StaticResource PrimaryBtn}" Padding="10,5" Margin="0,0,12,0" />
-                <!-- 统一搜索框：绑定按表路由的 SearchText，切表时内容与提示词随表切换 -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right" Margin="12,0,0,0">
-                    <Grid Width="200" VerticalAlignment="Center">
-                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
-                            <!-- 搜索框内回车即查询（与「查询」按钮同命令） -->
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding SearchCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
-                        <!-- 水印提示词：随激活表切换，有关键词时隐藏 -->
-                        <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
-                                   Text="{Binding SearchHint}"
-                                   Foreground="{DynamicResource Brush.Text.Disabled}"
-                                   FontSize="{DynamicResource FontSize.Body}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasSearchText}" Value="True">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Grid>
-                    <Button Content="查询" Command="{Binding SearchCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" Padding="14,5" />
-                </StackPanel>
                 <!-- 类型筛选（仅样品台账表显示） -->
                 <StackPanel Orientation="Horizontal" Visibility="{Binding IsSampleTable, Converter={StaticResource BoolToVisibility}}">
                     <Button Content="全部" Command="{Binding SetFilterCommand}" CommandParameter="All" Margin="0,0,8,0">
@@ -120,6 +92,34 @@
                     <!-- 参照生产监控页操作日期筛选：单日 DatePicker，清空日期即显示全部 -->
                     <DatePicker SelectedDate="{Binding ProductionDateFilter}" MinWidth="140"
                                 VerticalAlignment="Center" />
+                </StackPanel>
+                                <!-- 统一搜索框（紧随状态筛选下拉）：绑定按表路由的 SearchText，切表时内容与提示词随表切换 -->
+                <StackPanel Orientation="Horizontal" Margin="16,0,0,0">
+                    <Grid Width="200" VerticalAlignment="Center">
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
+                            <!-- 搜索框内回车即查询（与「查询」按钮同命令） -->
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding SearchCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <!-- 水印提示词：随激活表切换，有关键词时隐藏 -->
+                        <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                   Text="{Binding SearchHint}"
+                                   Foreground="{DynamicResource Brush.Text.Disabled}"
+                                   FontSize="{DynamicResource FontSize.Body}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasSearchText}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                    <Button Content="查询" Command="{Binding SearchCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" Padding="14,5" />
                 </StackPanel>
             </DockPanel>
 

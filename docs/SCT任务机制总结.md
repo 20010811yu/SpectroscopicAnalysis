@@ -34,7 +34,7 @@
 ## 五、任务队列与串联
 
 - **固定优先级**（`SctStrategyEngine.cs`）：Standardize(1) > ControlCheck(2) > TypeStandardize(3) > **HeightMeasure(4)** > Production(5) > **Grading(6，判级)** > Archive(7)，同档 FIFO + 手动置顶（MoveToTop）；同时仅一个任务 Running，失败不自动重试。
-- **判级任务**（生产样专用，独立可调度）：生产样分析归档后，原铝样（AlloyType 以"原铝"开头）且元素浓度就绪时自动入队 Grading 任务（浓度随任务上下文 `SctTask.ElementConcentrations` 内存传递）；编排器 `RunGradingAsync` 调 Correction 判定模块按 GB/T 1196-2023 自动定级并回写该样最新一条 Analysis_Result 的 IsPass；浓度缺失（GNR 未接入）时任务完成但跳过判定。
+- **判级任务**（生产样专用，独立可调度）：生产样分析归档后，原铝样（AlloyType 以"原铝"开头）且元素浓度就绪时自动入队 Grading 任务（浓度随任务上下文 `SctTask.ElementConcentrations` 内存传递）；编排器 `RunGradingAsync` 调 Correction 判定模块按 GB/T 1196-2023 自动定级并回写该样最新一条 Analysis_Result 的 IsPass；浓度缺失（GNR 未接入）时任务完成但跳过判定。铸造铝合金（GB/T 1173 表3/表4，7 个合金代号）：AlloyType 约定"铸造铝-合金代号"（如"铸造铝-ZL104"，支持 ZL101A 别名），主元素按区间判定，ZL101/ZL104 的 Fe 砂型S/金属型J双档由分析结果自动分档。
 - **测高→分析闭环**：注册测高合格后，编排器（WorkflowOrchestrator.cs:360-378）按样品类型补入后续分析任务：SettingUp→Standardize、Control→ControlCheck、TypeStd→TypeStandardize（reason "测高合格，注册分析任务自动入队"）。
 
 ## 六、状态枚举

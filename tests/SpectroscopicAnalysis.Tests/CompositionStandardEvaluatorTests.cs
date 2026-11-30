@@ -114,3 +114,128 @@ public class CompositionStandardEvaluatorTests
         Assert.Equal("Al99.85", result.Grade);
     }
 }
+
+// ==================== 铸造铝合金判定（GB/T 1173 表3/表4） ====================
+
+public class CastingAlloyEvaluatorTests
+{
+    [Fact]
+    public void 代号解析_支持别名与大小写()
+    {
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ZL104", out var code1));
+        Assert.Equal("ZL104", code1);
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ZL101A", out var code2));
+        Assert.Equal("ZL101H", code2);   // 别名归一
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-AlSi7MgE", out var code3));
+        Assert.Equal("AlSi7MgE", code3);
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-AlSi7Mg", out var code4));
+        Assert.Equal("AlSi7Mg", code4);
+        Assert.False(CompositionStandards.TryParseCastingAlloyCode("原铝", out _));        // 非铸造铝前缀
+        Assert.False(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ABC999", out _)); // 未知代号
+    }
+
+    [Fact]
+    public void ZL104_主元素区间内_判定合格()
+    {
+        // Si 9.0∈[8,10.5]、Mg 0.25∈[0.17,0.35]、Mn 0.3∈[0.2,0.5]
+        var result = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL104", new Dictionary<string, double>
+        {
+            ["Si"] = 9.0, ["Mg"] = 0.25, ["Mn"] = 0.3,
+        });
+        Assert.True(result.IsPass);
+        Assert.Equal("ZL104", result.AlloyCode);
+        Assert.Null(result.FeClass);   // 浓度无 Fe，不分档
+        Assert.Empty(result.FailedItems);
+    }
+
+    [Fact]
+    public void ZL104_主元素超区间_判定不合格()
+    {
+        // Si 11.5 超 [8,10.5]；Mn 0.1 低于 [0.2,0.5]
+        var result = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL104", new Dictionary<string, double>
+        {
+            ["Si"] = 11.5, ["Mg"] = 0.25, ["Mn"] = 0.1,
+        });
+        Assert.False(result.IsPass);
+        Assert.Contains(result.FailedItems, f => f.StartsWith("Si"));
+        Assert.Contains(result.FailedItems, f => f.StartsWith("Mn"));
+    }
+
+    [Fact]
+    public void ZL101_Fe双档_由分析结果自动分档()
+    {
+        // Fe 0.55：超 S 档（0.5）但满足 J 档（0.9）→ 合格记 J 类
+        var jClass = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL101", new Dictionary<string, double>
+        {
+            ["Si"] = 7.0, ["Mg"] = 0.35, ["Ti"] = 0.15, ["Fe"] = 0.55,
+        });
+        Assert.True(jClass.IsPass);
+        Assert.Equal("J", jClass.FeClass);
+
+        // Fe 0.45：满足 S 档 → 记 S 类
+        var sClass = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL101", new Dictionary<string, double>
+        {
+            ["Si"] = 7.0, ["Mg"] = 0.35, ["Ti"] = 0.15, ["Fe"] = 0.45,
+        });
+        Assert.True(sClass.IsPass);
+        Assert.Equal("S", sClass.FeClass);
+
+        // Fe 1.0：超 J 档 → 不合格
+        var fail = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL101", new Dictionary<string, double>
+        {
+            ["Si"] = 7.0, ["Mg"] = 0.35, ["Ti"] = 0.15, ["Fe"] = 1.0,
+        });
+        Assert.False(fail.IsPass);
+        Assert.Contains(fail.FailedItems, f => f.StartsWith("Fe"));
+    }
+
+    [Fact]
+    public void 其它杂质分量与总量_按表4限值判定()
+    {
+        // AlSi7Mg：主元素达标；Ni 0.05 超其它杂质分量限 0.03；Ni+Cr=0.09 超总量限 0.10？0.05+0.04=0.09 ≤ 0.10 → 仅分量超
+        var result = CompositionStandardEvaluator.EvaluateCastingAlloy("AlSi7Mg", new Dictionary<string, double>
+        {
+            ["Si"] = 7.0, ["Mg"] = 0.35, ["Ti"] = 0.15, ["Fe"] = 0.10, ["Ni"] = 0.05,
+        });
+        Assert.False(result.IsPass);
+        Assert.Contains(result.FailedItems, f => f.StartsWith("Ni"));
+
+        // Ni 0.02 ≤ 分量限 0.03 → 合格
+        var pass = CompositionStandardEvaluator.EvaluateCastingAlloy("AlSi7Mg", new Dictionary<string, double>
+        {
+            ["Si"] = 7.0, ["Mg"] = 0.35, ["Ti"] = 0.15, ["Fe"] = 0.10, ["Ni"] = 0.02,
+        });
+        Assert.True(pass.IsPass);
+    }
+
+    [Fact]
+    public void ZL201_主元素Cu_Mn_Ti区间判定()
+    {
+        // Cu 5.0∈[4.5,5.3]、Mn 0.8∈[0.6,1.0]、Ti 0.25∈[0.15,0.35]
+        var pass = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL201", new Dictionary<string, double>
+        {
+            ["Cu"] = 5.0, ["Mn"] = 0.8, ["Ti"] = 0.25,
+        });
+        Assert.True(pass.IsPass);
+
+        // Cu 6.0 超上限
+        var fail = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL201", new Dictionary<string, double>
+        {
+            ["Cu"] = 6.0, ["Mn"] = 0.8, ["Ti"] = 0.25,
+        });
+        Assert.False(fail.IsPass);
+        Assert.Contains(fail.FailedItems, f => f.StartsWith("Cu"));
+    }
+
+    [Fact]
+    public void 主元素缺失_判定不合格()
+    {
+        // ZL101 缺 Si 实测 → 主元素缺失计入超限
+        var result = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL101", new Dictionary<string, double>
+        {
+            ["Mg"] = 0.35, ["Ti"] = 0.15,
+        });
+        Assert.False(result.IsPass);
+        Assert.Contains(result.FailedItems, f => f.StartsWith("Si"));
+    }
+}

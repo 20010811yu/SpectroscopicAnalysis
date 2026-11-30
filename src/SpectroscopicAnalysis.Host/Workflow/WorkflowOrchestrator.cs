@@ -459,12 +459,14 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             // 生产样状态流转：分析完成置 Completed（ProductionSample 模型注释语义；此前无写入点导致 KPI「今日已完成」恒 0）
             _production.UpdateStatus(sampleId, ProductionStatus.Completed);
 
-            // 判级任务独立入队（生产样专用）：原铝样且元素浓度就绪时入 Grading 队列按 GB/T 1196 自动定级；
+            // 判级任务独立入队（生产样专用）：原铝/铸造铝样且元素浓度就绪时入 Grading 队列
+            // （原铝按 GB/T 1196 自动定级；铸造铝按 GB/T 1173 按合金代号判定）；
             // 浓度待 GNR 真实协议接入（Stub 为 null → 不入队，判级链路接入后自动生效）
             IReadOnlyDictionary<string, double>? elementConcentrations = null;
             var alloy = _production.GetAll().FirstOrDefault(p => p.SampleId == sampleId)?.AlloyType;
-            if (elementConcentrations is not null
-                && (alloy ?? string.Empty).StartsWith(Correction.CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+            var isGradableCategory = (alloy ?? string.Empty).StartsWith(Correction.CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal)
+                || (alloy ?? string.Empty).StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal);
+            if (elementConcentrations is not null && isGradableCategory)
             {
                 _engine.SubmitTask(SctTaskType.Grading, sampleId, SctTaskType.ReasonProductionGrading, elementConcentrations);
                 _systemLog.Log(LogCategoryOf(SctTaskType.Grading), $"样品 {sampleId} 分析完成，判级任务已自动入队");
@@ -760,9 +762,10 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
     }
 
     /// <summary>
-    /// 判级任务（生产样专用，纯计算无 PLC 动作）：原铝样按 GB/T 1196-2023 自动定级（Correction 模块），
+    /// 判级任务（生产样专用，纯计算无 PLC 动作）：按 AlloyType 类别前缀分发——
+    /// 原铝样按 GB/T 1196-2023 自动定级；铸造铝样按 GB/T 1173 表3/表4 依合金代号判定（Fe 双档由分析结果自动分档）；
     /// 更新该样最新一条 Analysis_Result 的 IsPass，定级/超限明细写全流程日志。
-    /// 浓度缺失（任务上下文 null）或样品非原铝 → 记日志后正常完成（不失败）；失败不自动重试。
+    /// 浓度缺失、类别/代号无法识别 → 记日志后正常完成（不失败）；失败不自动重试。
     /// </summary>
     private Task RunGradingAsync(SctTask task, CancellationToken ct)
     {
@@ -771,6 +774,26 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
         if (concentrations is null)
         {
             _systemLog.Log(LogCategoryOf(SctTaskType.Grading), $"样品 {sampleId} 判级数据未就绪（元素浓度缺失），跳过判定");
+            return Task.CompletedTask;
+        }
+
+        var alloy = _production.GetAll().FirstOrDefault(p => p.SampleId == sampleId)?.AlloyType;
+        if ((alloy ?? string.Empty).StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal))
+        {
+            if (!Correction.CompositionStandards.TryParseCastingAlloyCode(alloy, out var code))
+            {
+                _systemLog.Log(LogCategoryOf(SctTaskType.Grading),
+                    $"样品 {sampleId} 铸造铝合金代号无法识别（AlloyType：{alloy}），跳过判定");
+                return Task.CompletedTask;
+            }
+
+            var casting = Correction.CompositionStandardEvaluator.EvaluateCastingAlloy(code, concentrations);
+            _production.UpdateLatestResultGrading(sampleId, casting.IsPass);
+            _systemLog.Log(LogCategoryOf(SctTaskType.Grading), casting.IsPass
+                ? $"铸造铝合金 {casting.AlloyCode} 判定合格（GB/T 1173"
+                    + (casting.FeClass is not null ? $"，Fe {casting.FeClass} 档" : "")
+                    + $"，样品 {sampleId}）"
+                : $"铸造铝合金 {casting.AlloyCode} 判定不合格（GB/T 1173）：{string.Join("；", casting.FailedItems)}（样品 {sampleId}）");
             return Task.CompletedTask;
         }
 

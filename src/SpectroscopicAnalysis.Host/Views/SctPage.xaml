@@ -441,10 +441,10 @@
             </Grid>
         </Border>
 
-        <!-- 行3：执行记录 + 策略配置（左右各半） -->
+        <!-- 行3：执行记录（宽，保证数据列完整显示） + 策略配置（窄） -->
         <Grid Grid.Row="2" Margin="{DynamicResource Spacing.CardGap}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.4*" />
+                <ColumnDefinition Width="2.6*" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 

@@ -483,11 +483,12 @@
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
                                                     <Style.Triggers>
+                                                        <!-- 结果语义色（界面设计规范第 7 节）：成功=绿(Running)、预警=黄(Warning)、失败=红(Failed) -->
                                                         <DataTrigger Binding="{Binding ResultStatus}" Value="Success">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Idle}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Running}" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding ResultStatus}" Value="Warning">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Running}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Warning}" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding ResultStatus}" Value="Fail">
                                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />

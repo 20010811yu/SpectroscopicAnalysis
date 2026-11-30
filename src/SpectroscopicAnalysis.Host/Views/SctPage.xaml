@@ -9,14 +9,10 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 行0：页标题 -->
-        <TextBlock Grid.Row="0" Text="SCT 管理" Style="{StaticResource Text.PageTitle}" Margin="{DynamicResource Spacing.CardGap}" />
-
-        <!-- 行1：状态监控概览（4 KPI 卡：图标+标签+大数值+徽章 + 最近操作摘要行） -->
-        <StackPanel Grid.Row="1" Margin="{DynamicResource Spacing.CardGap}">
+        <!-- 行0：状态监控概览（4 KPI 卡：图标+标签+大数值+徽章 + 最近操作摘要行） -->
+        <StackPanel Grid.Row="0" Margin="{DynamicResource Spacing.CardGap}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
@@ -164,7 +160,7 @@
         </StackPanel>
 
         <!-- 行2：标样库 Card（运行维护） -->
-        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
             <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -446,7 +442,7 @@
         </Border>
 
         <!-- 行3：执行记录 + 策略配置（左右各半） -->
-        <Grid Grid.Row="3" Margin="{DynamicResource Spacing.CardGap}">
+        <Grid Grid.Row="2" Margin="{DynamicResource Spacing.CardGap}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.4*" />
                 <ColumnDefinition Width="*" />

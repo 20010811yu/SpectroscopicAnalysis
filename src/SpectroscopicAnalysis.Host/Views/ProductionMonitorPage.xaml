@@ -4,9 +4,8 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="16">
 
-            <!-- 标题行 -->
+            <!-- 系统运行徽章行（原标题行位置；页标题删除，导航由侧栏承载） -->
             <DockPanel Margin="{DynamicResource Spacing.CardGap}">
-                <TextBlock Text="生产监控" Style="{StaticResource Text.PageTitle}" VerticalAlignment="Center" />
                 <Border Style="{StaticResource Badge.Base}" Background="{DynamicResource Brush.Badge.Running.Bg}" Margin="12,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="● 系统运行中 · Auto" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Status.Running}" />
                 </Border>

@@ -5,11 +5,6 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="16">
 
-            <!-- 标题行 -->
-            <DockPanel Margin="{DynamicResource Spacing.CardGap}">
-                <TextBlock Text="主控台" Style="{StaticResource Text.PageTitle}" VerticalAlignment="Center" />
-            </DockPanel>
-
             <!-- 当前任务卡（与任务队列执行中任务绑定：编排器快照驱动标题/徽章/详情；StepBar 仍为占位） -->
             <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
                 <StackPanel>

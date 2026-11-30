@@ -4,8 +4,6 @@
     <!-- 设置骨架（对照 docs/prototypes/settings.html；静态占位） -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="16">
-            <TextBlock Text="设置" Style="{StaticResource Text.PageTitle}" Margin="{DynamicResource Spacing.CardGap}" />
-
             <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
                 <StackPanel>
                     <TextBlock Text="通信配置（Modbus TCP · 当前）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />

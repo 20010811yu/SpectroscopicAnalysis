@@ -13,8 +13,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- 顶部行：样品注册入口（右上角；页标题删除，导航由侧栏承载） -->
         <DockPanel Grid.Row="0" Margin="{DynamicResource Spacing.CardGap}">
-                <TextBlock Text="样品档案" Style="{StaticResource Text.PageTitle}" VerticalAlignment="Center" />
                 <!-- 样品注册入口：固定右上角，不随数据表切换显隐；点击打开共享注册弹窗（与生产日志同一模式） -->
                 <Button Content="＋ 样品注册" Command="{Binding OpenSampleRegisterCommand}"
                         HorizontalAlignment="Right" VerticalAlignment="Center"

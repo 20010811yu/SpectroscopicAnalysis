@@ -59,9 +59,8 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="16">
 
-            <!-- 标题行 + Tab 切换 -->
+            <!-- Tab 切换（原标题行位置；页标题删除，导航由侧栏承载） -->
             <DockPanel Margin="{DynamicResource Spacing.CardGap}">
-                <TextBlock Text="系数管理" Style="{StaticResource Text.PageTitle}" VerticalAlignment="Center" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="当前有效系数" Command="{Binding SetTabCommand}" CommandParameter="Current"
                             Style="{StaticResource TabBtnCurrent}" Margin="0,0,8,0" />

@@ -97,8 +97,12 @@ internal sealed class FakeSctStrategyEngine : ISctStrategyEngine
     {
     }
 
+    /// <summary>最近一次系统模式通知（true=切入自动模式；供模式切换联动断言）。</summary>
+    public bool? LastModeChangedAutoMode { get; private set; }
+
     public void NotifyModeChanged(bool autoMode)
     {
+        LastModeChangedAutoMode = autoMode;
     }
 
     public void NotifyAlloySwitched(string alloyType)

@@ -121,3 +121,22 @@ public static class SctSubState
     public static readonly IReadOnlyList<string> HeightMeasureChain =
         [Selecting, Retrieving, MeasuringHeight, Returning];
 }
+
+/// <summary>
+/// 系统模式（任务清单第 7 节，命名不得自创——AGENTS 规则 4）。
+/// Emergency 仅急停链路内部使用，顶栏模式按钮只在 Manual/Auto/Maintenance 间切换。
+/// </summary>
+public enum SystemMode
+{
+    /// <summary>手动模式（启动默认）。</summary>
+    Manual,
+
+    /// <summary>自动模式（切入时按策略配置可触发标准化）。</summary>
+    Auto,
+
+    /// <summary>维护模式。</summary>
+    Maintenance,
+
+    /// <summary>急停（急停链路设置，模式按钮不可直接进入）。</summary>
+    Emergency,
+}

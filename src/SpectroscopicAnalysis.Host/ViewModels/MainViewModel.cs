@@ -49,8 +49,26 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _laserOnline;
 
+    /// <summary>系统模式（任务清单第 7 节；启动默认手动模式；Emergency 仅急停链路使用，模式按钮不可直接进入）。</summary>
+    [ObservableProperty]
+    private Workflow.SystemMode _systemMode = Workflow.SystemMode.Manual;
+
+    /// <summary>自动模式激活态（顶栏按钮变色数据源）。</summary>
+    [ObservableProperty]
+    private bool _isAutoMode;
+
+    /// <summary>手动模式激活态（顶栏按钮变色数据源；启动默认手动 → 初始 true）。</summary>
+    [ObservableProperty]
+    private bool _isManualMode = true;
+
+    /// <summary>维护模式激活态（顶栏按钮变色数据源）。</summary>
+    [ObservableProperty]
+    private bool _isMaintenanceMode;
+
     /// <summary>导航项（静态六项，无需变更通知；首项为二级分组）。</summary>
     public ReadOnlyObservableCollection<NavItem> NavItems { get; }
+
+    private readonly SctStrategy.ISctStrategyEngine _sctEngine;
 
     public MainViewModel(
         ProductionMonitorViewModel productionMonitor,
@@ -60,6 +78,7 @@ public sealed partial class MainViewModel : ObservableObject
         CoefficientsViewModel coefficients,
         SettingsViewModel settings,
         Vision.IEzCad2Controller ezCad2,
+        SctStrategy.ISctStrategyEngine sctEngine,
         Ui.IUiDispatcher ui)
     {
         // 二级分组「主控台 · 生产监控」：生产监控（当前任务/KPI/任务队列）+ 主控台（运行日志/报警面板）
@@ -83,6 +102,7 @@ public sealed partial class MainViewModel : ObservableObject
             new() { Title = "设置", Target = settings },
         };
         NavItems = new ReadOnlyObservableCollection<NavItem>(items);
+        _sctEngine = sctEngine;
 
         // 生产监控双击生产日志行 → 切到样品档案页并定位对应样品（编号选中 + 时间就近匹配高亮）
         productionMonitor.SampleLocateRequested += (sampleId, logTime) =>
@@ -167,5 +187,28 @@ public sealed partial class MainViewModel : ObservableObject
         {
             UiScale = scale;
         }
+    }
+
+    /// <summary>
+    /// 切换系统模式（顶栏模式按钮；XAML CommandParameter 为 Auto/Manual/Maintenance，解析失败忽略）。
+    /// 切入/切出自动模式联动策略引擎 NotifyModeChanged（按配置可触发标准化，引擎设计 §5）；
+    /// Emergency 仅急停链路设置，此处拒绝。
+    /// </summary>
+    [RelayCommand]
+    private void SetMode(string? modeText)
+    {
+        if (!Enum.TryParse<Workflow.SystemMode>(modeText, out var mode)
+            || mode == Workflow.SystemMode.Emergency
+            || mode == SystemMode)
+        {
+            return;
+        }
+
+        SystemMode = mode;
+        IsAutoMode = mode == Workflow.SystemMode.Auto;
+        IsManualMode = mode == Workflow.SystemMode.Manual;
+        IsMaintenanceMode = mode == Workflow.SystemMode.Maintenance;
+
+        _sctEngine.NotifyModeChanged(IsAutoMode);
     }
 }

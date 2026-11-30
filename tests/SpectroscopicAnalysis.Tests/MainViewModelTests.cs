@@ -4,6 +4,7 @@ using SpectroscopicAnalysis.Host.LoggingAlarm;
 using SpectroscopicAnalysis.Host.SampleManager;
 using SpectroscopicAnalysis.Host.ViewModels;
 using SpectroscopicAnalysis.Host.Vision;
+using Workflow = SpectroscopicAnalysis.Host.Workflow;
 
 namespace SpectroscopicAnalysis.Tests;
 
@@ -47,6 +48,7 @@ public sealed class MainViewModelTests
         new CoefficientsViewModel(new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeUiDispatcher(), new FakeErrorCollector()),
         new SettingsViewModel(),
         controller,
+        new FakeSctStrategyEngine(),
         new FakeUiDispatcher());
     }
 
@@ -135,5 +137,64 @@ public sealed class MainViewModelTests
 
         ezCad2.SetOnline(false);
         Assert.False(main.LaserOnline);            // 退出后掉线
+    }
+
+    [Fact]
+    public void 系统模式_启动默认手动且激活态正确()
+    {
+        var main = CreateMain();
+
+        Assert.Equal(Workflow.SystemMode.Manual, main.SystemMode);
+        Assert.True(main.IsManualMode);
+        Assert.False(main.IsAutoMode);
+        Assert.False(main.IsMaintenanceMode);
+    }
+
+    [Theory]
+    [InlineData("Auto")]
+    [InlineData("Maintenance")]
+    [InlineData("Manual")]
+    public void 系统模式_切换联动激活态与引擎通知(string modeText)
+    {
+        var engine = new FakeSctStrategyEngine();
+        var controller = new FakeEzCad2Controller();
+        var main = new MainViewModel(
+            new ProductionMonitorViewModel(new FakeSctOperationLogRepository(), new FakeSampleRepository(), new FakeProductionSampleRepository(), engine, new FakeWorkflowOrchestrator(), new FakeUiDispatcher(), new FakeErrorCollector(), new FakeDialogService(), new FakeSampleRegistrationService(), new SampleDataChangeNotifier()),
+            new ConsoleViewModel(new FakeErrorCollector(), new SystemLogCollector(), new FakeSampleRepository(), new FakeProductionSampleRepository(), new FakeSctPolicyStore(), new FakeUiDispatcher(), new LaserMarkingViewModel(new FakeLaserMarkingService(), new FakeEzCad2Controller(), new FakeUiDispatcher()), new FakeWorkflowOrchestrator(), new SampleDataChangeNotifier()),
+            new SamplesViewModel(new FakeSampleRepository(), new FakeProductionSampleRepository(), new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+                new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+                new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector()),
+            new SctViewModel(new FakeSampleRepository(), new FakeOperationLogRepository(), new FakeSctPolicyStore(),
+                new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector()),
+            new CoefficientsViewModel(new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeUiDispatcher(), new FakeErrorCollector()),
+            new SettingsViewModel(),
+            controller,
+            engine,
+            new FakeUiDispatcher());
+
+        main.SetModeCommand.Execute(modeText);
+
+        var mode = Enum.Parse<Workflow.SystemMode>(modeText);
+        Assert.Equal(mode, main.SystemMode);
+        Assert.Equal(mode == Workflow.SystemMode.Auto, main.IsAutoMode);
+        Assert.Equal(mode == Workflow.SystemMode.Manual, main.IsManualMode);
+        Assert.Equal(mode == Workflow.SystemMode.Maintenance, main.IsMaintenanceMode);
+        // 启动默认手动：切换 Manual 为同模式去重，不通知引擎；Auto/Maintenance 均通知（true/false）
+        Assert.Equal(mode == Workflow.SystemMode.Manual ? null : mode == Workflow.SystemMode.Auto, engine.LastModeChangedAutoMode);
+    }
+
+    [Fact]
+    public void 系统模式_非法与重复切换被忽略()
+    {
+        var main = CreateMain();
+
+        main.SetModeCommand.Execute("Emergency");   // 急停不可由模式按钮进入
+        Assert.Equal(Workflow.SystemMode.Manual, main.SystemMode);
+
+        main.SetModeCommand.Execute("Bogus");       // 非法值忽略
+        Assert.Equal(Workflow.SystemMode.Manual, main.SystemMode);
+
+        main.SetModeCommand.Execute("Manual");      // 重复切换忽略（不重复通知引擎）
+        Assert.Equal(Workflow.SystemMode.Manual, main.SystemMode);
     }
 }

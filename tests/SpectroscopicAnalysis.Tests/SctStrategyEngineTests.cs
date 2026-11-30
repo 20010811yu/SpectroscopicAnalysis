@@ -587,14 +587,21 @@ public sealed class SctStrategyEngineTests
     public void 测高联动_低于最小厚度禁用并报警()
     {
         _samples.Store.Add(MakeSample("SUS-001", status: SampleStatus.NeedMeasure, thickness: 9, minThickness: 8));
+        _samples.Store[0].RackPosition = "B03";                 // 报警需附货架号（报废更换需到架取样）
+        _samples.Store.Add(MakeSample("SUS-002", status: SampleStatus.NeedMeasure, thickness: 9, minThickness: 8));
+        _samples.Store[1].RackPosition = null;                  // 架位未登记 → 提示"未登记"兜底
         var engine = Create();
 
         engine.NotifyHeightMeasured("SUS-001", thickness: 6);
+        engine.NotifyHeightMeasured("SUS-002", thickness: 6);
 
         var sample = _samples.GetById("SUS-001")!;
         Assert.Equal(SampleStatus.Disabled, sample.Status);
         Assert.False(sample.IsActive);                          // 过薄禁用 → IsActive 随状态联动停用
         Assert.Contains(_errors.Collected, c => c.Code == ErrorCodes.SctThicknessBelowMinimum);
+        // 报警消息附货架号；架位缺失时以"未登记"兜底不空引用
+        Assert.Contains(_errors.Collected, c => c.Message.Contains("请更换（货架 B03）"));
+        Assert.Contains(_errors.Collected, c => c.Message.Contains("请更换（货架 未登记）"));
         // 留痕已并入编排层完成日志行（一行一任务），引擎不再单独写日志
         Assert.DoesNotContain(_logs.Inserted, l => l.OperationType == "HeightMeasure");
     }

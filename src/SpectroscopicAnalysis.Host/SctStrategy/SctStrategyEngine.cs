@@ -558,8 +558,10 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
             sample.IsActive = false;            // 过薄禁用 → 同步停用（不可被标准化/类型标准化/控制检查选中）
             _samples.Update(sample);
             // 留痕由编排层完成行承载（厚度前后值/失败状态并入轨迹日志），引擎不再单独写日志
+            // 报警附货架号：报废更换需到架取样（架位未登记时明确提示）
+            var rack = string.IsNullOrWhiteSpace(sample.RackPosition) ? "未登记" : sample.RackPosition.Trim();
             _errors.Collect(ErrorCodes.SctThicknessBelowMinimum,
-                $"标样 {sampleId} 测高后厚度 {thickness:0.##} 低于最小厚度 {sample.MinThickness:0.##}，请更换", sampleId);
+                $"标样 {sampleId} 测高后厚度 {thickness:0.##} 低于最小厚度 {sample.MinThickness:0.##}，请更换（货架 {rack}）", sampleId);
             return;
         }
 

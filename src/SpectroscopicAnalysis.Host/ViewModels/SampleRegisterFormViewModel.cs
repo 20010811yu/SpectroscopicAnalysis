@@ -51,7 +51,7 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     public IReadOnlyList<string> IngotCategoryOptions { get; } = Correction.CompositionStandards.IngotCategoryOptions;
 
     /// <summary>铸造铝合金二级合金代号选项（Code+Display 对；选定后 AlloyType 合成为"铸造铝-{Code}"）。</summary>
-    public IReadOnlyList<(string Code, string Display)> CastingAlloyChoices { get; } =
+    public IReadOnlyList<Correction.CompositionStandards.AlloyOption> CastingAlloyChoices { get; } =
         Correction.CompositionStandards.CastingAlloyChoices;
 
     /// <summary>铝锭类型（生产样必选；启动默认原铝，自动合成 AlloyType="原铝"）。</summary>

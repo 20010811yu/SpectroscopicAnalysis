@@ -271,7 +271,7 @@ public sealed class SamplesViewModelTests
         }
         return new SamplesViewModel(repo, new FakeProductionSampleRepository(), new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
             new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
-            new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
     }
 
     [Fact]
@@ -361,7 +361,7 @@ public sealed class SamplesViewModelTests
         samples.Store.Add(Make("SUS-001", SampleType.SettingUp));
         var vm = new SamplesViewModel(samples, new FakeProductionSampleRepository(), new FakeCertifiedValueRepository(),
             new FakeControlLimitRepository(), new FakeCoefficientRepository(), new FakeOperationLogRepository(),
-            new FakeSctStrategyEngine(), new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector(), notifier);
+            new FakeSctStrategyEngine(), new FakeSampleRegistrationService(), new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector(), notifier);
         await vm.LoadCommand.ExecuteAsync(null);
         Assert.Equal("9.8 / 12.0", vm.SctSamples.Single(r => r.SampleId == "SUS-001").ThicknessText);
 

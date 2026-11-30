@@ -20,16 +20,20 @@ public static class CompositionStandards
     public static readonly IReadOnlyList<string> IngotCategoryOptions =
         [RawAluminumAlloyPrefix, CastingAlloyPrefix, "变形铝", DieCastingAlloyPrefix];
 
+    /// <summary>注册表单下拉选项（Code+Display 成对；用 record 而非命名元组——WPF DisplayMemberPath/SelectedValuePath
+    /// 靠反射取公共属性，元组字段非属性会静默绑定失败、下拉空白）。</summary>
+    public sealed record AlloyOption(string Code, string Display);
+
     /// <summary>铸造铝合金二级"合金代号"选项（Code+Display；ZL101H 注册显示别名 ZL101A）。</summary>
-    public static readonly IReadOnlyList<(string Code, string Display)> CastingAlloyChoices =
+    public static readonly IReadOnlyList<AlloyOption> CastingAlloyChoices =
     [
-        ("ZL101", "ZL101"),
-        ("ZL101H", "ZL101H(ZL101A)"),
-        ("AlSi7Mg", "AlSi7Mg"),
-        ("AlSi7MgE", "AlSi7MgE"),
-        ("AlSi10Mg", "AlSi10Mg"),
-        ("ZL104", "ZL104"),
-        ("ZL201", "ZL201"),
+        new AlloyOption("ZL101", "ZL101"),
+        new AlloyOption("ZL101H", "ZL101H(ZL101A)"),
+        new AlloyOption("AlSi7Mg", "AlSi7Mg"),
+        new AlloyOption("AlSi7MgE", "AlSi7MgE"),
+        new AlloyOption("AlSi10Mg", "AlSi10Mg"),
+        new AlloyOption("ZL104", "ZL104"),
+        new AlloyOption("ZL201", "ZL201"),
     ];
 
     /// <summary>类别 → 判级标准号对照（GB/T 7999 方法标准之外）；限值表当前已录入原铝与铸造铝合金。</summary>

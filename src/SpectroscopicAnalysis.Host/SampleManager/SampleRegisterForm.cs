@@ -2,7 +2,7 @@ namespace SpectroscopicAnalysis.Host.SampleManager;
 
 /// <summary>
 /// 样品注册表单数据（纯数据，与 UI 无关；字符串保留原始输入，解析/校验在服务内）。
-/// 字段与样品档案页注册面板一致（SamplesViewModel Reg* 字段）。
+/// 字段与共享注册表单 ViewModel（SampleRegisterFormViewModel）一致。
 /// </summary>
 public sealed class SampleRegisterForm
 {

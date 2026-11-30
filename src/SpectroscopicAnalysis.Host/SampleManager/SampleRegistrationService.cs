@@ -6,12 +6,12 @@ using SpectroscopicAnalysis.Host.SctStrategy;
 namespace SpectroscopicAnalysis.Host.SampleManager;
 
 /// <summary>
-/// 样品注册服务实现（校验/查重规则与样品档案页注册面板一致，docs/开发规范.md L118 合金约束）；
+/// 样品注册服务实现（校验/查重规则见 docs/开发规范.md L118 合金约束；生产日志与样品档案两处注册入口共用）；
 /// I/O 在后台线程执行（Task.Run），失败经统一错误链上报（错误码 5003/5004）。
 /// </summary>
 public sealed class SampleRegistrationService : ISampleRegistrationService
 {
-    /// <summary>兼任孪生档案编号后缀（检查样 HC-01 → 孪生 HC-01-T；SamplesViewModel 内联注册同规则）。</summary>
+    /// <summary>兼任孪生档案编号后缀（检查样 HC-01 → 孪生 HC-01-T）。</summary>
     private const string TwinIdSuffix = "-T";
 
     private readonly ISctSampleRepository _samples;

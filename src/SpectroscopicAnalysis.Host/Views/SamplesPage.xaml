@@ -10,239 +10,19 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Margin="{DynamicResource Spacing.CardGap}">
                 <TextBlock Text="样品档案" Style="{StaticResource Text.PageTitle}" VerticalAlignment="Center" />
-                <!-- 样品注册入口：固定右上角，不随数据表切换显隐；点击切回样品台账表并展开注册表单 -->
-                <Button Content="＋ 样品注册" Command="{Binding ToggleRegisterCommand}"
+                <!-- 样品注册入口：固定右上角，不随数据表切换显隐；点击打开共享注册弹窗（与生产日志同一模式） -->
+                <Button Content="＋ 样品注册" Command="{Binding OpenSampleRegisterCommand}"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
                         Style="{StaticResource PrimaryBtn}" Padding="10,5" />
             </DockPanel>
 
-            <!-- 样品注册表单（先选类型再显字段：生产样默认；面板展开期间切表不收起） -->
-            <Border Grid.Row="1" Margin="{DynamicResource Spacing.CardGap}">
-                <Border.Style>
-                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <!-- 仅由展开开关控制：切换数据表不收起注册面板 -->
-                            <DataTrigger Binding="{Binding IsRegisterOpen}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <StackPanel>
-                    <TextBlock Text="样品注册" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,12" />
-                    <StackPanel>
-                        <StackPanel.Resources>
-                            <!-- 表单输入统一尺寸：宽 280 高 32（BasedOn 全局默认样式， HandyControl 外观一致）；
-                                 显隐只挂在行容器上，输入控件不再叠加显隐样式，避免覆盖默认外观导致样式不一 -->
-                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                <Setter Property="Width" Value="280" />
-                                <Setter Property="Height" Value="32" />
-                                <Setter Property="HorizontalAlignment" Value="Left" />
-                                <Setter Property="VerticalAlignment" Value="Center" />
-                            </Style>
-                            <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-                                <Setter Property="Width" Value="280" />
-                                <Setter Property="Height" Value="32" />
-                                <Setter Property="HorizontalAlignment" Value="Left" />
-                                <Setter Property="VerticalAlignment" Value="Center" />
-                            </Style>
-                            <!-- 行级显隐：生产样仅分析方法组；控样/检查样/类型标准样共用架位/厚度组；关联合金仅类型标准样 -->
-                            <Style x:Key="ProductionRow" TargetType="FrameworkElement">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="Production">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                            <Style x:Key="StdRow" TargetType="FrameworkElement">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="SettingUp">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="Control">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="TypeStd">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                            <!-- 架位行：四类样品均必选（生产样注册即确定分析样货架位置） -->
-                            <Style x:Key="RackRow" TargetType="FrameworkElement">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="Production">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="SettingUp">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="Control">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="TypeStd">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                            <Style x:Key="TypeStdRow" TargetType="FrameworkElement">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="TypeStd">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                            <!-- 仅检查样：兼任类型标准化样勾选行 -->
-                            <Style x:Key="ControlRow" TargetType="FrameworkElement">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding RegSampleType}" Value="Control">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Resources>
-
-                        <!-- 第一步：类型选择 -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <TextBlock Text="样品类型*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <ComboBox ItemsSource="{Binding SampleTypeOptions}" SelectedItem="{Binding RegSampleType}" />
-                        </StackPanel>
-                        <!-- 公共字段：编号/名称 -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <TextBlock Text="样品编号*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <TextBox Text="{Binding RegSampleId, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Text="样品名称*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" Margin="24,0,0,0" />
-                            <TextBox Text="{Binding RegSampleName, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-                        <!-- 生产样：分析方法下拉 -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Style="{StaticResource ProductionRow}">
-                            <TextBlock Text="分析方法*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <ComboBox ItemsSource="{Binding AnalysisMethodOptions}" SelectedItem="{Binding RegAnalysisMethod}" />
-                        </StackPanel>
-                        <!-- 生产样：铝锭类型下拉（原铝/铸造铝合金/变形铝/压铸铝合金） -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <TextBlock Text="铝锭类型*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <ComboBox ItemsSource="{Binding RegIngotCategoryOptions}" SelectedItem="{Binding RegSelectedIngotCategory}" MinWidth="110" />
-                        </StackPanel>
-                        <!-- 生产样：铸造铝合金二级合金代号（选定后 RegAlloyType 合成"铸造铝-代号"） -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding RegIsCastingCategory}" Value="True">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-                            <TextBlock Text="合金代号*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <ComboBox ItemsSource="{Binding RegCastingAlloyChoices}"
-                                      SelectedValue="{Binding RegSelectedCastingCode}"
-                                      SelectedValuePath="Code"
-                                      DisplayMemberPath="Display" MinWidth="140" />
-                        </StackPanel>
-                        <!-- 生产样：合金类型（变形铝/压铸铝合金手填；原铝/铸造铝由下拉自动合成故隐藏） -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding RegIsTextAlloyCategory}" Value="True">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-                            <TextBlock Text="合金类型*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <TextBox Text="{Binding RegAlloyType, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-                        <!-- 架位（四类样品均必选，下拉仅当前空闲架位）+ 最大使用次数（仅 SCT 样） -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Style="{StaticResource RackRow}">
-                            <TextBlock Text="样品架位置*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <StackPanel>
-                                <ComboBox ItemsSource="{Binding RegCurrentRackOptions}" SelectedItem="{Binding RegRackPosition}" MinWidth="110" />
-                                <!-- SCT 货架已满提示（A01–E05 无空闲架位时红字；生产样不显示） -->
-                                <TextBlock Text="{Binding RegRackFullHint}" Foreground="{DynamicResource Brush.Status.Failed}"
-                                           TextWrapping="Wrap" Margin="0,2,0,0">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
-                                            <Setter Property="Margin" Value="0,2,0,0" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding RegRackFullHint}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Style="{StaticResource StdRow}" Margin="24,0,0,0">
-                                <TextBlock Text="最大使用次数*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                                <TextBox Text="{Binding RegMaxUsageCount, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                        </StackPanel>
-                        <!-- 控样/检查样/类型标准样：初始（非必填）/最小厚度（初始厚度留空则注册后强制先测高） -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Style="{StaticResource StdRow}">
-                            <TextBlock Text="初始厚度 (mm)" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <TextBox Text="{Binding RegInitialThickness, UpdateSourceTrigger=PropertyChanged}" MinWidth="110" />
-                            <TextBlock Text="未填则注册后需先测高" Foreground="{DynamicResource Brush.Text.Secondary}"
-                                       Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="4,0,0,0" />
-                            <TextBlock Text="最小厚度 (mm)*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" Margin="24,0,0,0" />
-                            <TextBox Text="{Binding RegMinThickness, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-                        <!-- 仅类型标准样：关联合金 -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Style="{StaticResource TypeStdRow}">
-                            <TextBlock Text="关联合金*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                            <TextBox Text="{Binding RegAlloyType, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-                        <!-- 仅检查样：兼任类型标准化样（勾选后合金必填，同批创建孪生档案） -->
-                        <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ControlRow}">
-                            <CheckBox Content="兼任类型标准化样（同一物理样品，将同时创建孪生档案：编号 -T 后缀、同架位，合金必填）"
-                                      IsChecked="{Binding RegRegisterAsTypeStdTwin}" />
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                <TextBlock Text="关联合金*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                                <TextBox Text="{Binding RegAlloyType, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" />
-                            </StackPanel>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <TextBlock Text="{Binding RegisterError}" TextWrapping="Wrap" Margin="0,4,0,8"
-                               Foreground="{DynamicResource Brush.Status.Failed}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
-                                <Setter Property="Visibility" Value="Visible" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding RegisterError}" Value="{x:Null}">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="取消" Command="{Binding CancelRegisterCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" />
-                        <Button Content="确认入库" Command="{Binding RegisterCommand}"
-                                Style="{StaticResource PrimaryBtn}" Padding="14,6" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
             <!-- 关键词查询（对当前激活数据表生效，关键词按表独立记忆）+ 类型筛选/状态筛选（仅样品台账表显示） -->
-            <DockPanel Grid.Row="2" Margin="{DynamicResource Spacing.CardGap}">
+            <DockPanel Grid.Row="1" Margin="{DynamicResource Spacing.CardGap}">
                 <!-- 统一搜索框：绑定按表路由的 SearchText，切表时内容与提示词随表切换 -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right" Margin="12,0,0,0">
                     <Grid Width="200" VerticalAlignment="Center">
@@ -350,7 +130,7 @@
 
             <!-- 两个独立模块：左=表格卡（标题+表格+分页脚），右=样品详情卡（高度与左卡同行 Stretch 平齐）；
                  其余 5 张数据表激活时左卡跨两列全宽、右详情卡隐藏 -->
-            <Grid Grid.Row="3" Margin="{DynamicResource Spacing.CardGap}">
+            <Grid Grid.Row="2" Margin="{DynamicResource Spacing.CardGap}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.7*" MinWidth="420" />
                     <ColumnDefinition Width="0.9*" MinWidth="280" />

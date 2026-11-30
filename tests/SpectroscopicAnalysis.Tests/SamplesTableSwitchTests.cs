@@ -22,7 +22,7 @@ public sealed class SamplesTableSwitchTests
             limits ?? new FakeControlLimitRepository(),
             coeffs ?? new FakeCoefficientRepository(),
             logs ?? new FakeOperationLogRepository(),
-            new FakeSctStrategyEngine(),
+            new FakeSctStrategyEngine(), new FakeSampleRegistrationService(),
             new FakeUiDispatcher(), dialogs ?? new FakeDialogService(), new FakeErrorCollector());
     }
 

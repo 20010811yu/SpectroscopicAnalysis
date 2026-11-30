@@ -176,6 +176,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     private readonly ICorrectionCoefficientRepository _coeffRepo;
     private readonly ISctOperationLogRepository _logRepo;
     private readonly ISctStrategyEngine _strategyEngine;
+    private readonly SampleManager.ISampleRegistrationService _registration;
     private readonly IUiDispatcher _ui;
     private readonly IDialogService _dialogs;
     private readonly IErrorCollector _errors;
@@ -265,7 +266,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         }
     }
 
-    /// <summary>是否处于样品台账表（控制录入按钮/类型筛选/状态筛选/注册表单的显隐）。</summary>
+    /// <summary>是否处于样品台账表（控制录入按钮/类型筛选/状态筛选的显隐）。</summary>
     public bool IsSampleTable => ActiveTable == TableSample;
 
     /// <summary>当前数据表显示名（卡片标题随切表更新）。</summary>
@@ -864,332 +865,39 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         };
     }
 
-    // ==================== 样品注册（任务清单"入库初始化"） ====================
+    // ==================== 样品注册（复用生产日志的注册弹窗模式） ====================
 
-    /// <summary>样品类型下拉选项（类型键：生产样默认在前；控样/检查样/类型标准化样）。
-    /// 必须为实例属性供 XAML ItemsSource 绑定（静态字段不可绑定）。</summary>
-    public IReadOnlyList<string> SampleTypeOptions { get; } = new[]
-    {
-        SampleType.Production, SampleType.SettingUp, SampleType.Control, SampleType.TypeStd,
-    };
-
-    /// <summary>分析方法下拉选项（生产样注册用；与种子数据方法清单一致）。</summary>
-    public IReadOnlyList<string> AnalysisMethodOptions { get; } = new[]
-    {
-        "GB/T 7999-A", "GB/T 7999-B", "ASTM E1251-A", "ASTM E1251-B",
-    };
-
-    [ObservableProperty]
-    private bool _isRegisterOpen;
-
-    [ObservableProperty]
-    private string _regSampleId = string.Empty;
-
-    [ObservableProperty]
-    private string _regSampleName = string.Empty;
-
-    [ObservableProperty]
-    private string _regSampleType = SampleType.Production;
-
-    partial void OnRegSampleTypeChanged(string value)
-    {
-        OnPropertyChanged(nameof(RegCurrentRackOptions));
-        OnPropertyChanged(nameof(RegRackFullHint));
-        OnPropertyChanged(nameof(RegIsCastingCategory));
-        OnPropertyChanged(nameof(RegIsTextAlloyCategory));
-        // 切类型后已选架位若不在新编号空间（A01–E05 ↔ P01–P25）则清空，避免跨空间残留
-        if (!string.IsNullOrEmpty(RegRackPosition) && !RegCurrentRackOptions.Contains(RegRackPosition, StringComparer.Ordinal))
-        {
-            RegRackPosition = null;
-        }
-        // 非生产样：铝锭类型合成的合金值不适用（SCT 样合金为手填关联），清空待手填/缺合金校验生效
-        if (TypeDisplayToKey(value) != SampleType.Production)
-        {
-            RegAlloyType = null;
-        }
-    }
-
-    /// <summary>分析方法（生产样注册必选；其余类型不显示）。</summary>
-    [ObservableProperty]
-    private string? _regAnalysisMethod;
-
-    [ObservableProperty]
-    private string? _regAlloyType;
-
-    /// <summary>铝锭类型下拉选项（生产样注册专用）。</summary>
-    public IReadOnlyList<string> RegIngotCategoryOptions { get; } = Correction.CompositionStandards.IngotCategoryOptions;
-
-    /// <summary>铸造铝合金二级合金代号选项（Code+Display 对）。</summary>
-    public IReadOnlyList<(string Code, string Display)> RegCastingAlloyChoices { get; } =
-        Correction.CompositionStandards.CastingAlloyChoices;
-
-    /// <summary>铝锭类型（生产样必选；默认原铝，自动合成 RegAlloyType="原铝"）。</summary>
-    [ObservableProperty]
-    private string _regSelectedIngotCategory = Correction.CompositionStandards.RawAluminumAlloyPrefix;
-
-    /// <summary>铸造铝合金二级合金代号（仅铸造铝时显示/必选）。</summary>
-    [ObservableProperty]
-    private string? _regSelectedCastingCode;
-
-    /// <summary>铸造铝类别标记（驱动合金代号下拉行显隐）。</summary>
-    public bool RegIsCastingCategory =>
-        TypeDisplayToKey(RegSampleType) == SampleType.Production
-        && RegSelectedIngotCategory == Correction.CompositionStandards.CastingAlloyPrefix;
-
-    /// <summary>文本合金类别标记（变形铝/压铸铝合金：合金类型文本框手填）。</summary>
-    public bool RegIsTextAlloyCategory =>
-        TypeDisplayToKey(RegSampleType) == SampleType.Production
-        && RegSelectedIngotCategory is not (Correction.CompositionStandards.RawAluminumAlloyPrefix
-            or Correction.CompositionStandards.CastingAlloyPrefix);
-
-    partial void OnRegSelectedIngotCategoryChanged(string value)
-    {
-        OnPropertyChanged(nameof(RegIsCastingCategory));
-        OnPropertyChanged(nameof(RegIsTextAlloyCategory));
-        RegSelectedCastingCode = null;
-        // 原铝直接合成；铸造铝待代号选定后合成；文本类清空待手填
-        RegAlloyType = value == Correction.CompositionStandards.RawAluminumAlloyPrefix
-            ? Correction.CompositionStandards.RawAluminumAlloyPrefix
-            : string.Empty;
-    }
-
-    partial void OnRegSelectedCastingCodeChanged(string? value)
-    {
-        if (RegIsCastingCategory && !string.IsNullOrEmpty(value))
-        {
-            RegAlloyType = $"{Correction.CompositionStandards.CastingAlloyPrefix}-{value}";
-        }
-    }
-
-    /// <summary>检查样兼任类型标准化样（勾选后同事务创建 TypeStd 孪生档案，编号 -T 后缀、同架位；合金必填）。</summary>
-    [ObservableProperty]
-    private bool _regRegisterAsTypeStdTwin;
-
-    [ObservableProperty]
-    private string? _regRackPosition;
-
-    /// <summary>SCT 样可用架位下拉选项（A01–E05；注册时加载空闲架位，LoadAsync 后台计算）。</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RegRackFullHint))]
-    private IReadOnlyList<string> _availableRackPositions = SampleManager.RackDirectory.AllPositions;
-
-    /// <summary>生产样可用架位下拉选项（P01–P25 独立编号空间，与 SCT 货架互不占用）。</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RegRackFullHint))]
-    private IReadOnlyList<string> _productionAvailableRackPositions = SampleManager.RackDirectory.ProductionAllPositions;
-
-    /// <summary>注册表单当前类型的架位选项（生产样用 P 编号空间，SCT 样用 A01–E05；随类型切换刷新）。</summary>
-    public IReadOnlyList<string> RegCurrentRackOptions =>
-        TypeDisplayToKey(RegSampleType) == SampleType.Production ? ProductionAvailableRackPositions : AvailableRackPositions;
-
-    /// <summary>SCT 货架已满提示（检查样/控样/类型标准化样且 A01–E05 无空闲架位时红字提示；生产样 P 空间独立不在此列）。</summary>
-    public string? RegRackFullHint =>
-        TypeDisplayToKey(RegSampleType) == SampleType.Production || AvailableRackPositions.Count > 0
-            ? null
-            : "SCT 货架已满（A01–E05 全部占用），请先清理架位后再注册";
-
-    [ObservableProperty]
-    private string _regInitialThickness = string.Empty;
-
-    [ObservableProperty]
-    private string _regMinThickness = string.Empty;
-
-    [ObservableProperty]
-    private string _regMaxUsageCount = string.Empty;
-
-    /// <summary>注册校验错误提示（空即无错误）。</summary>
-    [ObservableProperty]
-    private string? _registerError;
-
-    /// <summary>注册提交中标记（防重复提交）。</summary>
-    [ObservableProperty]
-    private bool _isRegistering;
-
-    /// <summary>切换注册表单显隐；首次展开时切回样品台账表（便于直接注册 SCT 样），切表不收起面板。</summary>
+    /// <summary>打开样品注册弹窗：构建表单 VM（提交委托=注册服务）→ 模态弹窗；注册成功后切回样品台账表并刷新。
+    /// 表单字段/校验/合金联动全部由共享 SampleRegisterFormViewModel 承载，本页不再内嵌注册表单。</summary>
     [RelayCommand]
-    private void ToggleRegister()
+    private void OpenSampleRegister()
     {
-        IsRegisterOpen = !IsRegisterOpen;
-        if (IsRegisterOpen && ActiveTable != TableSample)
+        // 提交委托：表单 → 注册表单数据 → 注册服务（校验/查重/入库/自动入队，与生产日志入口同一服务）
+        var form = new SampleRegisterFormViewModel(async vm =>
         {
-            ActiveTable = TableSample;
-        }
-    }
-
-    /// <summary>取消注册：清空表单与错误并关闭面板。</summary>
-    [RelayCommand]
-    private void CancelRegister()
-    {
-        ClearRegisterForm();
-        IsRegisterOpen = false;
-    }
-
-    /// <summary>提交注册：校验 → 入库初始化（CurrentThickness=Initial、UsageCount=0、Status=Normal）→ 刷新。</summary>
-    [RelayCommand]
-    private async Task RegisterAsync()
-    {
-        if (IsRegistering)
-        {
-            return;
-        }
-
-        var error = ValidateRegisterForm();
-        if (error is not null)
-        {
-            RegisterError = error;
-            return;
-        }
-
-        var type = TypeDisplayToKey(RegSampleType);
-        var sample = type == SampleType.Production ? null : BuildSampleFromForm();
-        var productionSample = type == SampleType.Production ? BuildProductionSampleFromForm() : null;
-        // 检查样兼任类型标准化样：同批构造 TypeStd 孪生档案（编号 -T 后缀、同架位、互指 PairSampleId；
-        // 合金只落在孪生上——触发器约束合金仅 TypeStd 可关联）
-        SctSample? twinSample = null;
-        if (sample is not null && type == SampleType.Control && RegRegisterAsTypeStdTwin)
-        {
-            var twinId = sample.SampleId + TwinIdSuffix;
-            twinSample = new SctSample
-            {
-                SampleId = twinId,
-                SampleName = sample.SampleName + "（类型标准化）",
-                SampleType = SampleType.TypeStd,
-                AlloyType = string.IsNullOrWhiteSpace(RegAlloyType) ? null : RegAlloyType.Trim(),
-                RackPosition = sample.RackPosition,
-                InitialThickness = sample.InitialThickness,
-                CurrentThickness = sample.CurrentThickness,
-                MinThickness = sample.MinThickness,
-                UsageCount = 0,
-                MaxUsageCount = sample.MaxUsageCount,
-                // 孪生随主样：未填初始厚度同样置需测高（首次使用前强制测高）
-                Status = sample.Status,
-                IsActive = sample.IsActive,
-                CreatedTime = DateTime.Now,
-                PairSampleId = sample.SampleId,
-            };
-            sample.AlloyType = null;    // 检查样本体不关联合金（触发器 trg_SCT_Sample_AlloyType_TypeStdOnly）
-            sample.PairSampleId = twinId;
-        }
-        IsRegistering = true;
-        RegisterError = null;
-        try
-        {
-            // 重复校验（按类型查各自表：生产样查 Production_Sample，其余查 SCT_Sample 编号/架位）
-            var dupError = await Task.Run(() =>
-            {
-                var errors = new List<string>();
-                if (productionSample is not null)
-                {
-                    if (_production.GetAll().FirstOrDefault(p =>
-                            string.Equals(p.SampleId, productionSample.SampleId, StringComparison.Ordinal)) is not null)
-                    {
-                        errors.Add($"样品编号已存在：{productionSample.SampleId}");
-                    }
-                    // 架位占用查重（生产样独立 P01–P25 编号空间；防御性同时查 SCT 表与生产样表）
-                    var sctOccupant = _samples.GetAll().FirstOrDefault(s =>
-                        string.Equals(s.RackPosition?.Trim(), productionSample.RackPosition, StringComparison.Ordinal));
-                    var prodOccupant = _production.GetAll().FirstOrDefault(p =>
-                        string.Equals(p.RackPosition?.Trim(), productionSample.RackPosition, StringComparison.Ordinal));
-                    var occupant = sctOccupant is not null ? sctOccupant.SampleId : prodOccupant?.SampleId;
-                    if (occupant is not null)
-                    {
-                        errors.Add($"货架位置已占用：{productionSample.RackPosition}（现有样品 {occupant}）");
-                    }
-                }
-                else if (sample is not null)
-                {
-                    if (_samples.GetById(sample.SampleId) is not null)
-                    {
-                        errors.Add($"样品编号已存在：{sample.SampleId}");
-                    }
-                    // 兼任孪生编号查重（-T 后缀）
-                    if (twinSample is not null && _samples.GetById(twinSample.SampleId) is not null)
-                    {
-                        errors.Add($"样品编号已存在：{twinSample.SampleId}");
-                    }
-                    var occupant = _samples.GetAll().FirstOrDefault(s =>
-                        string.Equals(s.RackPosition?.Trim(), sample.RackPosition, StringComparison.Ordinal));
-                    if (occupant is not null)
-                    {
-                        errors.Add($"货架位置已占用：{sample.RackPosition}（现有样品 {occupant.SampleId}）");
-                    }
-                    // 货架共用：生产样占用的架位同样不可选
-                    var productionOccupant = _production.GetAll().FirstOrDefault(p =>
-                        string.Equals(p.RackPosition?.Trim(), sample.RackPosition, StringComparison.Ordinal));
-                    if (productionOccupant is not null)
-                    {
-                        errors.Add($"货架位置已占用：{sample.RackPosition}（现有生产样 {productionOccupant.SampleId}）");
-                    }
-                }
-                return errors.Count > 0 ? string.Join("\n", errors) : null;
-            });
-            if (dupError is not null)
-            {
-                // 编号/架位重复同属填写类错误：仅红字提示，不进错误链
-                RegisterError = dupError;
-                return;
-            }
-
             try
             {
-                if (productionSample is not null)
-                {
-                    await Task.Run(() => _production.Insert(productionSample));
-                }
-                else
-                {
-                    await Task.Run(() =>
-                    {
-                        _samples.Insert(sample!);
-                        if (twinSample is not null)
-                        {
-                            _samples.Insert(twinSample);   // 兼任孪生同批入库（逐行事务，失败时上方统一进错误链）
-                        }
-                    });
-                }
+                return await _registration.RegisterAsync(vm.ToForm());
             }
-            catch (Microsoft.Data.Sqlite.SqliteException ex)
+            catch (Exception ex)
             {
-                RegisterError = $"入库失败：{ex.Message}";
-                _errors.Collect(ErrorCodes.SampleInsertFailed, "样品入库写库失败", RegSampleId.Trim(), ex);
-                return;
+                // 注册服务未捕获异常兜底（统一错误链，不静默吞掉）
+                _errors.Collect(ErrorCodes.UnhandledException, "样品注册失败", vm.SampleId, ex);
+                return "注册失败，请稍后重试";
             }
-            // 注册完成自动加入任务队列：任务类型按样品类型映射（引擎同目标同类型自动去重）。
-            // 未填初始厚度的样（NeedMeasure）先入测高任务确认厚度，测高合格后由编排器按样品类型补入分析任务
-            string taskType;
-            string reason;
-            if (sample is not null && sample.Status == SampleStatus.NeedMeasure)
-            {
-                taskType = SctTaskType.HeightMeasure;
-                reason = SctTaskType.ReasonRegistrationMeasure;
-            }
-            else
-            {
-                taskType = productionSample is not null
-                    ? SctTaskType.Production
-                    : type switch
-                    {
-                        SampleType.SettingUp => SctTaskType.Standardize,
-                        SampleType.Control => SctTaskType.ControlCheck,
-                        SampleType.TypeStd => SctTaskType.TypeStandardize,
-                        _ => SctTaskType.Production,
-                    };
-                reason = "样品注册自动入队";
-            }
-            var queuedId = productionSample is not null ? productionSample.SampleId : sample!.SampleId;
-            _strategyEngine.SubmitTask(taskType, queuedId, reason);
+        });
 
-            _ui.Invoke(() =>
-            {
-                ClearRegisterForm();
-                IsRegisterOpen = false;
-            });
-            // 入库后刷新当前激活表（生产样刷新生产样表，其余刷新台账表）
-            await LoadCommand.ExecuteAsync(null);
-        }
-        finally
+        // 注册前加载当前可用（空闲）架位：SCT 样用 A01–E05，生产样用独立 P01–P25 编号空间（下拉随类型切换）
+        form.SctRackPositions = SampleManager.RackDirectory.AvailablePositions(
+            _samples.GetAll(), _production.GetAll());
+        form.ProductionRackPositions = SampleManager.RackDirectory.ProductionAvailablePositions(
+            _production.GetAll());
+
+        if (_dialogs.ShowSampleRegister(form))
         {
-            _ui.Invoke(() => IsRegistering = false);
+            // 注册成功：入库与入队已完成，切回样品台账表并刷新（新注册样品立即可见）
+            ActiveTable = TableSample;
+            LoadCommand.Execute(null);
         }
     }
 
@@ -1234,150 +942,6 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         JoinQueueMessage = $"样品「{row.SampleId}」已加入任务队列";
     }
 
-    /// <summary>表单校验（按注册类型条件化）；返回错误消息，null 表示通过。</summary>
-    private string? ValidateRegisterForm()
-    {
-        if (string.IsNullOrWhiteSpace(RegSampleId))
-        {
-            return "样品编号不能为空";
-        }
-        if (string.IsNullOrWhiteSpace(RegSampleName))
-        {
-            return "样品名称不能为空";
-        }
-
-        var type = TypeDisplayToKey(RegSampleType);
-        if (type == SampleType.Production)
-        {
-            // 生产样：编号/名称 + 分析方法 + 铝锭类型/合金 + 架位（必填，注册即确定分析样货架位置）
-            if (string.IsNullOrWhiteSpace(RegAnalysisMethod))
-            {
-                return "请选择分析方法";
-            }
-            if (RegIsCastingCategory && string.IsNullOrEmpty(RegSelectedCastingCode))
-            {
-                return "请选择合金代号";
-            }
-            if (string.IsNullOrWhiteSpace(RegAlloyType))
-            {
-                return "请填写合金类型";
-            }
-            if (string.IsNullOrWhiteSpace(RegRackPosition))
-            {
-                return "样品架位置不能为空";
-            }
-            return null;
-        }
-
-        // 控样/检查样/类型标准样：架位 + 使用次数（初始厚度非必填：未填则注册后强制先测高）
-        if (string.IsNullOrWhiteSpace(RegRackPosition))
-        {
-            return "样品架位置不能为空";
-        }
-        // 初始厚度：填了才校验（>0 且 > 最小厚度）；留空合法，注册后置需测高
-        var hasInitial = double.TryParse(RegInitialThickness, out var init) && init > 0;
-        if (!string.IsNullOrWhiteSpace(RegInitialThickness) && !hasInitial)
-        {
-            return "初始厚度必须为大于 0 的数值";
-        }
-        if (!double.TryParse(RegMinThickness, out var min) || min <= 0)
-        {
-            return "最小厚度必须为大于 0 的数值";
-        }
-        if (hasInitial && init <= min)
-        {
-            return "初始厚度必须大于最小厚度";
-        }
-        if (!int.TryParse(RegMaxUsageCount, out var maxUsage) || maxUsage < 1)
-        {
-            return "最大使用次数必须为不小于 1 的整数";
-        }
-        // 合金约束：类型标准化样必填合金（数据库触发器兜底，此处前置校验）；生产样合金已在上分支校验必填
-        if (type == SampleType.TypeStd && string.IsNullOrWhiteSpace(RegAlloyType))
-        {
-            return "类型标准化样必须填写关联合金";
-        }
-        // 检查样兼任类型标准化样：孪生档案需合金（数据库触发器兜底，此处前置校验）
-        if (type == SampleType.Control && RegRegisterAsTypeStdTwin && string.IsNullOrWhiteSpace(RegAlloyType))
-        {
-            return "兼任类型标准化样必须填写合金";
-        }
-        var allowAlloy = type == SampleType.TypeStd
-            || (type == SampleType.Control && RegRegisterAsTypeStdTwin);
-        if (!allowAlloy && type != SampleType.Production && !string.IsNullOrWhiteSpace(RegAlloyType))
-        {
-            return "仅类型标准化样/生产样可关联合金，控样/检查样请留空合金";
-        }
-        return null;
-    }
-
-    /// <summary>生产样注册：按表单构造 ProductionSample（写 Production_Sample，无厚度/使用次数字段）。</summary>
-    private ProductionSample BuildProductionSampleFromForm() => new()
-    {
-        SampleId = RegSampleId.Trim(),
-        SampleName = RegSampleName.Trim(),
-        SampleType = SampleType.Production,
-        AlloyType = RegAlloyType!.Trim(),             // 校验已确保非空
-        AssociatedMethod = RegAnalysisMethod!.Trim(), // 校验已确保非空
-        RackPosition = RegRackPosition?.Trim(),       // 校验已确保非空
-        Status = ProductionStatus.Pending,
-        CreatedTime = DateTime.Now,
-    };
-
-    /// <summary>
-    /// SCT 样注册构造（与服务层同规则）：初始厚度已填 → CurrentThickness=Initial、Normal 直接可用；
-    /// 未填 → 厚度未知存 0 哨兵（展示层显示 "—"）、Status=NeedMeasure 强制首次使用前测高。
-    /// </summary>
-    private SctSample BuildSampleFromForm()
-    {
-        var hasInitial = double.TryParse(RegInitialThickness, out var init) && init > 0;
-        return new SctSample
-        {
-            SampleId = RegSampleId.Trim(),
-            SampleName = RegSampleName.Trim(),
-            SampleType = TypeDisplayToKey(RegSampleType),
-            AlloyType = string.IsNullOrWhiteSpace(RegAlloyType) ? null : RegAlloyType.Trim(),
-            RackPosition = RegRackPosition?.Trim(), // 校验已确保非空
-            InitialThickness = hasInitial ? init : 0,
-            CurrentThickness = hasInitial ? init : 0, // 已填：当前厚度 = 初始厚度；未填：0=厚度未知
-            MinThickness = double.Parse(RegMinThickness),
-            UsageCount = 0,
-            MaxUsageCount = int.Parse(RegMaxUsageCount),
-            Status = hasInitial ? SampleStatus.Normal : SampleStatus.NeedMeasure,
-            IsActive = hasInitial,
-            CreatedTime = DateTime.Now,
-        };
-    }
-
-    private void ClearRegisterForm()
-    {
-        RegSampleId = string.Empty;
-        RegSampleName = string.Empty;
-        RegSampleType = SampleTypeOptions[0];
-        RegAnalysisMethod = null;
-        RegAlloyType = null;
-        RegRegisterAsTypeStdTwin = false;
-        RegRackPosition = null;
-        RegInitialThickness = string.Empty;
-        RegMinThickness = string.Empty;
-        RegMaxUsageCount = string.Empty;
-        RegisterError = null;
-    }
-
-    /// <summary>兼任孪生档案编号后缀（检查样 HC-01 → 孪生 HC-01-T；服务层同规则）。</summary>
-    private const string TwinIdSuffix = "-T";
-
-    /// <summary>下拉选项 → 类型键（选项本身即类型键；保留归一化入口便于后续扩展展示别名）。</summary>
-    private static string TypeDisplayToKey(string display) => display switch
-    {
-        SampleType.SettingUp or SampleType.Control or SampleType.TypeStd or SampleType.Production => display,
-        "控样" => SampleType.SettingUp,
-        "检查样" => SampleType.Control,
-        "类型标准化样" => SampleType.TypeStd,
-        "生产样品" => SampleType.Production,
-        _ => display,
-    };
-
     public SamplesViewModel(
         ISctSampleRepository samples,
         IProductionSampleRepository production,
@@ -1386,6 +950,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         ICorrectionCoefficientRepository coefficients,
         ISctOperationLogRepository operationLogs,
         ISctStrategyEngine strategyEngine,
+        SampleManager.ISampleRegistrationService registration,
         IUiDispatcher ui,
         IDialogService dialogs,
         IErrorCollector errors,
@@ -1398,6 +963,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         _coeffRepo = coefficients;
         _logRepo = operationLogs;
         _strategyEngine = strategyEngine;
+        _registration = registration;
         _ui = ui;
         _dialogs = dialogs;
         _errors = errors;
@@ -1422,25 +988,11 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         try
         {
             await LoadActiveTableAsync();
-            await RefreshAvailableRackPositionsAsync();
         }
         finally
         {
             _ui.Invoke(() => IsLoading = false);
         }
-    }
-
-    /// <summary>刷新注册表单可用架位下拉（SCT 用 A01–E05，生产样用独立 P01–P25；后台查询回 UI 线程）。</summary>
-    private async Task RefreshAvailableRackPositionsAsync()
-    {
-        var (sctAvailable, prodAvailable) = await Task.Run(() => (
-            SampleManager.RackDirectory.AvailablePositions(_samples.GetAll(), _production.GetAll()),
-            SampleManager.RackDirectory.ProductionAvailablePositions(_production.GetAll())));
-        _ui.Invoke(() =>
-        {
-            AvailableRackPositions = sctAvailable;
-            ProductionAvailableRackPositions = prodAvailable;
-        });
     }
 
     /// <summary>加载样品台账（含生产样，供类型筛选切换查看）。</summary>

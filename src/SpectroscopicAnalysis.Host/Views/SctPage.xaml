@@ -401,14 +401,15 @@
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
                                                 <Style.Triggers>
+                                                    <!-- 样品状态语义色（界面设计规范第 7 节）：Normal=绿(Running)、NeedMeasure/Warning=黄(Warning)、Disabled=红(Failed) -->
                                                     <DataTrigger Binding="{Binding Status}" Value="Normal">
-                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Idle}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Running}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding Status}" Value="NeedMeasure">
-                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Running}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Warning}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding Status}" Value="Warning">
-                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Running}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Warning}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding Status}" Value="Disabled">
                                                         <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />

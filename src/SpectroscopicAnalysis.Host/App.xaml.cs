@@ -61,6 +61,8 @@ public partial class App
                 services.AddSingleton(new Db(dbPath));
                 services.AddSingleton<DbInitializer>();
                 services.AddSingleton<ISctSampleRepository, SctSampleRepository>();
+                // SCT 样品启动自查（建库后一次性扫描需测高/过薄样品进报警面板）
+                services.AddSingleton<SampleManager.SctSampleStartupSelfCheck>();
                 services.AddSingleton<IProductionSampleRepository, ProductionSampleRepository>();
                 // 子表仓储（样品档案页「切换数据表」；前两者可删除，后两者只读）
                 services.AddSingleton<ISctCertifiedValueRepository, SctCertifiedValueRepository>();
@@ -168,6 +170,10 @@ public partial class App
         // 建库（幂等，轻量）——失败记录并终止启动（启动期硬失败）
         var dbInitializer = _host.Services.GetRequiredService<DbInitializer>();
         dbInitializer.EnsureCreated();
+
+        // SCT 样品启动自查：需测高/过薄禁用样品逐条进报警面板（附货架号；主窗口显示前收集，面板绑定即可见）
+        var selfCheck = _host.Services.GetRequiredService<SampleManager.SctSampleStartupSelfCheck>();
+        selfCheck.Run();
 
         // Workflow 状态机自检（转移表写错立即暴露，编排设计文档 §4）+ 主循环启动（Stub 设备）
         Workflow.TaskState.ValidateTransitions();

@@ -450,6 +450,54 @@ public sealed class SamplesViewModelTests
         Assert.Single(vm.SctSamples);                       // 状态不变
     }
 
+    [Fact]
+    public async Task Delete_删除成功后清空搜索词并显示全量样品()
+    {
+        var dialogs = new FakeDialogService();
+        var vm = CreateWith(dialogs,
+            MakeNamed("SUS-001", "控样 1", SampleType.SettingUp),
+            MakeNamed("CTL-002", "检查样 2", SampleType.Control));
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        // 搜索定位被删样（视图收缩为 1 行）→ 详情面板删除
+        vm.SearchText = "CTL";
+        vm.SearchCommand.Execute(null);
+        var row = vm.SctSamples.Single(r => r.SampleId == "CTL-002");
+        await vm.DeleteCommand.ExecuteAsync(row);
+
+        Assert.Equal(string.Empty, vm.SearchText);          // 删除成功后搜索框已清空
+        Assert.False(vm.HasSearchText);
+        Assert.Single(vm.SctSamples);                       // 全量数据恢复（仅剩未删的 SUS-001）
+        Assert.Equal("SUS-001", vm.SctSamples[0].SampleId);
+    }
+
+    [Fact]
+    public async Task Delete_生产样删除成功后清空搜索词并显示全量样品()
+    {
+        var dialogs = new FakeDialogService();
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-G001", SampleName = "生产样 G-001", AlloyType = "1xxx", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-G002", SampleName = "生产样 G-002", AlloyType = "6xxx", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        // 生产样档案依赖生产样仓储，直接组装构造（CreateWith 不含该参数）
+        var repo = new FakeSampleRepository();
+        var vm2 = new SamplesViewModel(repo, production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+        await vm2.SetTableCommand.ExecuteAsync(SamplesViewModel.TableProductionSample);
+        await vm2.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm2.ProductionRows.Count);
+
+        // 搜索定位被删生产样 → 详情面板删除
+        vm2.SearchText = "G002";
+        vm2.SearchCommand.Execute(null);
+        Assert.Single(vm2.ProductionRows);
+        await vm2.DeleteCommand.ExecuteAsync(vm2.ProductionRows[0]);
+
+        Assert.Equal(string.Empty, vm2.SearchText);         // 删除成功后搜索框已清空
+        Assert.Single(vm2.ProductionRows);                  // 全量恢复：仅剩 PRD-G001
+        Assert.Equal("PRD-G001", vm2.ProductionRows[0].SampleId);
+    }
+
     // ==================== 查询（关键词模糊匹配编号/名称） ====================
 
     private static SctSample MakeNamed(string id, string name, string type) => new()

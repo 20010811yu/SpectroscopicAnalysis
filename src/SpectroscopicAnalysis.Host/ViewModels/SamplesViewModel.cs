@@ -1530,6 +1530,8 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 _ui.Invoke(() =>
                 {
                     _allSctRows = _allSctRows.Where(r => !ReferenceEquals(r, snapshot)).ToList();
+                    // 删除成功即清空当前表搜索关键词：被删样多为按关键词定位，保留过滤会残留空视图（恢复完整列表）
+                    SearchText = string.Empty;
                     ApplyFilter(FilterKey);
                 });
             }
@@ -1562,6 +1564,8 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 _allAnalysisResults = _allAnalysisResults
                     .Where(r => !string.Equals(r.SampleId, production.SampleId, StringComparison.Ordinal))
                     .ToList();
+                // 删除成功即清空当前表搜索关键词：被删样多为按关键词定位，保留过滤会残留空视图（恢复完整列表）
+                SearchText = string.Empty;
                 RefreshView();
             });
         }

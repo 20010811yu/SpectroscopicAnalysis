@@ -93,7 +93,12 @@ public class EzCad2Launcher : BackgroundService, IEzCad2Controller
         }
 
         _isOnline = online;
-        if (!online && !_shuttingDown && !_switching)
+        if (online)
+        {
+            // 曾在线标志：此后掉线走 SetOnline 的状态变化报警（9004），初始离线兜底不再介入
+            _everOnline = true;
+        }
+        else if (!_shuttingDown && !_switching)
         {
             // 掉线一次性报警（状态变化才进本方法，天然不刷屏）；恢复在线仅翻状态不报警
             _errorCollector.Collect(ErrorCodes.EzCad2Offline, "激光打标机 EzCad2 已离线（进程退出）");
@@ -101,6 +106,22 @@ public class EzCad2Launcher : BackgroundService, IEzCad2Controller
 
         OnlineStateChanged?.Invoke();
     }
+
+    /// <summary>曾成功在线标志：区分"初始离线"（从未在线，无状态变化、常规掉线报警覆盖不到）与"运行中掉线"。</summary>
+    private volatile bool _everOnline;
+
+    /// <summary>初始离线兜底报警已发标志（一次性，防守护循环轮询刷屏）。</summary>
+    private volatile bool _initialOfflineReported;
+
+    /// <summary>跳过自动启动标志（exe 未找到已报 9003）：置位后不再重复报初始离线 9004，避免双重报警。</summary>
+    private volatile bool _suppressInitialOffline;
+
+    /// <summary>
+    /// 初始离线兜底报警判定（纯函数，公开供测试与守护循环共用）：进程未存活且从未在线过，且不在关机/工程切换/跳过启动等抑制场景，
+    /// 且本轮尚未报过 → 报一条初始离线 9004。
+    /// </summary>
+    public static bool ShouldReportInitialOffline(bool alive, bool everOnline, bool shuttingDown, bool switching, bool suppress, bool alreadyReported) =>
+        !alive && !everOnline && !shuttingDown && !switching && !suppress && !alreadyReported;
 
     /// <summary>上位机主动关机标志：联动关闭 EzCad2 导致的进程退出不算掉线故障。</summary>
     private volatile bool _shuttingDown;
@@ -143,6 +164,14 @@ public class EzCad2Launcher : BackgroundService, IEzCad2Controller
             {
                 // 进程探测失败不改变现有状态（保守：不误报掉线），仅记录排查
                 _logger.LogDebug(ex, "EzCad2 在线兜底轮询探测失败");
+            }
+
+            // 初始离线兜底：从未在线过即离线属启动失败/未运行场景，常规掉线报警（状态变化触发）覆盖不到，
+            // 此处一次性补报 9004 进报警面板（覆盖进程秒退、Exited 早于置在线等边角情况）
+            if (ShouldReportInitialOffline(alive, _everOnline, _shuttingDown, _switching, _suppressInitialOffline, _initialOfflineReported))
+            {
+                _initialOfflineReported = true;
+                _errorCollector.Collect(ErrorCodes.EzCad2Offline, "激光打标机 EzCad2 初始离线（启动失败或进程未运行）");
             }
 
             SetOnline(alive);
@@ -320,7 +349,10 @@ public class EzCad2Launcher : BackgroundService, IEzCad2Controller
         var exePath = ResolveExePath();
         if (string.IsNullOrEmpty(exePath))
         {
+            // 跳过自动启动进错误链报警（9003），并抑制守护循环的初始离线 9004（避免双重报警）
             _logger.LogWarning("EzCad2.exe 未找到（配置路径与桌面均不存在），跳过自动启动");
+            _suppressInitialOffline = true;
+            _errorCollector.Collect(ErrorCodes.EzCad2LaunchFailed, "EzCad2.exe 未找到，跳过自动启动（激光打标不可用）");
             return;
         }
 

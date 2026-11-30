@@ -612,12 +612,13 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
         _locateHighlightTime = logTime;   // 详情面板加载子表时按此时间匹配高亮
         var targetTable = isProduction ? TableProductionSample : TableSample;
-        if (ActiveTable != targetTable)
+        var tableSwitched = ActiveTable != targetTable;
+        if (tableSwitched)
         {
             ActiveTable = targetTable;    // 触发该表加载（OnActiveTableChanged）
         }
 
-        // 复位筛选并以编号为关键词过滤，确保目标行落在第一页（RefreshView 在加载完成后消费关键词）
+        // 复位筛选并以编号为关键词过滤，确保目标行落在第一页（数据就绪后再显式搜索一次）
         if (FilterKey != FilterAll)
         {
             FilterKey = FilterAll;
@@ -629,15 +630,22 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         }
 
         SearchText = id;
-        if (ActiveTable == targetTable && !IsLoading)
+        if (tableSwitched)
         {
-            // 同表跳转（或加载已被防重入跳过）：显式按关键词刷新一次
-            SearchCommand.Execute(null);
+            await _activeTableLoad;   // 等切表加载完成（加载内的刷新与关键词赋值存在竞态，不能依赖它消费关键词）
         }
-        else
+        if (IsLoading)
         {
-            await _activeTableLoad;
+            // 导航初始加载（LoadCommand）不含 IsLoading 防抖且不更新 _activeTableLoad：轮询等待其结束
+            while (IsLoading)
+            {
+                await Task.Delay(50);
+            }
         }
+
+        // 数据就绪后显式按关键词过滤一次：此时必命中，不会误弹"未找到数据"；
+        // 旧逻辑在切表加载尚未完成时就执行搜索（空数据+keepPageWhenEmpty）误置 _lastSearchKeptPage 弹"未找到数据"
+        SearchCommand.Execute(null);
 
         // 关键词已按编号过滤，目标行即当前页首行；选中后详情面板自动打开
         SelectedRow = targetTable == TableProductionSample

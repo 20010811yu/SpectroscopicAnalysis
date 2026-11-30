@@ -451,6 +451,45 @@ public sealed class SamplesViewModelTests
     }
 
     [Fact]
+    public async Task Locate_跨表跳转生产样_命中且不误弹未找到数据()
+    {
+        // 回归：跳转触发切表加载，旧逻辑在加载完成前就执行搜索（空数据+keepPageWhenEmpty）误弹"未找到数据"
+        var dialogs = new FakeDialogService();
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-112646", SampleName = "112646", AlloyType = "4000", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+        await vm.LoadCommand.ExecuteAsync(null);   // 默认落在样品台账表（非目标表）
+
+        await vm.LocateSampleAsync("PRD-112646", DateTime.Today);
+
+        Assert.DoesNotContain(dialogs.Messages, m => m.Contains("未找到数据"));   // 不再误弹
+        Assert.Equal(SamplesViewModel.TableProductionSample, vm.ActiveTable);     // 已切到生产样档案表
+        Assert.Equal("PRD-112646", vm.SearchText);                                // 编号作为关键词
+        var row = Assert.Single(vm.ProductionRows);                               // 命中目标行
+        Assert.Equal("PRD-112646", row.SampleId);
+        Assert.Equal("PRD-112646", ((ProductionRowItem)vm.SelectedRow!).SampleId); // 详情面板自动选中
+    }
+
+    [Fact]
+    public async Task Locate_同表跳转SCT样_命中且不误弹未找到数据()
+    {
+        var dialogs = new FakeDialogService();
+        var vm = CreateWith(dialogs,
+            Make("SUS-001", SampleType.SettingUp),
+            Make("TS-6061-01", SampleType.TypeStd));
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        await vm.LocateSampleAsync("TS-6061-01", DateTime.Today);
+
+        Assert.DoesNotContain(dialogs.Messages, m => m.Contains("未找到数据"));
+        Assert.Equal(SamplesViewModel.TableSample, vm.ActiveTable);
+        Assert.Single(vm.SctSamples);
+        Assert.Equal("TS-6061-01", ((SampleRowItem)vm.SelectedRow!).SampleId);
+    }
+
+    [Fact]
     public async Task Delete_删除成功后清空搜索词并显示全量样品()
     {
         var dialogs = new FakeDialogService();

@@ -60,6 +60,59 @@ MeasuringHeight 仅测高链经过，UpdatingCoeff 仅标准化链；主任务�
 - `SampleRegistrationServiceTests.cs`：NeedMeasure 注册+测高入队、孪生档案。
 - 另有 `SctManualTriggerTests`、`SctPageTests`、`SctSampleRepositoryTests` 等。
 
+## 九、SCT 策略配置项说明（`SctStrategy/SctPolicyOptions.cs`）
+
+策略配置持久化于 `config/sct_policy.json`（`JsonSctPolicyStore`；损坏时回退默认值），SCT 管理页"策略配置"面板编辑，保存时逐项比对生成审计变更记录（如"多块轮换 开→关"）。
+
+### 控样（标准化）选择规则 `SettingSampleSelectionMode`
+
+| 取值 | 含义 | 适用场景 |
+|---|---|---|
+| `LeastUsed`（默认） | 多块控样可用时选**使用次数最少**的 | 磨损按次数均匀分摊 |
+| `RoundRobin` | **轮询**：上次使用时间最早的优先（没用过的优先） | 严格轮流使用，均摊时间维度磨损 |
+
+候选池：`SettingUp` 类型 + Normal/IsActive（NeedMeasure 样兜底，执行前强制先测高）。
+
+### 检查样插入
+
+| 配置项 | 说明 | 用法 |
+|---|---|---|
+| `ControlInsertMode` = `ByCount` / `ByTime` | 插入时机二选一 | 生产过程中周期性插入检查样验证漂移 |
+| `ControlInsertCount`（默认 15） | 按数量：每 N 个生产样插入一次 | 与产线节奏匹配 |
+| `ControlInsertMinutes`（默认 60） | 按时间：每 N 分钟插入一次 | 与时间间隔匹配 |
+| `ControlRotationEnabled`（默认开） | **多块轮换**：多块检查样按"上次使用时间最早优先"轮流上岗 | 磨损均匀分摊、延长整体寿命；关闭则固定用一块直到不可用才换下一块 |
+
+### 检查样超差判定与闭环
+
+| 配置项 | 说明 | 用法 |
+|---|---|---|
+| `LimitType` = `Absolute` / `Percent` / `Sigma`（默认 `Sigma`） | 判定限类型：绝对值 / 百分比 / σ 倍数 | 与控图口径一致 |
+| `LimitValue`（默认 2） | 判定限值（σ 倍数 2/3，或百分比 5 表示 ±5%） | 越限即判超差 |
+| `AutoStandardizeOnControlFail`（默认开） | 检查样超差后**自动触发控样标准化**（闭环第一步） | 标准化后重测同一检查样验证 |
+| `ControlRecheckMaxCount`（默认 1） | 标准化后验证重测次数上限 | 重测耗尽仍失败 → 报警 5102 并暂停自动模式 |
+
+### 标准化触发项
+
+| 配置项 | 说明 | 用法 |
+|---|---|---|
+| `StandardizeOnAutoMode`（默认开） | 切换到自动模式时执行标准化 | 班次开始/手动转自动后先校准 |
+| `PeriodicStandardizeEnabled`（默认关） | 启用定时标准化 | 长生产批次防漂移 |
+| `PeriodicStandardizeHours`（默认 8） | 定时间隔（小时） | 按班次时长设置 |
+
+### 类型标准化触发项
+
+| 配置项 | 说明 | 用法 |
+|---|---|---|
+| `TypeStandardizeOnAlloySwitch`（默认开） | **合金类型切换时**触发类型标准化 | 换合金生产前先建立该合金的系数基准 |
+| `TypeStandardizePeriodEnabled`（默认关） | 类型标准化**期限届满**触发开关 | 周期性重建各合金基准 |
+| `TypeStandardizePeriodDays`（默认 7） | 期限天数 | 期限计算以各合金上次类型标准化时间为准 |
+
+### 检查样与类型标准化样混用 `ControlTypeStdMixed`（默认关）
+
+- **关闭（默认）**：两类样品类型互斥——ControlCheck 只选 Control 样、TypeStandardize 只选匹配合金的 TypeStd 样；跨类型手动/自动下发被拒（错误码 5105）；未混用时 TypeStd 选择排除控制样孪生（`-T` 孪生档案按检查样对待）。
+- **勾选后**：两类样品可互相承担对方任务——自动选样在"使用次数最少"的同一候选池中选取，次数并列时优先本类型；任务完成计时按任务用途归属（控制检查刷检查计时、类型标准化刷类型标准化期限），不随样品档案类型漂移。
+- 典型用法：检查样存量少、且部分类型标准化样可兼顾检查职能时开启，减少"无可用样品"报警（5101/5103）。
+
 ## 总结
 
 SCT 机制已完整落地：0 哨兵 + NeedMeasure 注册链路、阈值/孪生联动自动入队测高、内联前置测高 + 任务内换样兜底、首测回填初始厚度、过薄禁用状态机、注册测高→按类型补分析任务的编排闭环均有实现与单测覆盖，与任务清单 §三描述一致。

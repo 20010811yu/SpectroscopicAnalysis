@@ -440,7 +440,7 @@
                 <TextBlock Grid.Row="4" Text="使用次数达到上限自动标记「需测高」；厚度低于最小厚度自动「禁用」并报警更换；测高登记/启用禁用经弹窗二次确认"
                            Style="{StaticResource Text.Caption}" Margin="0,8,0,0" />
                 <!-- 样品类型用途注释（任务清单：控样/检查样/类型标准化样职责区分） -->
-                <TextBlock Grid.Row="5" Text="控样——漂移校正（标准化）；检查样——仪器控校验；类型标准化样——针对特定牌号标准化"
+                <TextBlock Grid.Row="5" Text="控样——漂移校正（标准化）；检查样——仪器校验；类型标准化样——针对特定牌号标准化"
                            Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="0,4,0,0" />
             </Grid>
         </Border>

@@ -251,8 +251,7 @@ public sealed class SamplesViewModelTests
     private static SctSample Make(string id, string type, string status = SampleStatus.Normal) => new()
     {
         SampleId = id,
-        SampleName = id,
-        SampleType = type,
+                SampleType = type,
         AlloyType = "6xxx",
         RackPosition = "A01",
         InitialThickness = 12.0,
@@ -461,7 +460,7 @@ public sealed class SamplesViewModelTests
         // 回归：跳转触发切表加载，旧逻辑在加载完成前就执行搜索（空数据+keepPageWhenEmpty）误弹"未找到数据"
         var dialogs = new FakeDialogService();
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-112646", SampleName = "112646", AlloyType = "4000", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-112646", AlloyType = "4000", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
         var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
             new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
             new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
@@ -520,8 +519,8 @@ public sealed class SamplesViewModelTests
     {
         var dialogs = new FakeDialogService();
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-G001", SampleName = "生产样 G-001", AlloyType = "1xxx", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
-        production.Store.Add(new ProductionSample { SampleId = "PRD-G002", SampleName = "生产样 G-002", AlloyType = "6xxx", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-G001", AlloyType = "1xxx", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-G002", AlloyType = "6xxx", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
         // 生产样档案依赖生产样仓储，直接组装构造（CreateWith 不含该参数）
         var repo = new FakeSampleRepository();
         var vm2 = new SamplesViewModel(repo, production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
@@ -546,7 +545,7 @@ public sealed class SamplesViewModelTests
 
     private static SctSample MakeNamed(string id, string name, string type) => new()
     {
-        SampleId = id, SampleName = name, SampleType = type,
+        SampleId = id, SampleType = type,
         InitialThickness = 12.0, CurrentThickness = 11.0, MinThickness = 8.0,
         UsageCount = 1, MaxUsageCount = 50, Status = SampleStatus.Normal,
     };
@@ -568,14 +567,14 @@ public sealed class SamplesViewModelTests
     }
 
     [Fact]
-    public async Task Search_按名称命中且大小写不敏感()
+    public async Task Search_按编号片段命中()
     {
         var vm = CreateWith(
-            MakeNamed("TS-A-01", "TypeStd-6061", SampleType.TypeStd),
-            MakeNamed("TS-B-01", "TypeStd-1050", SampleType.TypeStd));
+            MakeNamed("TS-A-01", "TypeStd", SampleType.TypeStd),
+            MakeNamed("TS-B-01", "TypeStd", SampleType.TypeStd));
         await vm.LoadCommand.ExecuteAsync(null);
 
-        vm.SearchText = "6061";
+        vm.SearchText = "A-01";   // 编号片段模糊匹配
         vm.SearchCommand.Execute(null);
 
         Assert.Single(vm.SctSamples);
@@ -791,7 +790,7 @@ public sealed class SamplesViewModelTests
     {
         var dialogs = new FakeDialogService();
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-STD1", SampleName = "纯铝生产样", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-STD1", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
         var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
             new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
             new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
@@ -811,7 +810,7 @@ public sealed class SamplesViewModelTests
     {
         var dialogs = new FakeDialogService();
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-STD2", SampleName = "变形铝生产样", AlloyType = "变形铝-1060", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-STD2", AlloyType = "变形铝-1060", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
         var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
             new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
             new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
@@ -831,7 +830,7 @@ public sealed class SamplesViewModelTests
     {
         var dialogs = new FakeDialogService();
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-STD3", SampleName = "旧类别样", AlloyType = "4000", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-STD3", AlloyType = "4000", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
         var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
             new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
             new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
@@ -850,9 +849,9 @@ public sealed class SamplesViewModelTests
         // 分析失败=Pending+FailureReason（两值状态机的失败回退视图）：待分析筛选须排除，与分析失败/已完成互斥
         var dialogs = new FakeDialogService();
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-P1", SampleName = "纯待分析", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
-        production.Store.Add(new ProductionSample { SampleId = "PRD-P2", SampleName = "失败回退", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, FailureReason = "激发失败，待重新分析", CreatedTime = DateTime.Today });
-        production.Store.Add(new ProductionSample { SampleId = "PRD-C1", SampleName = "已完成", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-P1", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-P2", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, FailureReason = "激发失败，待重新分析", CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-C1", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
         var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
             new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
             new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
@@ -874,10 +873,10 @@ public sealed class SamplesViewModelTests
     {
         var dialogs = new FakeDialogService();
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-R1", SampleName = "纯铝样", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
-        production.Store.Add(new ProductionSample { SampleId = "PRD-R2", SampleName = "铸造铝样", AlloyType = "铸造铝-ZL101-S", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
-        production.Store.Add(new ProductionSample { SampleId = "PRD-R3", SampleName = "变形铝样", AlloyType = "变形铝-1060", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
-        production.Store.Add(new ProductionSample { SampleId = "PRD-R4", SampleName = "历史格式", AlloyType = "4000", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-R1", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-R2", AlloyType = "铸造铝-ZL101-S", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-R3", AlloyType = "变形铝-1060", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-R4", AlloyType = "4000", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
         var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
             new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
             new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());

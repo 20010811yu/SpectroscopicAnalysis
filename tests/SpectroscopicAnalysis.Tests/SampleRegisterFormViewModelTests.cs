@@ -34,8 +34,7 @@ public sealed class SampleRegisterFormViewModelTests
             return Task.FromResult<string?>(null);
         });
         vm.SampleId = "P-1";
-        vm.SampleName = "样品";
-
+        
         await vm.ConfirmCommand.ExecuteAsync(null);
 
         Assert.False(submitted);                    // 字段级校验拦截，未走提交
@@ -50,8 +49,7 @@ public sealed class SampleRegisterFormViewModelTests
         var vm = CreateVm();
         vm.SampleType = SampleType.SettingUp;
         vm.SampleId = "S-1";
-        vm.SampleName = "标样";
-        vm.RackPosition = "A-01";
+                vm.RackPosition = "A-01";
         vm.InitialThickness = "5";
         vm.MinThickness = "8";                      // 初始 <= 最小 → 拦截
         vm.MaxUsageCount = "10";
@@ -68,8 +66,7 @@ public sealed class SampleRegisterFormViewModelTests
         var vm = CreateVm();
         vm.SampleType = SampleType.Control;
         vm.SampleId = "S-2";
-        vm.SampleName = "控样";
-        vm.RackPosition = "A-02";
+                vm.RackPosition = "A-02";
         vm.InitialThickness = "8";
         vm.MinThickness = "5";
         vm.MaxUsageCount = "abc";
@@ -85,8 +82,7 @@ public sealed class SampleRegisterFormViewModelTests
         var vm = CreateVm();
         vm.SampleType = SampleType.TypeStd;
         vm.SampleId = "T-1";
-        vm.SampleName = "类型标样";
-        vm.RackPosition = "A-03";
+                vm.RackPosition = "A-03";
         vm.InitialThickness = "8";
         vm.MinThickness = "5";
         vm.MaxUsageCount = "3";
@@ -102,8 +98,7 @@ public sealed class SampleRegisterFormViewModelTests
         var vm = CreateVm();
         vm.SampleType = SampleType.SettingUp;
         vm.SampleId = "S-3";
-        vm.SampleName = "标样";
-        vm.RackPosition = "A-04";
+                vm.RackPosition = "A-04";
         vm.InitialThickness = "8";
         vm.MinThickness = "5";
         vm.MaxUsageCount = "3";
@@ -121,8 +116,7 @@ public sealed class SampleRegisterFormViewModelTests
     {
         var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
         vm.SampleId = "P-2";
-        vm.SampleName = "生产样";
-        vm.AnalysisMethod = "GB/T 7999-A";
+                vm.AnalysisMethod = "GB/T 7999-A";
         vm.SelectedGrade = "3003";   // 生产样牌号必选（合成 AlloyType="纯铝-3003"）
         vm.RackPosition = "C-01";   // 生产样架位必选
 
@@ -153,8 +147,7 @@ public sealed class SampleRegisterFormViewModelTests
         vm.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
 
         vm.SampleId = "P-3";
-        vm.SampleName = "生产样";
-        vm.AnalysisMethod = "GB/T 7999-A";
+                vm.AnalysisMethod = "GB/T 7999-A";
         vm.SelectedGrade = "3003";   // 生产样牌号必选（合成 AlloyType="纯铝-3003"）
         vm.RackPosition = "C-01";   // 生产样架位必选
         await vm.ConfirmCommand.ExecuteAsync(null);     // 成功 → Confirmed=true 通知
@@ -186,8 +179,7 @@ public sealed class SampleRegisterFormViewModelTests
 
         // 未选牌号：字段级校验失败并提示选择牌号
         vm.SampleId = "P-1";
-        vm.SampleName = "铸造铝样";
-        vm.AnalysisMethod = "GB/T 7999-A";
+                vm.AnalysisMethod = "GB/T 7999-A";
         vm.RackPosition = "C-01";
         var validate = vm.GetType().GetMethod("ValidateFields", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         Assert.False((bool)validate.Invoke(vm, null)!);

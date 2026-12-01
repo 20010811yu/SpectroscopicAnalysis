@@ -17,7 +17,6 @@ namespace SpectroscopicAnalysis.Host.ViewModels;
 public sealed class SctRowItem
 {
     public required string SampleId { get; init; }
-    public required string SampleName { get; init; }
     /// <summary>类型键（筛选用，非绑定字段）。</summary>
     public required string SampleTypeKey { get; init; }
     public required string TypeDisplay { get; init; }
@@ -414,7 +413,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
         var keyword = SearchText?.Trim();
         var filtered = _allRows
             .Where(r => FilterKey == FilterAll || r.SampleTypeKey == FilterKey)
-            .Where(r => Matches(r.SampleId, keyword) || Matches(r.SampleName, keyword)
+            .Where(r => Matches(r.SampleId, keyword)
                 || Matches(r.AlloyType, keyword) || Matches(r.RackPosition, keyword))
             .ToList();
 
@@ -1227,7 +1226,6 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
     private static SctRowItem MapRow(SctSample s) => new()
     {
         SampleId = s.SampleId,
-        SampleName = s.SampleName,
         SampleTypeKey = s.SampleType,
         TypeDisplay = s.SampleType switch
         {

@@ -147,9 +147,9 @@ public sealed class SeedBulkTests
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = """
-                    INSERT INTO SCT_Sample (SampleID, SampleName, SampleType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status)
-                    VALUES ('CTL-T1', '检查样 T1', 'Control', 10.0, 10.0, 6.0, 0, 60, 'Normal'),
-                           ('SUS-T1', '控样 T1', 'SettingUp', 10.0, 10.0, 8.0, 0, 50, 'Normal')
+                    INSERT INTO SCT_Sample (SampleID, SampleType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status)
+                    VALUES ('CTL-T1', 'Control', 10.0, 10.0, 6.0, 0, 60, 'Normal'),
+                           ('SUS-T1', 'SettingUp', 10.0, 10.0, 8.0, 0, 50, 'Normal')
                     """;
                 cmd.ExecuteNonQuery();
             }
@@ -213,12 +213,12 @@ public sealed class SeedBulkTests
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = """
-                    INSERT INTO SCT_Sample (SampleID, SampleName, SampleType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status, IsActive)
-                    VALUES ('THIN-1', '过薄未禁用', 'Control', 10, 4.5, 5, 0, 60, 'Normal', 1),
-                           ('THIN-2', '过薄需测高', 'Control', 10, 4.0, 5, 0, 60, 'NeedMeasure', 1),
-                           ('THIN-3', '过薄已禁用', 'Control', 10, 3.5, 5, 0, 60, 'Disabled', 0),
-                           ('THIN-4', '厚度充足', 'Control', 10, 9.0, 5, 0, 60, 'Normal', 1),
-                           ('THIN-5', '需测高未停用', 'Control', 10, 5.5, 5, 0, 60, 'NeedMeasure', 1)
+                    INSERT INTO SCT_Sample (SampleID, SampleType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status, IsActive)
+                    VALUES ('THIN-1', 'Control', 10, 4.5, 5, 0, 60, 'Normal', 1),
+                           ('THIN-2', 'Control', 10, 4.0, 5, 0, 60, 'NeedMeasure', 1),
+                           ('THIN-3', 'Control', 10, 3.5, 5, 0, 60, 'Disabled', 0),
+                           ('THIN-4', 'Control', 10, 9.0, 5, 0, 60, 'Normal', 1),
+                           ('THIN-5', 'Control', 10, 5.5, 5, 0, 60, 'NeedMeasure', 1)
                     """;
                 cmd.ExecuteNonQuery();
             }
@@ -291,10 +291,10 @@ public sealed class SeedBulkTests
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = """
-                    INSERT INTO SCT_Sample (SampleID, SampleName, SampleType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status)
-                    VALUES ('SUS-T2', '控样 T2', 'SettingUp', 10.0, 10.0, 8.0, 0, 50, 'Normal'),
-                           ('TS-T2-01', '类型标准化样 T2', 'TypeStd', 10.0, 10.0, 7.0, 0, 40, 'Normal'),
-                           ('CTL-T2', '检查样 T2', 'Control', 10.0, 10.0, 6.0, 0, 60, 'Normal')
+                    INSERT INTO SCT_Sample (SampleID, SampleType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status)
+                    VALUES ('SUS-T2', 'SettingUp', 10.0, 10.0, 8.0, 0, 50, 'Normal'),
+                           ('TS-T2-01', 'TypeStd', 10.0, 10.0, 7.0, 0, 40, 'Normal'),
+                           ('CTL-T2', 'Control', 10.0, 10.0, 6.0, 0, 60, 'Normal')
                     """;
                 cmd.ExecuteNonQuery();
             }
@@ -371,10 +371,10 @@ public sealed class SeedBulkTests
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = """
-                    INSERT INTO SCT_Sample (SampleID, SampleName, SampleType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status)
-                    VALUES ('SUS-T3', '控样 T3', 'SettingUp', 10.0, 10.0, 8.0, 0, 50, 'Normal'),
-                           ('CTL-T3', '检查样 T3', 'Control', 10.0, 10.0, 6.0, 0, 60, 'Normal'),
-                           ('TS-T3-01', '类型标准化样 T3', 'TypeStd', 10.0, 10.0, 7.0, 0, 40, 'Normal')
+                    INSERT INTO SCT_Sample (SampleID, SampleType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status)
+                    VALUES ('SUS-T3', 'SettingUp', 10.0, 10.0, 8.0, 0, 50, 'Normal'),
+                           ('CTL-T3', 'Control', 10.0, 10.0, 6.0, 0, 60, 'Normal'),
+                           ('TS-T3-01', 'TypeStd', 10.0, 10.0, 7.0, 0, 40, 'Normal')
                     """;
                 cmd.ExecuteNonQuery();
             }

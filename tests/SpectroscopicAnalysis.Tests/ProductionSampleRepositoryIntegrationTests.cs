@@ -30,7 +30,6 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
             _repo.Insert(new ProductionSample
             {
                 SampleId = $"P-{i:000}",
-                SampleName = $"生产样 {i}",
                 AlloyType = "6xxx",
                 Status = ProductionStatus.Pending,
                 CreatedTime = i <= 5 ? today.AddDays(-1) : today, // 前 5 条昨日入库
@@ -67,7 +66,7 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
     public void InsertResult_与GetResults_往返一致()
     {
         var now = DateTime.Parse("2026-11-10 09:30:00");
-        _repo.Insert(new ProductionSample { SampleId = "P-001", SampleName = "生产样 1", Status = ProductionStatus.Completed, CreatedTime = now });
+        _repo.Insert(new ProductionSample { SampleId = "P-001", Status = ProductionStatus.Completed, CreatedTime = now });
         _repo.InsertResult(new AnalysisResult
         {
             SampleId = "P-001",

@@ -164,7 +164,7 @@ public sealed class SamplesSubTablePagingTests
     public async Task 轨迹日志超10条_每页10条分页切换正确()
     {
         var samples = new FakeSampleRepository();
-        samples.Store.Add(new SctSample { SampleId = "HC-PG", SampleName = "分页样", SampleType = SampleType.Control, RackPosition = "B01", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal });
+        samples.Store.Add(new SctSample { SampleId = "HC-PG", SampleType = SampleType.Control, RackPosition = "B01", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal });
         var logs = new FakeOperationLogRepository();
         for (var i = 1; i <= 25; i++)
         {
@@ -223,7 +223,7 @@ public sealed class SamplesSubTablePagingTests
     public async Task 轨迹日志不超10条_单页无翻页()
     {
         var samples = new FakeSampleRepository();
-        samples.Store.Add(new SctSample { SampleId = "HC-ONE", SampleName = "单页样", SampleType = SampleType.Control, RackPosition = "B02", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal });
+        samples.Store.Add(new SctSample { SampleId = "HC-ONE", SampleType = SampleType.Control, RackPosition = "B02", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal });
         var logs = new FakeOperationLogRepository();
         for (var i = 1; i <= 8; i++)
         {
@@ -244,8 +244,8 @@ public sealed class SamplesSubTablePagingTests
     public async Task 详情启用状态_停用样显示已停用_启用样显示启用()
     {
         var samples = new FakeSampleRepository();
-        samples.Store.Add(new SctSample { SampleId = "HC-ON", SampleName = "启用样", SampleType = SampleType.Control, RackPosition = "B05", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal, IsActive = true });
-        samples.Store.Add(new SctSample { SampleId = "HC-OFF", SampleName = "停用样", SampleType = SampleType.Control, RackPosition = "C01", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal, IsActive = false });
+        samples.Store.Add(new SctSample { SampleId = "HC-ON", SampleType = SampleType.Control, RackPosition = "B05", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal, IsActive = true });
+        samples.Store.Add(new SctSample { SampleId = "HC-OFF", SampleType = SampleType.Control, RackPosition = "C01", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal, IsActive = false });
         var vm = Create(samples: samples);
         await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableCertifiedValue);    // 先切走再切回，确保重载
         await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableSample);
@@ -274,8 +274,8 @@ public sealed class SamplesSubTablePagingTests
     public async Task 切换选中样_轨迹日志页码重置第1页()
     {
         var samples = new FakeSampleRepository();
-        samples.Store.Add(new SctSample { SampleId = "HC-A", SampleName = "多样A", SampleType = SampleType.Control, RackPosition = "B03", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal });
-        samples.Store.Add(new SctSample { SampleId = "HC-B", SampleName = "多样B", SampleType = SampleType.Control, RackPosition = "B04", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal });
+        samples.Store.Add(new SctSample { SampleId = "HC-A", SampleType = SampleType.Control, RackPosition = "B03", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal });
+        samples.Store.Add(new SctSample { SampleId = "HC-B", SampleType = SampleType.Control, RackPosition = "B04", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 60, Status = SampleStatus.Normal });
         var logs = new FakeOperationLogRepository();
         for (var i = 1; i <= 25; i++)
         {

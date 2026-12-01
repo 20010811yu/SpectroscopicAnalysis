@@ -20,7 +20,6 @@ public static class AnalysisResultStatus
 public sealed class ProductionSample
 {
     public string SampleId { get; set; } = string.Empty;
-    public string SampleName { get; set; } = string.Empty;
     public string SampleType { get; set; } = "Production";
     public string? AlloyType { get; set; }
     public string? RackPosition { get; set; }

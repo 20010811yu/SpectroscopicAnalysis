@@ -25,7 +25,6 @@ public sealed class SctPageTests
         bool hasMeasuredHeight = true) => new()
     {
         SampleId = id,
-        SampleName = $"标样 {id}",
         SampleType = type,
         AlloyType = "1xxx",
         RackPosition = $"A-{id}",

@@ -37,7 +37,7 @@ public sealed class RepositoryDeleteTests
         new DbInitializer(db.Db).EnsureCreated();
 
         // 播种：样品 + 标准值 + 控制限 + 操作日志各一条
-        Exec(db.Db, $"INSERT INTO SCT_Sample (SampleID, SampleName, SampleType, InitialThickness, CurrentThickness, MinThickness, MaxUsageCount, Status) VALUES ('{SeedSampleId}', '删除测试样品', 'Control', 10.0, 10.0, 6.0, 60, 'Normal')");
+        Exec(db.Db, $"INSERT INTO SCT_Sample (SampleID, SampleType, InitialThickness, CurrentThickness, MinThickness, MaxUsageCount, Status) VALUES ('{SeedSampleId}', 'Control', 10.0, 10.0, 6.0, 60, 'Normal')");
         Exec(db.Db, $"INSERT INTO SCT_CertifiedValue (SampleID, Element, CertifiedValue) VALUES ('{SeedSampleId}', 'Si', 0.08)");
         Exec(db.Db, $"INSERT INTO ControlLimit (SampleID, Element, UpperLimit, LowerLimit) VALUES ('{SeedSampleId}', 'Si', 0.10, 0.06)");
         Exec(db.Db, $"INSERT INTO SCT_OperationLog (SampleID, OperationType, ResultStatus) VALUES ('{SeedSampleId}', 'ControlCheck', 'Success')");

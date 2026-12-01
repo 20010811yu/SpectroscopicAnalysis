@@ -21,7 +21,6 @@ public sealed class QueueTaskItem
     public required string TaskTypeText { get; init; }
     public required string SampleIdText { get; init; }
     /// <summary>样品名称（SCT/生产样档案查询；无档案时显示 —）。</summary>
-    public required string SampleNameText { get; init; }
     /// <summary>合金类型（SCT/生产样档案查询；无档案或未填时显示 —）。</summary>
     public required string AlloyTypeText { get; init; }
     public required string ReasonText { get; init; }
@@ -306,18 +305,6 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
             _ => taskType,
         };
 
-        // SampleID → 样品名称映射（SCT 档案优先，生产样兜底；队列行展示用，每次刷新重建）
-        var nameMap = new Dictionary<string, string>();
-        foreach (var s in _samples.GetAll())
-        {
-            nameMap[s.SampleId] = s.SampleName;
-        }
-
-        foreach (var p in _production.GetAll())
-        {
-            nameMap[p.SampleId] = p.SampleName;
-        }
-
         // SampleID → 合金类型映射（生产样必填合金；SCT 样仅类型标准化样有值；队列行展示用）
         var alloyMap = new Dictionary<string, string?>();
         foreach (var s in _samples.GetAll())
@@ -342,7 +329,6 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
             TaskIdText = $"#{t.TaskId}",
             TaskTypeText = TypeText(t.TaskType),
             SampleIdText = t.SampleId ?? "—",
-            SampleNameText = t.SampleId is not null && nameMap.TryGetValue(t.SampleId, out var name) && !string.IsNullOrWhiteSpace(name) ? name : "—",
             AlloyTypeText = t.SampleId is not null && alloyMap.TryGetValue(t.SampleId, out var alloy) && !string.IsNullOrWhiteSpace(alloy) ? alloy : "—",
             ReasonText = t.Reason ?? "—",
             EnqueueTimeText = t.Status == SctTaskStatus.Running ? string.Empty : t.EnqueueTime.ToString("yyyy-MM-dd HH:mm:ss"),

@@ -82,8 +82,7 @@ public sealed class SctControlCountdownTests
     private static SctSample MakeSample(string id, string type) => new()
     {
         SampleId = id,
-        SampleName = id,
-        SampleType = type,
+                SampleType = type,
         Status = SampleStatus.Normal,
         MaxUsageCount = 50,
         CurrentThickness = 10,

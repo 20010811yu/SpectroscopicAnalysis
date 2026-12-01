@@ -8,7 +8,7 @@ namespace SpectroscopicAnalysis.Host.Data.Repositories;
 public sealed class ProductionSampleRepository : IProductionSampleRepository
 {
     private const string SelectColumns =
-        "SampleID, SampleName, SampleType, AlloyType, RackPosition, AssociatedMethod, Status, CreatedTime, Remark, FailureReason";
+        "SampleID, SampleType, AlloyType, RackPosition, AssociatedMethod, Status, CreatedTime, Remark, FailureReason";
 
     private readonly Db _db;
 
@@ -118,9 +118,9 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
         using var conn = _db.Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT OR IGNORE INTO Production_Sample (SampleID, SampleName, SampleType, AlloyType, RackPosition,
+            INSERT OR IGNORE INTO Production_Sample (SampleID, SampleType, AlloyType, RackPosition,
                 AssociatedMethod, Status, CreatedTime, Remark, FailureReason)
-            VALUES ($id, $name, $type, $alloy, $rack, $method, $status,
+            VALUES ($id, $type, $alloy, $rack, $method, $status,
                 COALESCE($created, datetime('now','localtime')), $remark, $failure)
             """;
         Fill(cmd, sample);
@@ -241,7 +241,6 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
     private static void Fill(SqliteCommand cmd, ProductionSample sample)
     {
         cmd.Parameters.AddWithValue("$id", sample.SampleId);
-        cmd.Parameters.AddWithValue("$name", sample.SampleName);
         cmd.Parameters.AddWithValue("$type", sample.SampleType);
         cmd.Parameters.AddWithValue("$alloy", (object?)sample.AlloyType ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$rack", (object?)sample.RackPosition ?? DBNull.Value);
@@ -255,15 +254,14 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
     private static ProductionSample Map(SqliteDataReader r) => new()
     {
         SampleId = r.GetString(0),
-        SampleName = r.GetString(1),
-        SampleType = r.GetString(2),
-        AlloyType = r.IsDBNull(3) ? null : r.GetString(3),
-        RackPosition = r.IsDBNull(4) ? null : r.GetString(4),
-        AssociatedMethod = r.IsDBNull(5) ? null : r.GetString(5),
-        Status = r.GetString(6),
-        CreatedTime = ParseTime(r, 7),
-        Remark = r.IsDBNull(8) ? null : r.GetString(8),
-        FailureReason = r.IsDBNull(9) ? null : r.GetString(9),
+        SampleType = r.GetString(1),
+        AlloyType = r.IsDBNull(2) ? null : r.GetString(2),
+        RackPosition = r.IsDBNull(3) ? null : r.GetString(3),
+        AssociatedMethod = r.IsDBNull(4) ? null : r.GetString(4),
+        Status = r.GetString(5),
+        CreatedTime = ParseTime(r, 6),
+        Remark = r.IsDBNull(7) ? null : r.GetString(7),
+        FailureReason = r.IsDBNull(8) ? null : r.GetString(8),
     };
 
     private static string? FormatTime(DateTime? time) =>

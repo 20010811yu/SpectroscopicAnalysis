@@ -58,8 +58,7 @@ public sealed class WorkflowOrchestratorTests
         double minThickness = 8) => new()
     {
         SampleId = id,
-        SampleName = id,
-        SampleType = type,
+                SampleType = type,
         Status = status,
         CurrentThickness = thickness,
         MinThickness = minThickness,
@@ -315,8 +314,7 @@ public sealed class WorkflowOrchestratorTests
         _production.Store.Add(new ProductionSample
         {
             SampleId = "P-001",
-            SampleName = "生产样 1",
-            SampleType = "Production",
+                        SampleType = "Production",
             AssociatedMethod = "M-1",
             Status = ProductionStatus.Pending,
             CreatedTime = DateTime.Now,
@@ -344,8 +342,7 @@ public sealed class WorkflowOrchestratorTests
         _production.Store.Add(new ProductionSample
         {
             SampleId = id,
-            SampleName = "纯铝生产样",
-            SampleType = "Production",
+                        SampleType = "Production",
             AlloyType = "纯铝",
             Status = ProductionStatus.Completed,
             CreatedTime = DateTime.Now,
@@ -420,7 +417,7 @@ public sealed class WorkflowOrchestratorTests
         options.TaskDurationMs = 300;
         _production.Store.Add(new ProductionSample
         {
-            SampleId = "P-001", SampleName = "生产样 1", SampleType = "Production",
+            SampleId = "P-001", SampleType = "Production",
             AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         var engine = new SctStrategyEngine(_policy, _samples, _logs, _errors);
@@ -482,12 +479,12 @@ public sealed class WorkflowOrchestratorTests
         // 生产样 1（合金 9999 无匹配类型标准化样）→ 生产样 2（合金 3003 有匹配）：样 1 跳过生产置待分析，样 2 正常生产
         _production.Store.Add(new ProductionSample
         {
-            SampleId = "P-9999", SampleName = "生产样 9999", SampleType = "Production",
+            SampleId = "P-9999", SampleType = "Production",
             AlloyType = "9999", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         _production.Store.Add(new ProductionSample
         {
-            SampleId = "P-3003", SampleName = "生产样 3003", SampleType = "Production",
+            SampleId = "P-3003", SampleType = "Production",
             AlloyType = "3003", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         var typeStd3003 = MakeSample("TYP-3003", type: SampleType.TypeStd);
@@ -522,12 +519,12 @@ public sealed class WorkflowOrchestratorTests
         // 生产样 1（合金 3003）→ 生产样 2（合金 6061）：第二个生产任务前应先对 6061 的类型标准化样执行 ID_CYCLE=2
         _production.Store.Add(new ProductionSample
         {
-            SampleId = "P-3003", SampleName = "生产样 3003", SampleType = "Production",
+            SampleId = "P-3003", SampleType = "Production",
             AlloyType = "3003", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         _production.Store.Add(new ProductionSample
         {
-            SampleId = "P-6061", SampleName = "生产样 6061", SampleType = "Production",
+            SampleId = "P-6061", SampleType = "Production",
             AlloyType = "6061", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         var typeStd6061 = MakeSample("TYP-6061", type: SampleType.TypeStd);
@@ -568,12 +565,12 @@ public sealed class WorkflowOrchestratorTests
     {
         _production.Store.Add(new ProductionSample
         {
-            SampleId = "P-A", SampleName = "生产样 A", SampleType = "Production",
+            SampleId = "P-A", SampleType = "Production",
             AlloyType = "3003", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         _production.Store.Add(new ProductionSample
         {
-            SampleId = "P-B", SampleName = "生产样 B", SampleType = "Production",
+            SampleId = "P-B", SampleType = "Production",
             AlloyType = "3003", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         var typeStd3003 = MakeSample("TYP-3003", type: SampleType.TypeStd);
@@ -606,7 +603,7 @@ public sealed class WorkflowOrchestratorTests
     {
         _production.Store.Add(new ProductionSample
         {
-            SampleId = "P-A", SampleName = "生产样 A", SampleType = "Production",
+            SampleId = "P-A", SampleType = "Production",
             AlloyType = "3003", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         var typeStd3003 = MakeSample("TYP-3003", type: SampleType.TypeStd);

@@ -57,7 +57,6 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
             twinSample = new SctSample
             {
                 SampleId = twinId,
-                SampleName = sample.SampleName + "（类型标准化）",
                 SampleType = SampleType.TypeStd,
                 AlloyType = string.IsNullOrWhiteSpace(form.AlloyType) ? null : form.AlloyType.Trim(),
                 RackPosition = sample.RackPosition,
@@ -172,8 +171,8 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         }
         _engine.SubmitTask(taskType, form.SampleId.Trim(), reason);
         _systemLog.Log("UI操作", twinSample is null
-            ? $"样品注册：{form.SampleId.Trim()}（{form.SampleName}，{form.SampleType}）"
-            : $"样品注册：{form.SampleId.Trim()}（{form.SampleName}，{form.SampleType}，兼任类型标准化样，孪生档案 {twinSample.SampleId}）");
+            ? $"样品注册：{form.SampleId.Trim()}（{form.SampleType}）"
+            : $"样品注册：{form.SampleId.Trim()}（{form.SampleType}，兼任类型标准化样，孪生档案 {twinSample.SampleId}）");
         return null;
     }
 
@@ -184,14 +183,9 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         {
             return "样品编号不能为空";
         }
-        if (string.IsNullOrWhiteSpace(form.SampleName))
-        {
-            return "样品名称不能为空";
-        }
-
         if (form.SampleType == SampleType.Production)
         {
-            // 生产样：编号/名称 + 分析方法 + 牌号（合成 AlloyType）+ 架位（必填，注册即确定分析样货架位置）
+            // 生产样：编号 + 分析方法 + 牌号（合成 AlloyType）+ 架位（必填，注册即确定分析样货架位置）
             if (string.IsNullOrWhiteSpace(form.AnalysisMethod))
             {
                 return "请选择分析方法";
@@ -259,7 +253,6 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
     private static ProductionSample BuildProductionSample(SampleRegisterForm form) => new()
     {
         SampleId = form.SampleId.Trim(),
-        SampleName = form.SampleName.Trim(),
         SampleType = SampleType.Production,
         AlloyType = form.AlloyType!.Trim(),             // 校验已确保非空
         AssociatedMethod = form.AnalysisMethod!.Trim(), // 校验已确保非空
@@ -280,7 +273,6 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         return new SctSample
         {
             SampleId = form.SampleId.Trim(),
-            SampleName = form.SampleName.Trim(),
             SampleType = form.SampleType,
             AlloyType = string.IsNullOrWhiteSpace(form.AlloyType) ? null : form.AlloyType.Trim(),
             RackPosition = form.RackPosition?.Trim(), // 校验已确保非空

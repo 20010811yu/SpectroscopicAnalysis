@@ -36,8 +36,8 @@ public sealed class SctSampleStartupSelfCheck
             var rack = string.IsNullOrWhiteSpace(sample.RackPosition) ? "未登记" : sample.RackPosition.Trim();
             // 需测高与过薄（禁用报废）分别给可行动的处置提示
             var message = sample.Status == SampleStatus.Disabled
-                ? $"{sample.SampleName} 过薄已禁用报废，请更换样品（货架 {rack}）"
-                : $"{sample.SampleName} 需测高（厚度未知或达测高周期），请先测高恢复可用（货架 {rack}）";
+                ? $"样品 {sample.SampleId} 过薄已禁用报废，请更换样品（货架 {rack}）"
+                : $"样品 {sample.SampleId} 需测高（厚度未知或达测高周期），请先测高恢复可用（货架 {rack}）";
             _errors.Collect(ErrorCodes.SctSampleStartupCheck, message, sample.SampleId);
         }
 

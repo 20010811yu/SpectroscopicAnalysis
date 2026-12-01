@@ -16,7 +16,6 @@ namespace SpectroscopicAnalysis.Host.ViewModels;
 public sealed partial class SampleRowItem : ObservableObject
 {
     public required string SampleId { get; init; }
-    public required string SampleName { get; init; }
     public required string SampleTypeKey { get; init; }
     public required string TypeDisplay { get; init; }
     public string? AlloyType { get; init; }
@@ -45,7 +44,6 @@ public sealed partial class SampleRowItem : ObservableObject
 public sealed class ProductionRowItem
 {
     public required string SampleId { get; init; }
-    public required string SampleName { get; init; }
     public string? AlloyType { get; init; }
     public string? RackPosition { get; init; }
     public required string MethodText { get; init; }
@@ -73,7 +71,6 @@ public sealed class AnalysisResultRowItem : ILocateHighlightRow
 {
     public required string ResultIdText { get; init; }
     public required string SampleId { get; init; }
-    public required string SampleName { get; init; }
     public required string MeasuredText { get; init; }
     public required string CorrectedText { get; init; }
     public required string CoeffVersionText { get; init; }
@@ -221,9 +218,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         TableControlLimit => "搜索控制限（编号 / 元素）",
         TableCoefficient => "搜索校正系数（方法 / 元素 / 来源样品）",
         TableOperationLog => "搜索操作日志（编号 / 操作类型 / 触发原因）",
-        TableProductionSample => "搜索生产样（编号 / 名称 / 合金 / 状态）",
+        TableProductionSample => "搜索生产样（编号 / 合金 / 状态）",
         TableAnalysisResult => "搜索分析结果（编号 / 归档位置 / 状态）",
-        _ => "搜索关键字（编号 / 名称）",
+        _ => "搜索关键字（编号 / 合金）",
     };
 
     /// <summary>当前表是否已输入关键词（控制搜索框水印提示词的显隐）。</summary>
@@ -719,11 +716,6 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
             _ => string.Empty,
         };
         var kind = ((SampleDetailItem)Detail!).Kind;
-        var detailSampleName = row switch
-        {
-            ProductionRowItem p3 => p3.SampleName,
-            _ => string.Empty,
-        };
 
         try
         {
@@ -740,7 +732,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 }).ToList())
                 : new List<CertifiedValueRowItem>();
             var results = kind == "Production"
-                ? await Task.Run(() => _production.GetResults(sampleId).Select(r => MapAnalysisRow(r, detailSampleName)).ToList())
+                ? await Task.Run(() => _production.GetResults(sampleId).Select(r => MapAnalysisRow(r)).ToList())
                 : new List<AnalysisResultRowItem>();
             var logs = kind == "Sct"
                 ? await Task.Run(() => _logRepo.GetAllBySampleId(sampleId).Select(l => new DetailLogRowItem
@@ -1163,10 +1155,8 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     {
         var rows = await Task.Run(() =>
         {
-            // 名称按 SampleID 关联生产样档案（一次后台查询内完成，避免逐行查库）
-            var names = _production.GetAll().ToDictionary(p => p.SampleId, p => p.SampleName);
             return _production.GetAllResults()
-                .Select(r => MapAnalysisRow(r, names.GetValueOrDefault(r.SampleId, "—")))
+                .Select(MapAnalysisRow)
                 .ToList();
         });
         _ui.Invoke(() =>
@@ -1179,7 +1169,6 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     private static ProductionRowItem MapProductionRow(ProductionSample p) => new()
     {
         SampleId = p.SampleId,
-        SampleName = p.SampleName,
         AlloyType = p.AlloyType,
         RackPosition = p.RackPosition,
         MethodText = p.AssociatedMethod ?? "—",
@@ -1193,12 +1182,11 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         RawCreated = p.CreatedTime,
     };
 
-    /// <summary>分析结果行映射（sampleName 由调用方按表上下文解析：整表查生产样档案，详情传当前行名称）。</summary>
-    private static AnalysisResultRowItem MapAnalysisRow(AnalysisResult r, string sampleName) => new()
+    /// <summary>分析结果行映射。</summary>
+    private static AnalysisResultRowItem MapAnalysisRow(AnalysisResult r) => new()
     {
         ResultIdText = $"#{r.ResultId}",
         SampleId = r.SampleId,
-        SampleName = sampleName,
         MeasuredText = r.MeasuredConc?.ToString("0.####") ?? "—",
         CorrectedText = r.CorrectedConc?.ToString("0.####") ?? "—",
         CoeffVersionText = r.CoeffVersion is { } v ? $"v{v}" : "—",
@@ -1429,7 +1417,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                     productionQuery = productionQuery.Where(r => r.RawCreated?.Date == date.Date);
                 }
 
-                ApplyPagedView(productionQuery.ToList(), r => Matches(r.SampleId, keyword) || Matches(r.SampleName, keyword)
+                ApplyPagedView(productionQuery.ToList(), r => Matches(r.SampleId, keyword)
                     || Matches(r.AlloyType, keyword) || Matches(r.Status, keyword), resetPage, keepPageWhenEmpty,
                     page => ProductionRows = new ObservableCollection<ProductionRowItem>(page));
                 break;
@@ -1449,7 +1437,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                     filtered = filtered.Where(r => r.Status == StatusFilter.Key);
                 }
 
-                ApplyPagedView(filtered.ToList(), r => Matches(r.SampleId, keyword) || Matches(r.SampleName, keyword), resetPage, keepPageWhenEmpty,
+                ApplyPagedView(filtered.ToList(), r => Matches(r.SampleId, keyword), resetPage, keepPageWhenEmpty,
                     page => SctSamples = new ObservableCollection<SampleRowItem>(page));
                 break;
         }
@@ -1565,7 +1553,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         DeleteError = null;
         if (parameter is SampleRowItem row)
         {
-            if (!_dialogs.Confirm("删除样品", $"确认删除样品「{row.SampleId} {row.SampleName}」？\n将级联删除其标准值与控制限（操作日志保留）。"))
+            if (!_dialogs.Confirm("删除样品", $"确认删除样品「{row.SampleId}」？\n将级联删除其标准值与控制限（操作日志保留）。"))
             {
                 return;
             }
@@ -1597,7 +1585,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
         // 生产样：事务级联删除 档案 + 全部分析结果
         var production = (ProductionRowItem)parameter;
-        if (!_dialogs.Confirm("删除生产样品", $"确认删除生产样品「{production.SampleId} {production.SampleName}」？\n将级联删除其全部分析结果。"))
+        if (!_dialogs.Confirm("删除生产样品", $"确认删除生产样品「{production.SampleId}」？\n将级联删除其全部分析结果。"))
         {
             return;
         }
@@ -1631,7 +1619,6 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     private static SampleRowItem MapRow(SctSample s) => new()
     {
         SampleId = s.SampleId,
-        SampleName = s.SampleName,
         SampleTypeKey = s.SampleType,
         TypeDisplay = s.SampleType switch
         {

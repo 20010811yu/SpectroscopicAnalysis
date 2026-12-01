@@ -27,8 +27,7 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
         var sample = new SctSample
         {
             SampleId = "IT-001",
-            SampleName = "集成测试样品",
-            SampleType = SampleType.SettingUp,
+                        SampleType = SampleType.SettingUp,
             RackPosition = "T01",
             AssociatedMethod = "GB/T 20975",
             InitialThickness = 15.0,
@@ -61,8 +60,7 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = """
                     CREATE TABLE SCT_Sample (
-                        SampleID TEXT PRIMARY KEY, SampleName TEXT NOT NULL,
-                        SampleType TEXT NOT NULL, AlloyType TEXT, RackPosition TEXT,
+                        SampleID TEXT PRIMARY KEY,                         SampleName TEXT NOT NULL, SampleType TEXT NOT NULL, AlloyType TEXT, RackPosition TEXT,
                         InitialThickness REAL NOT NULL, CurrentThickness REAL NOT NULL, MinThickness REAL NOT NULL,
                         UsageCount INTEGER NOT NULL DEFAULT 0, MaxUsageCount INTEGER NOT NULL,
                         Status TEXT NOT NULL, LastUseTime TEXT, LastHeightCheckTime TEXT,
@@ -72,13 +70,13 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
                 cmd.ExecuteNonQuery();
             }
 
-            // EnsureCreated 对已存在的 SCT_Sample 不重建，迁移应补齐 AssociatedMethod 列
+            // EnsureCreated 对已存在的 SCT_Sample 不重建，迁移应补齐 AssociatedMethod 列并移除历史 SampleName 列
             new DbInitializer(legacyDb).EnsureCreated();
 
             var repo = new SctSampleRepository(legacyDb);
             var sample = new SctSample
             {
-                SampleId = "IT-002", SampleName = "旧库样品", SampleType = SampleType.Control,
+                SampleId = "IT-002", SampleType = SampleType.Control,
                 RackPosition = "T02", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5, MaxUsageCount = 30,
             };
             repo.Insert(sample);
@@ -103,8 +101,8 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
         using (var seed = conn.CreateCommand())
         {
             seed.CommandText = """
-                INSERT INTO SCT_Sample (SampleID, SampleName, SampleType, Status, InitialThickness, CurrentThickness, MinThickness, MaxUsageCount)
-                VALUES ('IT-003', '级联测试', 'SettingUp', 'Normal', 10, 10, 5, 30);
+                INSERT INTO SCT_Sample (SampleID, SampleType, Status, InitialThickness, CurrentThickness, MinThickness, MaxUsageCount)
+                VALUES ('IT-003', 'SettingUp', 'Normal', 10, 10, 5, 30);
                 INSERT INTO SCT_CertifiedValue (SampleID, Element, CertifiedValue) VALUES ('IT-003', 'Si', 1.0);
                 INSERT INTO SCT_OperationLog (SampleID, OperationType) VALUES ('IT-003', 'Measure');
                 """;
@@ -127,8 +125,7 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
         _repo.Insert(new SctSample
         {
             SampleId = "PRD-LEGACY-01",
-            SampleName = "遗留生产样",
-            SampleType = SampleType.Production,
+                        SampleType = SampleType.Production,
             InitialThickness = 20,
             CurrentThickness = 20,
             MinThickness = 5,
@@ -148,13 +145,13 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
     {
         var control = new SctSample
         {
-            SampleId = "HC-01", SampleName = "检查样", SampleType = SampleType.Control,
+            SampleId = "HC-01", SampleType = SampleType.Control,
             RackPosition = "T10", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5,
             MaxUsageCount = 50, Status = SampleStatus.Normal, PairSampleId = "HC-01-T",
         };
         var twin = new SctSample
         {
-            SampleId = "HC-01-T", SampleName = "类型标准化样", SampleType = SampleType.TypeStd,
+            SampleId = "HC-01-T", SampleType = SampleType.TypeStd,
             AlloyType = "6063", RackPosition = "T10", InitialThickness = 10, CurrentThickness = 9.5,
             MinThickness = 5, MaxUsageCount = 50, Status = SampleStatus.Warning, PairSampleId = "HC-01",
         };
@@ -185,7 +182,7 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
     {
         _repo.Insert(new SctSample
         {
-            SampleId = "IT-010", SampleName = "普通样", SampleType = SampleType.SettingUp,
+            SampleId = "IT-010", SampleType = SampleType.SettingUp,
             RackPosition = "T11", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5,
             MaxUsageCount = 50, Status = SampleStatus.Normal,
         });
@@ -203,7 +200,7 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
     {
         _repo.Insert(new SctSample
         {
-            SampleId = "IT-011", SampleName = "往返测试", SampleType = SampleType.Control,
+            SampleId = "IT-011", SampleType = SampleType.Control,
             RackPosition = "T12", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5,
             MaxUsageCount = 50, Status = SampleStatus.Normal, PairSampleId = "IT-011-T",
         });
@@ -224,8 +221,7 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
                 using var cmd = conn.CreateCommand();
                 cmd.CommandText = """
                     CREATE TABLE SCT_Sample (
-                        SampleID TEXT PRIMARY KEY, SampleName TEXT NOT NULL,
-                        SampleType TEXT NOT NULL, AlloyType TEXT, RackPosition TEXT,
+                        SampleID TEXT PRIMARY KEY,                         SampleType TEXT NOT NULL, AlloyType TEXT, RackPosition TEXT,
                         InitialThickness REAL NOT NULL, CurrentThickness REAL NOT NULL, MinThickness REAL NOT NULL,
                         UsageCount INTEGER NOT NULL DEFAULT 0, MaxUsageCount INTEGER NOT NULL,
                         Status TEXT NOT NULL, LastUseTime TEXT, LastHeightCheckTime TEXT,
@@ -241,7 +237,7 @@ public sealed class SctSampleRepositoryIntegrationTests : IDisposable
             var repo = new SctSampleRepository(legacyDb);
             var sample = new SctSample
             {
-                SampleId = "IT-012", SampleName = "旧库兼任样", SampleType = SampleType.Control,
+                SampleId = "IT-012", SampleType = SampleType.Control,
                 RackPosition = "T13", InitialThickness = 10, CurrentThickness = 10, MinThickness = 5,
                 MaxUsageCount = 30, PairSampleId = "IT-012-T",
             };

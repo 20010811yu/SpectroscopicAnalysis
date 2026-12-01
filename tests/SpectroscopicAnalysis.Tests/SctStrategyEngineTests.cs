@@ -34,8 +34,7 @@ public sealed class SctStrategyEngineTests
         bool isActive = true) => new()
     {
         SampleId = id,
-        SampleName = id,
-        SampleType = type,
+                SampleType = type,
         AlloyType = alloy,
         Status = status,
         UsageCount = usage,

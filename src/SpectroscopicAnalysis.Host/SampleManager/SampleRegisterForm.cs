@@ -12,9 +12,6 @@ public sealed class SampleRegisterForm
     /// <summary>样品编号（手输，全库唯一）。</summary>
     public string SampleId { get; set; } = string.Empty;
 
-    /// <summary>样品名称。</summary>
-    public string SampleName { get; set; } = string.Empty;
-
     /// <summary>分析方法（生产样必选）。</summary>
     public string? AnalysisMethod { get; set; }
 

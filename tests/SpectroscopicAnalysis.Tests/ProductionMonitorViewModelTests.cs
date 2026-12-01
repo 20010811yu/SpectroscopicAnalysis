@@ -51,8 +51,7 @@ public sealed class ProductionMonitorViewModelTests
         dialogs.OnShown = async form =>
         {
             form.SampleId = "P-100";
-            form.SampleName = "测试样品";
-            form.AnalysisMethod = "GB/T 7999-A";
+                        form.AnalysisMethod = "GB/T 7999-A";
             form.SelectedGrade = "3003";   // 生产样牌号必选（合成 AlloyType）
             form.RackPosition = "C-01";   // 生产样架位必选
             await form.ConfirmCommand.ExecuteAsync(null);
@@ -79,8 +78,7 @@ public sealed class ProductionMonitorViewModelTests
         var form = dialogs.RegisterForms[0];
         // 先通过字段级校验（必填项补全），错误来自服务端（Fake 预设）
         form.SampleId = "P-ERR";
-        form.SampleName = "测试样品";
-        form.AnalysisMethod = "GB/T 7999-A";
+                form.AnalysisMethod = "GB/T 7999-A";
         form.SelectedGrade = "3003";   // 生产样牌号必选（合成 AlloyType）
         form.RackPosition = "C-01";   // 生产样架位必选
         await form.ConfirmCommand.ExecuteAsync(null);
@@ -136,9 +134,9 @@ public sealed class ProductionMonitorViewModelTests
         var productionRepo = new FakeProductionSampleRepository();
         var today = DateTime.Today;
         // 完成 + 当日结果：计入；待分析：不计入；完成但结果在昨日：不计入
-        productionRepo.Store.Add(new ProductionSample { SampleId = "P-1", SampleName = "a", SampleType = "生产", Status = ProductionStatus.Completed, CreatedTime = today.AddHours(-1) });
-        productionRepo.Store.Add(new ProductionSample { SampleId = "P-2", SampleName = "b", SampleType = "生产", Status = ProductionStatus.Pending, CreatedTime = today.AddHours(-1) });
-        productionRepo.Store.Add(new ProductionSample { SampleId = "P-3", SampleName = "c", SampleType = "生产", Status = ProductionStatus.Completed, CreatedTime = today.AddDays(-1) });
+        productionRepo.Store.Add(new ProductionSample { SampleId = "P-1", SampleType = "生产", Status = ProductionStatus.Completed, CreatedTime = today.AddHours(-1) });
+        productionRepo.Store.Add(new ProductionSample { SampleId = "P-2", SampleType = "生产", Status = ProductionStatus.Pending, CreatedTime = today.AddHours(-1) });
+        productionRepo.Store.Add(new ProductionSample { SampleId = "P-3", SampleType = "生产", Status = ProductionStatus.Completed, CreatedTime = today.AddDays(-1) });
         productionRepo.Results.Add(new AnalysisResult { SampleId = "P-1", IsPass = true, ResultStatus = AnalysisResultStatus.Success, OperationTime = today.AddHours(8) });
         productionRepo.Results.Add(new AnalysisResult { SampleId = "P-3", IsPass = true, ResultStatus = AnalysisResultStatus.Success, OperationTime = today.AddDays(-1).AddHours(8) });
         // 显式传入同一仓储实例（CreateVm 默认自建实例，见不到本测试造的数据）

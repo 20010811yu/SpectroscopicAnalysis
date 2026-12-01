@@ -28,8 +28,7 @@ public sealed class WorkflowControlInsertDurationTests
         _samples.Store.Add(new SctSample
         {
             SampleId = "CTL-001",
-            SampleName = "CTL-001",
-            SampleType = SampleType.Control,
+                        SampleType = SampleType.Control,
             Status = SampleStatus.Normal,
             IsActive = true,
             MaxUsageCount = 50,

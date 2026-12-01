@@ -11,7 +11,6 @@ public sealed class SctSampleStartupSelfCheckTests
     private static SctSample Make(string id, string status, string? rack = "B03") => new()
     {
         SampleId = id,
-        SampleName = $"样品 {id}",
         SampleType = SampleType.SettingUp,
         RackPosition = rack,
         InitialThickness = 12,

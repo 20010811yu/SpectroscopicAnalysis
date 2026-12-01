@@ -8,7 +8,7 @@ namespace SpectroscopicAnalysis.Host.Data.Repositories;
 public sealed class SctSampleRepository : ISctSampleRepository
 {
     private const string SelectColumns =
-        "SampleID, SampleName, SampleType, AlloyType, RackPosition, AssociatedMethod, PairSampleId, InitialThickness, CurrentThickness, " +
+        "SampleID, SampleType, AlloyType, RackPosition, AssociatedMethod, PairSampleId, InitialThickness, CurrentThickness, " +
         "MinThickness, UsageCount, MaxUsageCount, Status, LastUseTime, LastHeightCheckTime, IsActive, CreatedTime";
 
     private readonly Db _db;
@@ -47,10 +47,10 @@ public sealed class SctSampleRepository : ISctSampleRepository
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO SCT_Sample (SampleID, SampleName, SampleType, AlloyType, RackPosition, AssociatedMethod, PairSampleId,
+            INSERT INTO SCT_Sample (SampleID, SampleType, AlloyType, RackPosition, AssociatedMethod, PairSampleId,
                 InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount,
                 Status, LastUseTime, LastHeightCheckTime, IsActive, CreatedTime)
-            VALUES ($id, $name, $type, $alloy, $rack, $method, $pair, $initThk, $curThk, $minThk, $usage, $maxUsage,
+            VALUES ($id, $type, $alloy, $rack, $method, $pair, $initThk, $curThk, $minThk, $usage, $maxUsage,
                 $status, $lastUse, $lastHeight, $active, COALESCE($created, datetime('now','localtime')))
             """;
         Fill(cmd, sample);
@@ -66,7 +66,7 @@ public sealed class SctSampleRepository : ISctSampleRepository
         cmd.Transaction = tx;
         cmd.CommandText = """
             UPDATE SCT_Sample SET
-                SampleName = $name, SampleType = $type, AlloyType = $alloy, RackPosition = $rack,
+                SampleType = $type, AlloyType = $alloy, RackPosition = $rack,
                 AssociatedMethod = $method, PairSampleId = $pair,
                 InitialThickness = $initThk, CurrentThickness = $curThk, MinThickness = $minThk,
                 UsageCount = $usage, MaxUsageCount = $maxUsage, Status = $status,
@@ -151,7 +151,6 @@ public sealed class SctSampleRepository : ISctSampleRepository
     private static void Fill(SqliteCommand cmd, SctSample sample)
     {
         cmd.Parameters.AddWithValue("$id", sample.SampleId);
-        cmd.Parameters.AddWithValue("$name", sample.SampleName);
         cmd.Parameters.AddWithValue("$type", sample.SampleType);
         cmd.Parameters.AddWithValue("$alloy", (object?)sample.AlloyType ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$rack", (object?)sample.RackPosition ?? DBNull.Value);
@@ -175,22 +174,21 @@ public sealed class SctSampleRepository : ISctSampleRepository
         var s = new SctSample
         {
             SampleId = r.GetString(0),
-            SampleName = r.GetString(1),
-            SampleType = r.GetString(2),
-            AlloyType = r.IsDBNull(3) ? null : r.GetString(3),
-            RackPosition = r.IsDBNull(4) ? null : r.GetString(4),
-            AssociatedMethod = r.IsDBNull(5) ? null : r.GetString(5),
-            PairSampleId = r.IsDBNull(6) ? null : r.GetString(6),
-            InitialThickness = r.GetDouble(7),
-            CurrentThickness = r.GetDouble(8),
-            MinThickness = r.GetDouble(9),
-            UsageCount = r.GetInt32(10),
-            MaxUsageCount = r.GetInt32(11),
-            Status = r.GetString(12),
-            LastUseTime = ParseTime(r, 13),
-            LastHeightCheckTime = ParseTime(r, 14),
-            IsActive = r.GetInt64(15) != 0,
-            CreatedTime = ParseTime(r, 16),
+            SampleType = r.GetString(1),
+            AlloyType = r.IsDBNull(2) ? null : r.GetString(2),
+            RackPosition = r.IsDBNull(3) ? null : r.GetString(3),
+            AssociatedMethod = r.IsDBNull(4) ? null : r.GetString(4),
+            PairSampleId = r.IsDBNull(5) ? null : r.GetString(5),
+            InitialThickness = r.GetDouble(6),
+            CurrentThickness = r.GetDouble(7),
+            MinThickness = r.GetDouble(8),
+            UsageCount = r.GetInt32(9),
+            MaxUsageCount = r.GetInt32(10),
+            Status = r.GetString(11),
+            LastUseTime = ParseTime(r, 12),
+            LastHeightCheckTime = ParseTime(r, 13),
+            IsActive = r.GetInt64(14) != 0,
+            CreatedTime = ParseTime(r, 15),
         };
         return s;
     }

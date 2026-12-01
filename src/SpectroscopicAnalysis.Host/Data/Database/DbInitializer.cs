@@ -19,7 +19,6 @@ public sealed class DbInitializer
         """
         CREATE TABLE IF NOT EXISTS SCT_Sample (
             SampleID            TEXT PRIMARY KEY,
-            SampleName          TEXT NOT NULL,
             SampleType          TEXT NOT NULL CHECK (SampleType IN ('SettingUp','Control','TypeStd','Production')),
             AlloyType           TEXT,
             RackPosition        TEXT,
@@ -100,7 +99,6 @@ public sealed class DbInitializer
         """
         CREATE TABLE IF NOT EXISTS Production_Sample (
             SampleID         TEXT PRIMARY KEY,
-            SampleName       TEXT NOT NULL,
             SampleType       TEXT NOT NULL DEFAULT 'Production' CHECK (SampleType = 'Production'),
             AlloyType        TEXT,
             RackPosition     TEXT,
@@ -180,6 +178,8 @@ public sealed class DbInitializer
         // 一次性重建旧结构系数表（缺版本唯一索引即旧表）：来源必填（控样/类型标准化样）+ 版本唯一约束，
         // 重建后由 SeedData.SeedCoefficientsIfEmpty 重填；新结构表不重复重建。
         DropLegacyCoefficientTableIfAny(conn);
+        // 存量库移除样品名称字段（须在事务外：legacy_alter_table PRAGMA 事务内不生效）
+        DropSampleNameColumnIfPresent(conn);
         using var tx = conn.BeginTransaction();
         foreach (var sql in Scripts)
         {
@@ -388,7 +388,6 @@ public sealed class DbInitializer
             """
             CREATE TABLE Production_Sample_new (
                 SampleID         TEXT PRIMARY KEY,
-                SampleName       TEXT NOT NULL,
                 SampleType       TEXT NOT NULL DEFAULT 'Production' CHECK (SampleType = 'Production'),
                 AlloyType        TEXT,
                 RackPosition     TEXT,
@@ -400,9 +399,9 @@ public sealed class DbInitializer
             );
             """,
             """
-            INSERT INTO Production_Sample_new (SampleID, SampleName, SampleType, AlloyType, RackPosition,
+            INSERT INTO Production_Sample_new (SampleID, SampleType, AlloyType, RackPosition,
                 AssociatedMethod, Status, CreatedTime, Remark, FailureReason)
-            SELECT SampleID, SampleName, SampleType, AlloyType, RackPosition, AssociatedMethod,
+            SELECT SampleID, SampleType, AlloyType, RackPosition, AssociatedMethod,
                 CASE WHEN Status = 'Completed' THEN 'Completed' ELSE 'PendingAnalysis' END,
                 CreatedTime, Remark,
                 CASE WHEN Status = 'Failed' THEN '历史分析失败，原因未记录' ELSE NULL END
@@ -417,6 +416,79 @@ public sealed class DbInitializer
             cmd.Transaction = tx;
             cmd.CommandText = sql;
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>存量库移除样品名称字段迁移（幂等）：SampleName 与编号语义重复，彻底移除——
+    /// 两表仍含该列时按重建表模式迁移；表 DDL 取自 sqlite_master 去掉 SampleName 行，
+    /// 保留主键/CHECK/默认值约束（CREATE AS SELECT 会丢约束，不可用）；列清单取自 PRAGMA table_info。</summary>
+    private static void DropSampleNameColumnIfPresent(DbConnection conn)
+    {
+        foreach (var table in new[] { "SCT_Sample", "Production_Sample" })
+        {
+            string ddl;
+            var columns = new List<string>();
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = $table;";
+                var p = cmd.CreateParameter();
+                p.ParameterName = "$table";
+                p.Value = table;
+                cmd.Parameters.Add(p);
+                ddl = cmd.ExecuteScalar() as string ?? string.Empty;
+            }
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = $"PRAGMA table_info({table});";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    var name = reader.GetString(1);
+                    if (!string.Equals(name, "SampleName", StringComparison.Ordinal))
+                    {
+                        columns.Add(name);
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(ddl) || columns.Count == 0 || !ddl.Contains("SampleName", StringComparison.Ordinal))
+            {
+                continue;     // 表不存在（新建库走 CREATE TABLE）、列清单异常或已迁移
+            }
+
+            // 精确删除 SampleName 列定义 token（含行尾逗号；避免 SampleName 与其他列同行时整行误删）
+            var newDdl = System.Text.RegularExpressions.Regex.Replace(
+                ddl, @"\s*SampleName\s+TEXT NOT NULL\s*,?", string.Empty);
+
+            var columnList = string.Join(", ", columns);
+
+            // 换位式重建：建 _new → 迁移数据 → 旧表改名 _old → _new 顶替原名 → 删 _old。
+            // RENAME 期间临时开启 legacy_alter_table（RENAME 不改写触发器/视图里对表名的引用），
+            // 使引用本表的触发器（如 trg_ControlLimit_ControlOnly）在换位后仍指向原名即新表，全程不悬空。
+            var statements = new List<string>
+            {
+                "PRAGMA legacy_alter_table=ON;",
+                newDdl.Replace($"CREATE TABLE {table}", $"CREATE TABLE {table}_new", StringComparison.Ordinal),
+                $"INSERT INTO {table}_new ({columnList}) SELECT {columnList} FROM {table};",
+                $"ALTER TABLE {table} RENAME TO {table}_old;",
+                $"ALTER TABLE {table}_new RENAME TO {table};",
+                $"DROP TABLE {table}_old;",
+            };
+            statements.Add("PRAGMA legacy_alter_table=OFF;");
+            foreach (var sql in statements)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = sql;
+                try
+                {
+                    cmd.ExecuteNonQuery();
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException($"[DropSampleNameColumnIfPresent] 语句失败：{sql}", ex);
+                }
+            }
         }
     }
 

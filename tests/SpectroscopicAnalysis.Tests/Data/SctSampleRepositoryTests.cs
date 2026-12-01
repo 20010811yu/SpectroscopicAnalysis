@@ -32,8 +32,7 @@ public sealed class SctSampleRepositoryTests
     private static SctSample MakeSample(string id = "SUS-001") => new()
     {
         SampleId = id,
-        SampleName = "控样 1",
-        SampleType = SampleType.SettingUp,
+                SampleType = SampleType.SettingUp,
         AlloyType = null,
         RackPosition = "A01",
         InitialThickness = 12.0,
@@ -58,7 +57,6 @@ public sealed class SctSampleRepositoryTests
         var actual = ctx.Repo.GetById("SUS-001");
         Assert.NotNull(actual);
         Assert.Equal(expected.SampleId, actual.SampleId);
-        Assert.Equal(expected.SampleName, actual.SampleName);
         Assert.Equal(expected.SampleType, actual.SampleType);
         Assert.Equal(expected.RackPosition, actual.RackPosition);
         Assert.Equal(expected.InitialThickness, actual.InitialThickness);

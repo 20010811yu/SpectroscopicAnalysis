@@ -34,13 +34,13 @@ public sealed class ConsoleViewModelTests
         var samples = new FakeSampleRepository();
         samples.Store.Add(new SctSample
         {
-            SampleId = "SUS-G675", SampleName = "控样 G675", SampleType = SampleType.SettingUp,
+            SampleId = "SUS-G675", SampleType = SampleType.SettingUp,
             Status = SampleStatus.Normal, IsActive = true, UsageCount = 0, CreatedTime = DateTime.Now,
         });
         var production = new FakeProductionSampleRepository();
         production.Store.Add(new ProductionSample
         {
-            SampleId = "PRD-G2850", SampleName = "铝锭 A", SampleType = "Production",
+            SampleId = "PRD-G2850", SampleType = "Production",
             AlloyType = "3003", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
         });
         var orchestrator = new FakeWorkflowOrchestrator
@@ -52,7 +52,7 @@ public sealed class ConsoleViewModelTests
         Assert.Equal("当前任务 PRD-G2850 生产样分析", vm.CurrentTaskTitle);
         Assert.Equal("● 激发分析中", vm.CurrentTaskBadgeText);
         Assert.True(vm.CurrentTaskRunning);
-        Assert.Contains("铝锭 A", vm.CurrentTaskDesc);
+        Assert.Contains("PRD-G2850", vm.CurrentTaskDesc);
         Assert.Contains("3003", vm.CurrentTaskDesc);
     }
 
@@ -168,33 +168,33 @@ public sealed class ConsoleViewModelTests
         var samples = new FakeSampleRepository();
         samples.Store.Add(new SctSample
         {
-            SampleId = "TS-001", SampleName = "标样1", SampleType = SampleType.SettingUp,
+            SampleId = "TS-001", SampleType = SampleType.SettingUp,
             AlloyType = "AL", RackPosition = "A01", Status = SampleStatus.Normal,
         });
         samples.Store.Add(new SctSample
         {
-            SampleId = "TS-002", SampleName = "标样2", SampleType = SampleType.Control,
+            SampleId = "TS-002", SampleType = SampleType.Control,
             AlloyType = "AL", RackPosition = "B12", Status = SampleStatus.Normal,   // 超出 5×5 示意范围
         });
         samples.Store.Add(new SctSample
         {
-            SampleId = "TS-003", SampleName = "标样3", SampleType = SampleType.TypeStd,
+            SampleId = "TS-003", SampleType = SampleType.TypeStd,
             AlloyType = "AL", RackPosition = "A02", Status = SampleStatus.Disabled,
         });
         samples.Store.Add(new SctSample
         {
-            SampleId = "TS-004", SampleName = "标样4", SampleType = SampleType.SettingUp,
+            SampleId = "TS-004", SampleType = SampleType.SettingUp,
             AlloyType = "AL", RackPosition = "A03", Status = SampleStatus.NeedMeasure,
         });
         var production = new FakeProductionSampleRepository();
         production.Store.Add(new ProductionSample
         {
-            SampleId = "P-100", SampleName = "生产样", RackPosition = "P03",
+            SampleId = "P-100", RackPosition = "P03",
             Status = ProductionStatus.Pending,
         });
         production.Store.Add(new ProductionSample
         {
-            SampleId = "P-101", SampleName = "生产样2", RackPosition = "P14",
+            SampleId = "P-101", RackPosition = "P14",
             Status = ProductionStatus.Completed,
         });
 
@@ -240,19 +240,19 @@ public sealed class ConsoleViewModelTests
         var samples = new FakeSampleRepository();
         samples.Store.Add(new SctSample
         {
-            SampleId = "TS-101", SampleName = "标样1", SampleType = SampleType.SettingUp,
+            SampleId = "TS-101", SampleType = SampleType.SettingUp,
             AlloyType = "AL", RackPosition = "A01", Status = SampleStatus.Normal,
             IsActive = false,   // 人工停用只翻 IsActive 不写 Status → 货架橙色「人工禁用」
         });
         samples.Store.Add(new SctSample
         {
-            SampleId = "TS-102", SampleName = "标样2", SampleType = SampleType.Control,
+            SampleId = "TS-102", SampleType = SampleType.Control,
             AlloyType = "AL", RackPosition = "A02", Status = SampleStatus.Disabled,
             IsActive = false,   // 过薄报废：Status=Disabled + IsActive=false → 货架红色「过薄」
         });
         samples.Store.Add(new SctSample
         {
-            SampleId = "TS-103", SampleName = "标样3", SampleType = SampleType.Control,
+            SampleId = "TS-103", SampleType = SampleType.Control,
             AlloyType = "AL", RackPosition = "A03", Status = SampleStatus.NeedMeasure,
             IsActive = false,   // 达最大使用次数自动需测高停用：Status 优先 → 货架黄色「需测高」
         });
@@ -277,7 +277,7 @@ public sealed class ConsoleViewModelTests
         var samples = new FakeSampleRepository();
         samples.Store.Add(new SctSample
         {
-            SampleId = "TS-201", SampleName = "标样", SampleType = SampleType.SettingUp,
+            SampleId = "TS-201", SampleType = SampleType.SettingUp,
             AlloyType = "AL", RackPosition = "A01", Status = SampleStatus.Normal, IsActive = true,
         });
         var vm = CreateVm(samples: samples, notifier: notifier);

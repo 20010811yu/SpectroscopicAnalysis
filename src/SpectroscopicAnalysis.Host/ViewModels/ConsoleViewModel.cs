@@ -107,17 +107,16 @@ public sealed partial class ConsoleViewModel : ObservableObject, IPageLifecycle
         };
         var stateText = TaskStateText(snapshot.TaskState);
 
-        // 标题用样品编号（不用队列任务序号）；样品档案补名称/合金（生产样优先，SCT 样兜底）
+        // 标题用样品编号（不用队列任务序号）；样品档案补合金（生产样优先，SCT 样兜底）
         var sampleId = snapshot.CurrentSampleId;
         var p = _production.GetAll().FirstOrDefault(x => x.SampleId == sampleId);
         var s = p is null ? _samples.GetAll().FirstOrDefault(x => x.SampleId == sampleId) : null;
-        var name = p?.SampleName ?? s?.SampleName;
         var alloy = p?.AlloyType ?? s?.AlloyType;
 
         CurrentTaskTitle = $"当前任务 {sampleId} {typeText}";
         CurrentTaskBadgeText = $"● {stateText}";
         CurrentTaskRunning = true;
-        var desc = $"样品名称 {(!string.IsNullOrWhiteSpace(name) ? name : "—")}";
+        var desc = $"样品编号 {sampleId}";
         if (!string.IsNullOrWhiteSpace(alloy))
         {
             desc += $"（合金 {alloy}）";

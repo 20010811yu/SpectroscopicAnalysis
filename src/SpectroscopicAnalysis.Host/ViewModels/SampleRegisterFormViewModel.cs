@@ -34,9 +34,6 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     private string _sampleId = string.Empty;
 
     [ObservableProperty]
-    private string _sampleName = string.Empty;
-
-    [ObservableProperty]
     private string _sampleType = Data.Models.SampleType.Production;
 
     /// <summary>分析方法（生产样注册必选；其余类型不显示）。</summary>
@@ -141,9 +138,6 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     private string? _sampleIdError;
 
     [ObservableProperty]
-    private string? _sampleNameError;
-
-    [ObservableProperty]
     private string? _analysisMethodError;
 
     [ObservableProperty]
@@ -189,7 +183,6 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
 
     // 用户修改字段即清除对应错误提示（输入修正即时反馈）
     partial void OnSampleIdChanged(string value) => SampleIdError = null;
-    partial void OnSampleNameChanged(string value) => SampleNameError = null;
     partial void OnAnalysisMethodChanged(string? value) => AnalysisMethodError = null;
     partial void OnRackPositionChanged(string? value) => RackPositionError = null;
     partial void OnInitialThicknessChanged(string value) => ThicknessError = null;
@@ -244,12 +237,6 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(SampleId))
         {
             SampleIdError = "请填写样品编号";
-            valid = false;
-        }
-
-        if (string.IsNullOrWhiteSpace(SampleName))
-        {
-            SampleNameError = "请填写样品名称";
             valid = false;
         }
 
@@ -329,7 +316,6 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     {
         SampleType = SampleType,
         SampleId = SampleId,
-        SampleName = SampleName,
         AnalysisMethod = AnalysisMethod,
         AlloyType = AlloyType,
         RegisterAsTypeStdTwin = RegisterAsTypeStdTwin,

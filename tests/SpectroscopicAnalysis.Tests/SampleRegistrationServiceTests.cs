@@ -19,8 +19,7 @@ public sealed class SampleRegistrationServiceTests
     {
         SampleType = SampleType.Production,
         SampleId = id,
-        SampleName = "生产样",
-        AnalysisMethod = "GB/T 7999-A",
+                AnalysisMethod = "GB/T 7999-A",
         AlloyType = alloy,
         RackPosition = "C-01",
     };
@@ -29,8 +28,7 @@ public sealed class SampleRegistrationServiceTests
     {
         SampleType = type,
         SampleId = id,
-        SampleName = "标样",
-        AlloyType = alloy,
+                AlloyType = alloy,
         RackPosition = "A-01",
         InitialThickness = "10",
         MinThickness = "5",
@@ -73,7 +71,7 @@ public sealed class SampleRegistrationServiceTests
     {
         _samples.Store.Add(new SctSample
         {
-            SampleId = "SUS-001", SampleName = "标样", SampleType = SampleType.SettingUp,
+            SampleId = "SUS-001", SampleType = SampleType.SettingUp,
             RackPosition = "C-01", InitialThickness = 10, CurrentThickness = 10,
             MinThickness = 5, MaxUsageCount = 50, Status = SampleStatus.Normal,
         });
@@ -336,7 +334,7 @@ public sealed class SampleRegistrationServiceTests
         var service = Create();
         _samples.Store.Add(new SctSample
         {
-            SampleId = "HC-01-T", SampleName = "既有孪生", SampleType = SampleType.TypeStd,
+            SampleId = "HC-01-T", SampleType = SampleType.TypeStd,
             AlloyType = "6063", RackPosition = "B-09", InitialThickness = 10, CurrentThickness = 10,
             MinThickness = 5, MaxUsageCount = 50, Status = SampleStatus.Normal,
         });

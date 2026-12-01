@@ -145,7 +145,7 @@ public sealed class SamplesTableSwitchTests
         var repo = new FakeSampleRepository();
         repo.Store.Add(new SctSample
         {
-            SampleId = "SUS-001", SampleName = "标样1", SampleType = SampleType.SettingUp,
+            SampleId = "SUS-001", SampleType = SampleType.SettingUp,
             InitialThickness = 12, CurrentThickness = 12, MinThickness = 6, MaxUsageCount = 50, Status = SampleStatus.Normal,
         });
         var vm = Create(repo: repo);
@@ -164,8 +164,8 @@ public sealed class SamplesTableSwitchTests
     public async Task SetTable_生产样与分析结果表_加载映射且专属搜索生效()
     {
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-G001", SampleName = "生产样 G-001", AlloyType = "1xxx", RackPosition = "D11", AssociatedMethod = "GB/T 7999-A", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today, Remark = "常规生产分析" });
-        production.Store.Add(new ProductionSample { SampleId = "PRD-G002", SampleName = "生产样 G-002", AlloyType = "6xxx", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-G001", AlloyType = "1xxx", RackPosition = "D11", AssociatedMethod = "GB/T 7999-A", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today, Remark = "常规生产分析" });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-G002", AlloyType = "6xxx", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
         production.InsertResult(new AnalysisResult { SampleId = "PRD-G001", MeasuredConc = 0.12, CorrectedConc = 0.119, CoeffVersion = 7, IsPass = true, ResultStatus = AnalysisResultStatus.Success, ArchivePosition = "A-01-1", OperationTime = DateTime.Today });
 
         var vm = Create(production: production);
@@ -202,8 +202,8 @@ public sealed class SamplesTableSwitchTests
     public async Task SearchText_切表时关键词按表独立记忆()
     {
         var production = new FakeProductionSampleRepository();
-        production.Store.Add(new ProductionSample { SampleId = "PRD-G001", SampleName = "生产样 G-001", AlloyType = "1xxx", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
-        production.Store.Add(new ProductionSample { SampleId = "PRD-G002", SampleName = "生产样 G-002", AlloyType = "6xxx", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-G001", AlloyType = "1xxx", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-G002", AlloyType = "6xxx", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
 
         var vm = Create(production: production);
 

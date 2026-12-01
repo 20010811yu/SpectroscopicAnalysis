@@ -34,7 +34,7 @@ public sealed class SamplesRegisterDialogTests
         var repo = new FakeSampleRepository();
         repo.Store.Add(new SctSample
         {
-            SampleId = "SUS-001", SampleName = "SUS-001", SampleType = SampleType.SettingUp,
+            SampleId = "SUS-001", SampleType = SampleType.SettingUp,
             RackPosition = "A01", InitialThickness = 12, CurrentThickness = 12, MinThickness = 8,
             UsageCount = 0, MaxUsageCount = 50, Status = SampleStatus.Normal,
         });
@@ -59,8 +59,7 @@ public sealed class SamplesRegisterDialogTests
         dialogs.OnShown = async form =>
         {
             form.SampleId = "REG-001";
-            form.SampleName = "注册测试样品";
-            form.SampleType = SampleType.SettingUp;
+                        form.SampleType = SampleType.SettingUp;
             form.RackPosition = "D01";
             form.MinThickness = "6.0";
             form.MaxUsageCount = "40";
@@ -89,8 +88,7 @@ public sealed class SamplesRegisterDialogTests
         dialogs.OnShown = async form =>
         {
             form.SampleId = "REG-001";
-            form.SampleName = "注册测试样品";
-            form.SampleType = SampleType.SettingUp;
+                        form.SampleType = SampleType.SettingUp;
             form.RackPosition = "D01";
             form.InitialThickness = "15.5";
             form.MinThickness = "6.0";

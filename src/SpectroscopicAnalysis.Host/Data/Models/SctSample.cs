@@ -34,7 +34,6 @@ public sealed record SampleTypeOption(string Key, string Display);
 public sealed class SctSample
 {
     public string SampleId { get; set; } = string.Empty;
-    public string SampleName { get; set; } = string.Empty;
     public string SampleType { get; set; } = string.Empty;
     public string? AlloyType { get; set; }
     public string? RackPosition { get; set; }

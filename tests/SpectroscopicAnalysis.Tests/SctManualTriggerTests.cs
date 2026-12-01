@@ -151,8 +151,7 @@ public sealed class SctManualTriggerTests
     private static SctSample MakeSample(string id, string sampleType = SampleType.SettingUp) => new()
     {
         SampleId = id,
-        SampleName = id,
-        SampleType = sampleType,
+                SampleType = sampleType,
         Status = SampleStatus.Normal,
         MinThickness = 5,
         MaxUsageCount = 50,

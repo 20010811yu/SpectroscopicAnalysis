@@ -650,8 +650,9 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
                 EnqueueWithSelection(SctTaskType.ControlCheck, "按时间间隔插入");
             }
 
-            // 类型标准化期限届满
-            if (policy.TypeStandardizePeriodEnabled &&
+            // 类型标准化期限届满（当前合金未知——首个生产任务尚未确定牌号——时顺延不触发：
+            // 期限仍保持到期状态，待生产任务经 UpdateCurrentAlloy 确定牌号后的下一节拍再执行选样入队）
+            if (policy.TypeStandardizePeriodEnabled && _currentAlloy is not null &&
                 (_lastTypeStdTime is null || now - _lastTypeStdTime >= TimeSpan.FromDays(policy.TypeStandardizePeriodDays)))
             {
                 EnqueueWithSelection(SctTaskType.TypeStandardize, "类型标准化期限届满", _currentAlloy);

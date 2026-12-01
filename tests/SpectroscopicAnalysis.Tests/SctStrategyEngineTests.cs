@@ -867,4 +867,25 @@ public sealed class SctStrategyEngineTests
         Assert.True(engine.TryDequeue(out var task));
         Assert.Equal("TS-01", task.SampleId);
     }
+
+    [Fact]
+    public void 触发_类型标准化期限届满_当前合金未知时顺延待牌号确定后再执行()
+    {
+        // 程序启动后首个生产任务尚未确定牌号（当前合金未知）：期限虽到期但不选样不入队、
+        // 不写无样品编号的失败留痕、不发 5103；待 UpdateCurrentAlloy 确定牌号后下一节拍触发
+        _policy.Current.TypeStandardizePeriodEnabled = true;
+        _policy.Current.TypeStandardizePeriodDays = 7;
+        _samples.Store.Add(MakeSample("TS-01", SampleType.TypeStd, alloy: "纯铝-Al99.70"));
+        var engine = Create();
+
+        engine.OnTick();                        // 期限到期但合金未知 → 顺延
+        Assert.False(engine.TryDequeue(out _));
+        Assert.Empty(_errors.Collected);
+
+        engine.UpdateCurrentAlloy("纯铝-Al99.70");   // 首个生产任务确定牌号
+        engine.OnTick();                        // 下一节拍：仍处到期状态 → 触发
+        Assert.True(engine.TryDequeue(out var task));
+        Assert.Equal(SctTaskType.TypeStandardize, task.TaskType);
+        Assert.Equal("TS-01", task.SampleId);
+    }
 }

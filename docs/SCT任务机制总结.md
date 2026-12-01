@@ -107,7 +107,7 @@ UI 入口：顶栏模式按钮（`MainViewModel.SetModeCommand`，启动默认�
 | 配置项 | 说明 | 用法 |
 |---|---|---|
 | `TypeStandardizeOnAlloySwitch`（默认开） | **合金类型切换时**触发类型标准化 | 换合金生产前先建立该合金的系数基准 |
-| `TypeStandardizePeriodEnabled`（默认关） | 类型标准化**期限届满**触发开关 | 周期性重建各合金基准 |
+| `TypeStandardizePeriodEnabled`（默认关） | 类型标准化**期限届满**触发开关 | 周期性重建各合金基准；当前合金未知（首个生产任务尚未经 `UpdateCurrentAlloy` 确定牌号）时**顺延不触发**——不选样不入队、不写失败留痕、不发 5103，待牌号确定后的下一节拍再执行 |
 | `TypeStandardizePeriodDays`（默认 7） | 期限天数 | 期限计算以各合金上次类型标准化时间为准 |
 
 ### 检查样与类型标准化样混用 `ControlTypeStdMixed`（默认关）

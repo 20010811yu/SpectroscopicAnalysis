@@ -2,11 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{Binding Title}" WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize" Width="760" Height="560" MinWidth="560" MinHeight="360"
+        ResizeMode="CanResize" Width="760" Height="560" MinWidth="560" MinHeight="360"
         ShowInTaskbar="False" Background="{DynamicResource Brush.Bg.Page}">
     <!-- 标准详情弹窗（生产样详情「标准详情」入口；展示判定该牌号的各项标准限值，业务在 StandardGradeLookup）。
          布局：内容区随窗口弹性（界面规范第 5 节）；限值表 DataGrid 三列（项目/限值/备注）随窗口缩放。
-         注意：DataGrid 星号列在 SizeToContent 窗口内测量失效（列宽/行高被撑满屏），故窗口用显式尺寸 + 弹性内容。 -->
+         注意：DataGrid 星号列在 SizeToContent 窗口内测量失效（列宽/行高被撑满屏），故窗口用显式尺寸 + 弹性内容，允许拖拽缩放（下限 560×360）配合大备注列阅读。 -->
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

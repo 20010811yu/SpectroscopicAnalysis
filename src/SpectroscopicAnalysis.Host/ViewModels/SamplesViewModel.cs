@@ -337,6 +337,20 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
     partial void OnProductionStatusFilterChanged(ProductionStatusOption value) => RefreshView(resetPage: true);
 
+    /// <summary>生产样一级分类筛选键（"GradeAll"=全部；其余为铝锭类别前缀，与 AlloyType"类别-牌号"格式对应）。</summary>
+    public const string ProductionGradeAll = "GradeAll";
+
+    /// <summary>生产样一级分类筛选（全部/纯铝/铸造铝/变形铝药丸按钮；变化后回到第 1 页刷新）。</summary>
+    [ObservableProperty]
+    private string _productionGradeFilterKey = ProductionGradeAll;
+
+    partial void OnProductionGradeFilterKeyChanged(string value) => RefreshView(resetPage: true);
+
+    /// <summary>切换生产样一级分类筛选（药丸按钮命令）。</summary>
+    [RelayCommand]
+    private void SetProductionGradeFilter(string? key) =>
+        ProductionGradeFilterKey = key ?? ProductionGradeAll;
+
     /// <summary>生产样入库日期筛选（null=全部日期；变化后回到第 1 页刷新）。</summary>
     [ObservableProperty]
     private DateTime? _productionDateFilter;
@@ -1391,8 +1405,13 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                     page => OperationLogRows = new ObservableCollection<OperationLogRowItem>(page));
                 break;
             case TableProductionSample:
-                // 生产样档案表：状态筛选 + 入库日期筛选 + 关键词（SearchText 即当前表缓存的关键词）
+                // 生产样档案表：一级分类（纯铝/铸造铝/变形铝）+ 状态筛选 + 入库日期筛选 + 关键词
                 IEnumerable<ProductionRowItem> productionQuery = _allProduction;
+                if (ProductionGradeFilterKey != ProductionGradeAll)
+                {
+                    // 严格"类别-"前缀匹配：历史遗留格式（无前缀/旧类别）不落入三类，仅在"全部"可见
+                    productionQuery = productionQuery.Where(r => (r.AlloyType ?? string.Empty).StartsWith($"{ProductionGradeFilterKey}-", StringComparison.Ordinal));
+                }
                 if (!string.IsNullOrEmpty(ProductionStatusFilter?.Key))
                 {
                     // "Failed" 非状态机值：按失败原因非空判定（分析失败回退待分析并记录 FailureReason）；

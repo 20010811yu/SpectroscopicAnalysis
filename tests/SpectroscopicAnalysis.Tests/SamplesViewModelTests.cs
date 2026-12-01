@@ -868,4 +868,34 @@ public sealed class SamplesViewModelTests
         vm.ProductionStatusFilter = vm.ProductionStatusOptions.Single(o => o.Key == "Completed");
         Assert.Equal("PRD-C1", Assert.Single(vm.ProductionRows).SampleId);
     }
+
+    [Fact]
+    public async Task 一级分类筛选_按AlloyType类别前缀过滤_历史格式仅全部可见()
+    {
+        var dialogs = new FakeDialogService();
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-R1", SampleName = "纯铝样", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-R2", SampleName = "铸造铝样", AlloyType = "铸造铝-ZL101-S", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-R3", SampleName = "变形铝样", AlloyType = "变形铝-1060", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-R4", SampleName = "历史格式", AlloyType = "4000", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableProductionSample);
+
+        Assert.Equal(4, vm.ProductionRows.Count);   // 默认全部
+
+        vm.SetProductionGradeFilterCommand.Execute("纯铝");
+        Assert.Equal("PRD-R1", Assert.Single(vm.ProductionRows).SampleId);
+
+        vm.SetProductionGradeFilterCommand.Execute("铸造铝");
+        Assert.Equal("PRD-R2", Assert.Single(vm.ProductionRows).SampleId);
+
+        vm.SetProductionGradeFilterCommand.Execute("变形铝");
+        Assert.Equal("PRD-R3", Assert.Single(vm.ProductionRows).SampleId);
+
+        vm.SetProductionGradeFilterCommand.Execute(SamplesViewModel.ProductionGradeAll);
+        Assert.Equal(4, vm.ProductionRows.Count);   // 历史格式仅在全部可见
+    }
 }

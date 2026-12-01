@@ -81,10 +81,63 @@
                               SelectedItem="{Binding StatusFilter}"
                               SelectedValuePath="Key" DisplayMemberPath="DisplayName" />
                 </StackPanel>
-                <!-- 生产样档案筛选（状态 + 入库日期日历；仅生产样档案表显示） -->
+                <!-- 生产样档案筛选（一级分类药丸 + 状态 + 入库日期日历；仅生产样档案表显示） -->
                 <StackPanel Orientation="Horizontal" Margin="16,0,0,0"
                             Visibility="{Binding IsProductionSampleTable, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="状态" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <!-- 一级分类（全部/纯铝/铸造铝/变形铝；按 AlloyType"类别-"前缀匹配，历史格式仅在全部可见） -->
+                    <Button Content="全部" Command="{Binding SetProductionGradeFilterCommand}" CommandParameter="GradeAll" Margin="0,0,8,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ProductionGradeFilterKey}" Value="GradeAll">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+                                        <Setter Property="Foreground" Value="White" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="纯铝" Command="{Binding SetProductionGradeFilterCommand}" CommandParameter="纯铝" Margin="0,0,8,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ProductionGradeFilterKey}" Value="纯铝">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+                                        <Setter Property="Foreground" Value="White" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="铸造铝" Command="{Binding SetProductionGradeFilterCommand}" CommandParameter="铸造铝" Margin="0,0,8,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ProductionGradeFilterKey}" Value="铸造铝">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+                                        <Setter Property="Foreground" Value="White" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="变形铝" Command="{Binding SetProductionGradeFilterCommand}" CommandParameter="变形铝" Margin="0,0,8,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ProductionGradeFilterKey}" Value="变形铝">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+                                        <Setter Property="Foreground" Value="White" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <TextBlock Text="状态" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="16,0,8,0" />
                     <ComboBox Width="130" ItemsSource="{Binding ProductionStatusOptions}"
                               SelectedItem="{Binding ProductionStatusFilter}"
                               SelectedValuePath="Key" DisplayMemberPath="DisplayName" />

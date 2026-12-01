@@ -587,6 +587,22 @@
 
                                     <!-- 标题行：标题靠左、删除按钮同行最右（仅样品台账详情显示） -->
                                     <DockPanel>
+                                        <!-- 标准详情：仅生产样详情显示（查看该牌号判级标准限值） -->
+                                        <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"
+                                                Content="标准详情"
+                                                ToolTip="查看判定该牌号的各项标准限值"
+                                                Command="{Binding ShowStandardDetailCommand}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryBtn}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Detail.Kind}" Value="Production">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
                                         <!-- 手动加入任务队列：仅生产样详情显示，待分析状态才可用 -->
                                         <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"
                                                 Content="加入队列"

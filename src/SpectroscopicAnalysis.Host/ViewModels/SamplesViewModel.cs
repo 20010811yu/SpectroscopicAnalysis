@@ -873,8 +873,29 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         };
     }
 
-    // ==================== 样品注册（复用生产日志的注册弹窗模式） ====================
+    /// <summary>查看当前详情样品牌号的判级标准限值（生产样详情"标准详情"按钮）：按 AlloyType 查
+    /// StandardGradeLookup 构建展示 VM 弹窗；未匹配到标准（历史遗留类别/空牌号）就地提示。</summary>
+    [RelayCommand]
+    private void ShowStandardDetail()
+    {
+        if (Detail is null)
+        {
+            return;     // 无选中详情不响应（按钮亦仅在详情卡片内可见）
+        }
 
+        var alloy = Detail.AlloyTypeText == "—" ? null : Detail.AlloyTypeText;
+        var info = Correction.StandardGradeLookup.GetGradeStandard(alloy);
+        if (info is null)
+        {
+            _dialogs.Alert("标准详情", $"未找到牌号「{alloy ?? "未知"}」对应的标准限值");
+            return;
+        }
+
+        _dialogs.ShowStandardDetail(new StandardDetailViewModel(
+            $"标准详情：{alloy}（{info.StandardName}）", info.NotEnteredHint, info.Rows));
+    }
+
+    // ==================== 样品注册（复用生产日志的注册弹窗模式） ====================
     /// <summary>打开样品注册弹窗：构建表单 VM（提交委托=注册服务）→ 模态弹窗；注册成功后切回样品台账表并刷新。
     /// 表单字段/校验/合金联动全部由共享 SampleRegisterFormViewModel 承载，本页不再内嵌注册表单。</summary>
     [RelayCommand]

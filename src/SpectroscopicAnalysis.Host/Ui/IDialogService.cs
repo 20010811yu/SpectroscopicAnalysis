@@ -17,4 +17,7 @@ public interface IDialogService
     /// 表单校验/错误提示在表单 VM 与注册服务内完成，弹窗内就地红字展示。
     /// </summary>
     bool ShowSampleRegister(ViewModels.SampleRegisterFormViewModel form);
+
+    /// <summary>弹出标准详情对话框（模态；展示判定该牌号的各项标准限值，用户点击关闭即关窗）。</summary>
+    void ShowStandardDetail(ViewModels.StandardDetailViewModel detail);
 }

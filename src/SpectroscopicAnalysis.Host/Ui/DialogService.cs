@@ -30,4 +30,15 @@ public sealed class DialogService : IDialogService
         window.ShowDialog();
         return form.Confirmed;
     }
+
+    /// <inheritdoc />
+    public void ShowStandardDetail(ViewModels.StandardDetailViewModel detail)
+    {
+        var window = new Views.StandardDetailDialogWindow
+        {
+            Owner = Application.Current.MainWindow,
+            DataContext = detail,
+        };
+        window.ShowDialog();
+    }
 }

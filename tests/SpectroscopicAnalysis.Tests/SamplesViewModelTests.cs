@@ -117,6 +117,11 @@ internal sealed class FakeDialogService : IDialogService
         OnShown?.Invoke(form).GetAwaiter().GetResult();
         return RegisterResult;
     }
+
+    /// <summary>标准详情弹窗调用记录（详情"标准详情"按钮测试断言用）。</summary>
+    public List<StandardDetailViewModel> StandardDetails { get; } = new();
+
+    public void ShowStandardDetail(StandardDetailViewModel detail) => StandardDetails.Add(detail);
 }
 
 /// <summary>Fake 错误收集：记录 (错误码, 消息, 样品) 供断言，不做 I/O；内存报警表逻辑复用真实实现。</summary>
@@ -780,5 +785,62 @@ public sealed class SamplesViewModelTests
         Assert.Equal(15, vm.SctSamples.Count);
         Assert.Empty(dialogs.Messages);
     }
-}
 
+    [Fact]
+    public async Task 标准详情_生产样纯铝牌号_弹窗含标准号与限值行()
+    {
+        var dialogs = new FakeDialogService();
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-STD1", SampleName = "纯铝生产样", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.LocateSampleAsync("PRD-STD1", DateTime.Today);   // 跳转定位选中行 → 详情面板就绪
+
+        vm.ShowStandardDetailCommand.Execute(null);
+
+        var detail = Assert.Single(dialogs.StandardDetails);
+        Assert.Equal("标准详情：纯铝-Al99.70（GB/T 1196-2023）", detail.Title);
+        Assert.Null(detail.NotEnteredHint);
+        Assert.Contains(detail.Rows, r => r.Item == "Si" && r.Limit == "<=0.10");
+    }
+
+    [Fact]
+    public async Task 标准详情_变形铝牌号_弹窗带未录入提示()
+    {
+        var dialogs = new FakeDialogService();
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-STD2", SampleName = "变形铝生产样", AlloyType = "变形铝-1060", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.LocateSampleAsync("PRD-STD2", DateTime.Today);
+
+        vm.ShowStandardDetailCommand.Execute(null);
+
+        var detail = Assert.Single(dialogs.StandardDetails);
+        Assert.Contains("GB/T 3190", detail.Title);
+        Assert.Equal("该牌号标准限值未录入，判级暂跳过", detail.NotEnteredHint);
+        Assert.Empty(detail.Rows);
+    }
+
+    [Fact]
+    public async Task 标准详情_历史遗留类别_就地提示未找到()
+    {
+        var dialogs = new FakeDialogService();
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-STD3", SampleName = "旧类别样", AlloyType = "4000", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.LocateSampleAsync("PRD-STD3", DateTime.Today);
+
+        vm.ShowStandardDetailCommand.Execute(null);
+
+        Assert.Empty(dialogs.StandardDetails);
+        Assert.Contains(dialogs.Messages, m => m.StartsWith("标准详情|") && m.Contains("未找到"));
+    }
+}

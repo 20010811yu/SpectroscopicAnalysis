@@ -66,15 +66,16 @@ public sealed class SeedData
             new() { SampleId = "CTL-104", SampleName = "控制样（中）2", SampleType = SampleType.Control, RackPosition = "B04", InitialThickness = 18.5, CurrentThickness = 18.2, MinThickness = 6.0, UsageCount = 15, MaxUsageCount = 60, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-04 08:00") },
             new() { SampleId = "CTL-105", SampleName = "控制样（高）1", SampleType = SampleType.Control, RackPosition = "B05", InitialThickness = 18.0, CurrentThickness = 17.8, MinThickness = 6.0, UsageCount = 9, MaxUsageCount = 60, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-08 08:00") },
             new() { SampleId = "CTL-106", SampleName = "控制样（高）2", SampleType = SampleType.Control, RackPosition = "C01", InitialThickness = 18.0, CurrentThickness = 17.6, MinThickness = 6.0, UsageCount = 30, MaxUsageCount = 60, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-03 08:00") },
-            // 类型标准化样（Type Standardization）×8：按合金系列配置
-            new() { SampleId = "TS-1050", SampleName = "类型标准化样 1050", SampleType = SampleType.TypeStd, AlloyType = "1050", RackPosition = "C02", InitialThickness = 15.0, CurrentThickness = 14.7, MinThickness = 7.0, UsageCount = 28, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-10-30 16:00") },
-            new() { SampleId = "TS-1060", SampleName = "类型标准化样 1060", SampleType = SampleType.TypeStd, AlloyType = "1060", RackPosition = "C03", InitialThickness = 16.0, CurrentThickness = 15.5, MinThickness = 7.0, UsageCount = 8, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-02 09:30") },
-            new() { SampleId = "TS-1100", SampleName = "类型标准化样 1100", SampleType = SampleType.TypeStd, AlloyType = "1100", RackPosition = "C04", InitialThickness = 15.5, CurrentThickness = 15.2, MinThickness = 7.0, UsageCount = 20, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-01 09:30") },
-            new() { SampleId = "TS-3003", SampleName = "类型标准化样 3003", SampleType = SampleType.TypeStd, AlloyType = "3003", RackPosition = "C05", InitialThickness = 16.0, CurrentThickness = 15.2, MinThickness = 7.0, UsageCount = 12, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-01 09:30") },
-            new() { SampleId = "TS-3005", SampleName = "类型标准化样 3005", SampleType = SampleType.TypeStd, AlloyType = "3005", RackPosition = "D01", InitialThickness = 15.0, CurrentThickness = 14.9, MinThickness = 7.0, UsageCount = 5, MaxUsageCount = 40, Status = SampleStatus.Normal },
-            new() { SampleId = "TS-5052", SampleName = "类型标准化样 5052", SampleType = SampleType.TypeStd, AlloyType = "5052", RackPosition = "D02", InitialThickness = 16.5, CurrentThickness = 16.0, MinThickness = 7.0, UsageCount = 35, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-10-28 16:00") },
-            new() { SampleId = "TS-5083", SampleName = "类型标准化样 5083", SampleType = SampleType.TypeStd, AlloyType = "5083", RackPosition = "D03", InitialThickness = 16.0, CurrentThickness = 15.6, MinThickness = 7.0, UsageCount = 17, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-05 09:30") },
-            new() { SampleId = "TS-6061", SampleName = "类型标准化样 6061", SampleType = SampleType.TypeStd, AlloyType = "6061", RackPosition = "D04", InitialThickness = 16.0, CurrentThickness = 15.2, MinThickness = 7.0, UsageCount = 12, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-01 09:30") },
+            // 类型标准化样（Type Standardization）×8：覆盖纯铝/变形铝/铸造铝三大类别，AlloyType 与
+            // 注册表单合成格式一致（"类别-牌号"，如"纯铝-Al99.70"/"铸造铝-ZL104"），保证生产样合金切换可精确匹配
+            new() { SampleId = "TS-AL9985", SampleName = "类型标准化样 纯铝-Al99.85", SampleType = SampleType.TypeStd, AlloyType = "纯铝-Al99.85", RackPosition = "C02", InitialThickness = 15.0, CurrentThickness = 14.7, MinThickness = 7.0, UsageCount = 28, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-10-30 16:00") },
+            new() { SampleId = "TS-AL9970", SampleName = "类型标准化样 纯铝-Al99.70", SampleType = SampleType.TypeStd, AlloyType = "纯铝-Al99.70", RackPosition = "C03", InitialThickness = 16.0, CurrentThickness = 15.5, MinThickness = 7.0, UsageCount = 8, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-02 09:30") },
+            new() { SampleId = "TS-1060", SampleName = "类型标准化样 变形铝-1060", SampleType = SampleType.TypeStd, AlloyType = "变形铝-1060", RackPosition = "C04", InitialThickness = 15.5, CurrentThickness = 15.2, MinThickness = 7.0, UsageCount = 20, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-01 09:30") },
+            new() { SampleId = "TS-3003", SampleName = "类型标准化样 变形铝-3003", SampleType = SampleType.TypeStd, AlloyType = "变形铝-3003", RackPosition = "C05", InitialThickness = 16.0, CurrentThickness = 15.2, MinThickness = 7.0, UsageCount = 12, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-01 09:30") },
+            new() { SampleId = "TS-5052", SampleName = "类型标准化样 变形铝-5052", SampleType = SampleType.TypeStd, AlloyType = "变形铝-5052", RackPosition = "D01", InitialThickness = 15.0, CurrentThickness = 14.9, MinThickness = 7.0, UsageCount = 5, MaxUsageCount = 40, Status = SampleStatus.Normal },
+            new() { SampleId = "TS-6063", SampleName = "类型标准化样 变形铝-6063", SampleType = SampleType.TypeStd, AlloyType = "变形铝-6063", RackPosition = "D02", InitialThickness = 16.5, CurrentThickness = 16.0, MinThickness = 7.0, UsageCount = 35, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-10-28 16:00") },
+            new() { SampleId = "TS-ZL101", SampleName = "类型标准化样 铸造铝-ZL101", SampleType = SampleType.TypeStd, AlloyType = "铸造铝-ZL101", RackPosition = "D03", InitialThickness = 16.0, CurrentThickness = 15.6, MinThickness = 7.0, UsageCount = 17, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-05 09:30") },
+            new() { SampleId = "TS-ZL104", SampleName = "类型标准化样 铸造铝-ZL104", SampleType = SampleType.TypeStd, AlloyType = "铸造铝-ZL104", RackPosition = "D04", InitialThickness = 16.0, CurrentThickness = 15.2, MinThickness = 7.0, UsageCount = 12, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-01 09:30") },
         };
 
         using var conn = _db.Open();
@@ -343,7 +344,12 @@ public sealed class SeedData
     /// </summary>
     private static void SeedProductionSamples(SqliteConnection conn, SqliteTransaction tx)
     {
-        var alloys = new[] { "1xxx", "3xxx", "5xxx", "6xxx" };
+        // 牌号轮转：与类型标准化样 8 个系列一致（"类别-牌号"格式，纯铝/变形铝/铸造铝），保证合金切换类型标准化可匹配
+        var alloys = new[]
+        {
+            "纯铝-Al99.85", "纯铝-Al99.70", "变形铝-1060", "变形铝-3003",
+            "变形铝-5052", "变形铝-6063", "铸造铝-ZL101", "铸造铝-ZL104",
+        };
         var methods = new[] { "GB/T 7999-A", "ASTM E1251-A" };
         var baseTime = DateTime.Parse("2026-11-10 08:00");
 

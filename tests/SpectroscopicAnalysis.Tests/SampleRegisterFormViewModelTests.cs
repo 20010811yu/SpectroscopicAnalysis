@@ -219,4 +219,27 @@ public sealed class SampleRegisterFormViewModelTests
         vm.SelectedGrade = "Al99.70";
         Assert.Equal("纯铝-Al99.70", vm.AlloyType);
     }
+
+    [Fact]
+    public void 货架已满提示_生产样P空间全占用时红字提示()
+    {
+        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+        Assert.Null(vm.RackFullHint);   // 默认全空闲无提示
+
+        vm.ProductionRackPositions = [];
+        Assert.Equal("生产样货架已满（P01–P25 全部占用），请先清理架位后再注册", vm.RackFullHint);
+
+        // 切到 SCT 样后按 SCT 货架判定，不受生产样 P 空间影响
+        vm.SampleType = SpectroscopicAnalysis.Host.Data.Models.SampleType.Control;
+        Assert.Null(vm.RackFullHint);
+    }
+
+    [Fact]
+    public void 货架已满提示_SCT货架全占用时红字提示()
+    {
+        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+        vm.SampleType = SpectroscopicAnalysis.Host.Data.Models.SampleType.Control;
+        vm.SctRackPositions = [];
+        Assert.Equal("SCT 货架已满（A01–E05 全部占用），请先清理架位后再注册", vm.RackFullHint);
+    }
 }

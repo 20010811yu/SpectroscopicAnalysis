@@ -97,11 +97,15 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     public IReadOnlyList<string> CurrentRackOptions =>
         SampleType == Data.Models.SampleType.Production ? ProductionRackPositions : SctRackPositions;
 
-    /// <summary>SCT 货架已满提示（检查样/控样/类型标准化样且 A01–E05 无空闲架位时红字提示；生产样 P 空间独立不在此列）。</summary>
+    /// <summary>货架已满提示（当前类型对应货架无空闲架位时红字提示：生产样 P01–P25 / SCT 样 A01–E05）。</summary>
     public string? RackFullHint =>
-        SampleType == Data.Models.SampleType.Production || SctRackPositions.Count > 0
-            ? null
-            : "SCT 货架已满（A01–E05 全部占用），请先清理架位后再注册";
+        SampleType == Data.Models.SampleType.Production
+            ? ProductionRackPositions.Count == 0
+                ? "生产样货架已满（P01–P25 全部占用），请先清理架位后再注册"
+                : null
+            : SctRackPositions.Count == 0
+                ? "SCT 货架已满（A01–E05 全部占用），请先清理架位后再注册"
+                : null;
 
     [ObservableProperty]
     private string? _rackPosition;

@@ -75,11 +75,7 @@ public static class StandardGradeLookup
 
         foreach (var (element, limit) in limits.ImpurityLimits)
         {
-            // Fe 双档合金：单档行显示表4 单档值，备注注明砂型(S)/金属型(J)分档上限（判级由分析结果自动分档）
-            var note = element == "Fe" && limits.FeSJMetal is { } fe
-                ? $"砂型(S)<={Format(fe.Sand.Limit, fe.Sand.Decimals)} / 金属型(J)<={Format(fe.Metal.Limit, fe.Metal.Decimals)}，按分析结果自动分档"
-                : "杂质上限";
-            rows.Add(new StandardLimitRow(element, $"<={Format(limit.Limit, limit.Decimals)}", note));
+            rows.Add(new StandardLimitRow(element, $"<={Format(limit.Limit, limit.Decimals)}", "杂质上限"));
         }
 
         rows.Add(new StandardLimitRow("其它杂质单个", $"<={Format(limits.OtherSingleLimit.Limit, limits.OtherSingleLimit.Decimals)}"));

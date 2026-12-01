@@ -21,15 +21,17 @@ public static class CompositionStandards
     /// 靠反射取公共属性，元组字段非属性会静默绑定失败、下拉空白）。</summary>
     public sealed record AlloyOption(string Code, string Display);
 
-    /// <summary>铸造铝合金二级"合金代号"选项（Code+Display；ZL101H 注册显示别名 ZL101A）。</summary>
+    /// <summary>铸造铝合金二级"牌号"选项（Code+Display；ZL101H 注册显示别名 ZL101A；ZL101/ZL104 为 -S 砂型/-J 金属型档别键）。</summary>
     public static readonly IReadOnlyList<AlloyOption> CastingAlloyChoices =
     [
-        new AlloyOption("ZL101", "ZL101"),
+        new AlloyOption("ZL101-S", "ZL101-S(砂型)"),
+        new AlloyOption("ZL101-J", "ZL101-J(金属型)"),
         new AlloyOption("ZL101H", "ZL101H(ZL101A)"),
         new AlloyOption("AlSi7Mg", "AlSi7Mg"),
         new AlloyOption("AlSi7MgE", "AlSi7MgE"),
         new AlloyOption("AlSi10Mg", "AlSi10Mg"),
-        new AlloyOption("ZL104", "ZL104"),
+        new AlloyOption("ZL104-S", "ZL104-S(砂型)"),
+        new AlloyOption("ZL104-J", "ZL104-J(金属型)"),
         new AlloyOption("ZL201", "ZL201"),
     ];
 
@@ -151,23 +153,18 @@ public static class CompositionStandards
     /// <summary>主元素区间（表3）：实测按位数修约后须落在 [Min, Max] 内。</summary>
     public sealed record RangeItem(double Min, double Max, int Decimals);
 
-    /// <summary>Fe 砂型(S)/金属型(J)双档上限（ZL101/ZL104；分析结果自动分档：≤S 记 S 类，≤J 记 J 类，超 J 不合格）。</summary>
-    public sealed record FeDualLimit(LimitItem Sand, LimitItem Metal);
-
-    /// <summary>铸造铝合金牌号限值（GB/T 1173 表3 主元素区间 + 表4 杂质上限）。</summary>
+    /// <summary>铸造铝合金牌号限值（GB/T 1173 表3 主元素区间 + 表4 杂质上限）。
+    /// Fe 砂型(S)/金属型(J)双档合金（ZL101/ZL104）拆分为 -S/-J 后缀牌号，注册时人工选定档别，按单档 Fe 上限判定。</summary>
     public sealed class CastingAlloyLimits
     {
-        /// <summary>合金代号（规范名）。</summary>
+        /// <summary>合金代号（规范名，如 "ZL101-S"；含铸造工艺档别后缀）。</summary>
         public string Code { get; init; } = string.Empty;
 
         /// <summary>主元素区间（表3；"Al 余量"不录入——由杂质总和与区间共同约束）。</summary>
         public required IReadOnlyDictionary<string, RangeItem> MainRanges { get; init; }
 
-        /// <summary>杂质上限（表4；"Fe"键为双档，其余为单档上限；null = 表中"—"不设限）。</summary>
+        /// <summary>杂质上限（表4；null = 表中"—"不设限）。</summary>
         public required IReadOnlyDictionary<string, LimitItem> ImpurityLimits { get; init; }
-
-        /// <summary>Fe 砂型(S)/金属型(J)双档（仅 ZL101/ZL104 有值；单档合金为 null）。</summary>
-        public FeDualLimit? FeSJMetal { get; init; }
 
         /// <summary>其它杂质分量上限（表4"其它杂质 分量"）。</summary>
         public LimitItem OtherSingleLimit { get; init; } = new(0.05, 2);
@@ -176,11 +173,7 @@ public static class CompositionStandards
         public LimitItem TotalImpurityLimit { get; init; } = new(0.15, 2);
     }
 
-    /// <summary>ZL101 与 ZL104 共用的 Fe S/J 双档（须先于 CastingAlloys 初始化——静态字段按声明顺序执行）。</summary>
-    private static readonly FeDualLimit FeSj = new(new LimitItem(0.5, 1), new LimitItem(0.9, 1));
-    private static readonly FeDualLimit FeSjZl104 = new(new LimitItem(0.6, 1), new LimitItem(0.9, 1));
-
-    /// <summary>铸造铝合金限值表（GB/T 1173 表3/表4；代号键含别名）。</summary>
+    /// <summary>铸造铝合金限值表（GB/T 1173 表3/表4；代号键含别名，ZL101/ZL104 为 -S/-J 档别键）。</summary>
     internal static readonly IReadOnlyDictionary<string, CastingAlloyLimits> CastingAlloys = BuildCastingAlloys();
 
     private static Dictionary<string, CastingAlloyLimits> BuildCastingAlloys()
@@ -193,12 +186,18 @@ public static class CompositionStandards
         static IReadOnlyDictionary<string, LimitItem> Impurities(params (string Name, double? Limit, int Decimals)[] items) =>
             items.Where(i => i.Limit is not null).ToDictionary(i => i.Name, i => new LimitItem(i.Limit!.Value, i.Decimals));
 
-        var zl101 = new CastingAlloyLimits
+        // ZL101 砂型(S)/金属型(J)档别：除 Fe 外其余杂质相同（表4 ZL101 行）
+        var zl101S = new CastingAlloyLimits
         {
-            Code = "ZL101",
+            Code = "ZL101-S",
             MainRanges = Ranges(("Si", 6.50, 7.50, 2), ("Mg", 0.25, 0.45, 2), ("Ti", 0.08, 0.20, 2)),
             ImpurityLimits = Impurities(("Fe", 0.5, 1), ("Mn", 0.35, 2), ("Zn", 0.30, 2), ("Cu", 0.20, 2)),
-            FeSJMetal = FeSj,
+        };
+        var zl101J = new CastingAlloyLimits
+        {
+            Code = "ZL101-J",
+            MainRanges = Ranges(("Si", 6.50, 7.50, 2), ("Mg", 0.25, 0.45, 2), ("Ti", 0.08, 0.20, 2)),
+            ImpurityLimits = Impurities(("Fe", 0.9, 1), ("Mn", 0.35, 2), ("Zn", 0.30, 2), ("Cu", 0.20, 2)),
         };
         var zl101h = new CastingAlloyLimits
         {
@@ -228,12 +227,18 @@ public static class CompositionStandards
             MainRanges = Ranges(("Si", 9.00, 11.00, 2), ("Mg", 0.20, 0.50, 2), ("Mn", 0.001, 0.40, 3)),
             ImpurityLimits = Impurities(("Fe", 0.50, 2), ("Zn", 0.10, 2), ("Cu", 0.05, 2), ("Ti", 0.15, 2)),
         };
-        var zl104 = new CastingAlloyLimits
+        // ZL104 砂型(S)/金属型(J)档别：除 Fe 外其余杂质相同（表4 ZL104 行）
+        var zl104S = new CastingAlloyLimits
         {
-            Code = "ZL104",
+            Code = "ZL104-S",
             MainRanges = Ranges(("Si", 8.00, 10.50, 2), ("Mg", 0.17, 0.35, 2), ("Mn", 0.2, 0.5, 1)),
             ImpurityLimits = Impurities(("Fe", 0.6, 1), ("Zn", 0.25, 2), ("Cu", 0.1, 1)),
-            FeSJMetal = FeSjZl104,
+        };
+        var zl104J = new CastingAlloyLimits
+        {
+            Code = "ZL104-J",
+            MainRanges = Ranges(("Si", 8.00, 10.50, 2), ("Mg", 0.17, 0.35, 2), ("Mn", 0.2, 0.5, 1)),
+            ImpurityLimits = Impurities(("Fe", 0.9, 1), ("Zn", 0.25, 2), ("Cu", 0.1, 1)),
         };
         var zl201 = new CastingAlloyLimits
         {
@@ -242,16 +247,18 @@ public static class CompositionStandards
             ImpurityLimits = Impurities(("Fe", 0.25, 2), ("Zn", 0.2, 1), ("Mg", 0.05, 2), ("Si", 0.3, 1)),
         };
 
-        // 代号键（含别名 ZL101A → ZL101H）
+        // 代号键（含别名 ZL101A → ZL101H；ZL101/ZL104 仅 -S/-J 档别键，旧无后缀键不再收录——历史数据判级跳过）
         return new Dictionary<string, CastingAlloyLimits>
         {
-            ["ZL101"] = zl101,
+            ["ZL101-S"] = zl101S,
+            ["ZL101-J"] = zl101J,
             ["ZL101H"] = zl101h,
             ["ZL101A"] = zl101h,
             ["AlSi7Mg"] = alSi7Mg,
             ["AlSi7MgE"] = alSi7MgE,
             ["AlSi10Mg"] = alSi10Mg,
-            ["ZL104"] = zl104,
+            ["ZL104-S"] = zl104S,
+            ["ZL104-J"] = zl104J,
             ["ZL201"] = zl201,
         };
     }
@@ -287,7 +294,7 @@ public static class CompositionStandards
     }
 }
 
-/// <summary>铸造铝合金判定结果：IsPass=是否合格；AlloyCode=判定所用合金代号；FeClass=达成的 Fe 档别（S/J，仅双档合金且有值时）；FailedItems=超限项描述。</summary>
+/// <summary>铸造铝合金判定结果：IsPass=是否合格；AlloyCode=判定所用合金代号；FeClass=恒 null（档别由牌号 -S/-J 后缀显式表达，历史字段保留兼容）；FailedItems=超限项描述。</summary>
 public sealed record CastingEvaluation(bool IsPass, string AlloyCode, string? FeClass, IReadOnlyList<string> FailedItems);
 
 /// <summary>纯铝判定结果：IsPass=是否合格；Grade=自动定级牌号（不合格为 null）；FailedItems=最高纯度牌号口径下的超限项描述。</summary>
@@ -331,7 +338,6 @@ public static class CompositionStandardEvaluator
         var limits = CompositionStandards.CastingAlloys.FirstOrDefault(kv => kv.Value.Code == code).Value
                      ?? throw new ArgumentException($"未知铸造铝合金代号：{code}", nameof(code));
         var failed = new List<string>();
-        string? feClass = null;
 
         // 主元素区间（表3）
         foreach (var (element, range) in limits.MainRanges)
@@ -349,34 +355,11 @@ public static class CompositionStandardEvaluator
             }
         }
 
-        // 杂质上限（表4）；Fe 双档合金由分析结果自动分档
+        // 杂质上限（表4）；Fe 档别由注册时选定的 -S/-J 牌号后缀决定（各键均为单档上限）
         foreach (var (element, limit) in limits.ImpurityLimits)
         {
-            if (!concentrations.TryGetValue(element, out var value))
-            {
-                continue;
-            }
-
-            if (element == "Fe" && limits.FeSJMetal is not null)
-            {
-                var sj = limits.FeSJMetal;
-                if (CompositionStandards.MeetsLimit(value, sj.Sand))
-                {
-                    feClass = "S";   // 满足砂型档（更严）
-                }
-                else if (CompositionStandards.MeetsLimit(value, sj.Metal))
-                {
-                    feClass = "J";   // 不满足 S 档但满足金属型档
-                }
-                else
-                {
-                    failed.Add($"Fe {value:0.###}% 超 S/J 双档上限 {sj.Sand.Limit:0.##}/{sj.Metal.Limit:0.##}%（{code}）");
-                }
-
-                continue;
-            }
-
-            if (!CompositionStandards.MeetsLimit(value, limit))
+            if (concentrations.TryGetValue(element, out var value)
+                && !CompositionStandards.MeetsLimit(value, limit))
             {
                 failed.Add($"{element} {value:0.###}% 超杂质上限 {limit.Limit:0.###}%（{code}）");
             }
@@ -407,7 +390,7 @@ public static class CompositionStandardEvaluator
             failed.Add($"其它杂质总量 {total:0.###}% 超上限 {limits.TotalImpurityLimit.Limit:0.###}%（{code}）");
         }
 
-        return new CastingEvaluation(failed.Count == 0, code, feClass, failed);
+        return new CastingEvaluation(failed.Count == 0, code, FeClass: null, failed);   // Fe 档别由牌号 -S/-J 后缀显式表达，不再自动分档
     }
 
     /// <summary>单牌号检查：返回超限项描述（空列表 = 全部达标）。</summary>

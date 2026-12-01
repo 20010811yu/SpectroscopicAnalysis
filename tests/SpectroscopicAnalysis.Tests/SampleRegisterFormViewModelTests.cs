@@ -182,7 +182,7 @@ public sealed class SampleRegisterFormViewModelTests
         var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
 
         vm.SelectedIngotCategory = Correction.CompositionStandards.CastingAlloyPrefix;
-        Assert.Equal("ZL101", vm.GradeOptions.First().Code);     // 铸造铝代号选项联动
+        Assert.Equal("ZL101-S", vm.GradeOptions.First().Code);    // 铸造铝牌号选项联动（首项为 ZL101 砂型档）
 
         // 未选牌号：字段级校验失败并提示选择牌号
         vm.SampleId = "P-1";
@@ -193,9 +193,9 @@ public sealed class SampleRegisterFormViewModelTests
         Assert.False((bool)validate.Invoke(vm, null)!);
         Assert.Equal("请选择牌号", vm.AlloyTypeError);
 
-        // 选定牌号：AlloyType 合成"铸造铝-ZL104"
-        vm.SelectedGrade = "ZL104";
-        Assert.Equal("铸造铝-ZL104", vm.AlloyType);
+        // 选定牌号：AlloyType 合成"铸造铝-ZL104-S"（档别后缀入库）
+        vm.SelectedGrade = "ZL104-S";
+        Assert.Equal("铸造铝-ZL104-S", vm.AlloyType);
     }
 
     [Fact]

@@ -122,9 +122,9 @@ public sealed class SampleRegistrationServiceTests
     [Fact]
     public async Task 生产样_铸造铝合法代号入库()
     {
-        var error = await Create().RegisterAsync(MakeProductionForm(id: "P-C1", alloy: "铸造铝-ZL104"));
+        var error = await Create().RegisterAsync(MakeProductionForm(id: "P-C1", alloy: "铸造铝-ZL104-S"));
         Assert.Null(error);
-        Assert.Equal("铸造铝-ZL104", _production.Store.Single(s => s.SampleId == "P-C1").AlloyType);
+        Assert.Equal("铸造铝-ZL104-S", _production.Store.Single(s => s.SampleId == "P-C1").AlloyType);
     }
 
     [Fact]

@@ -167,12 +167,12 @@ public sealed class SampleRegisterFormViewModelTests
     // ==================== 铝锭类型/合金代号联动 ====================
 
     [Fact]
-    public void 铝锭类型_默认原铝并自动合成AlloyType()
+    public void 铝锭类型_默认纯铝并自动合成AlloyType()
     {
         var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
 
         Assert.Equal(Correction.CompositionStandards.RawAluminumAlloyPrefix, vm.SelectedIngotCategory);
-        Assert.Equal("原铝", vm.AlloyType);   // 原铝由下拉自动合成，无需手填
+        Assert.Equal("纯铝", vm.AlloyType);   // 纯铝由下拉自动合成，无需手填
         Assert.False(vm.IsCastingCategory);
         Assert.False(vm.IsTextAlloyCategory);
     }

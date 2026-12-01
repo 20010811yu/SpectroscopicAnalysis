@@ -459,8 +459,8 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             // 生产样状态流转：分析完成置 Completed（ProductionSample 模型注释语义；此前无写入点导致 KPI「今日已完成」恒 0）
             _production.UpdateStatus(sampleId, ProductionStatus.Completed);
 
-            // 判级任务独立入队（生产样专用）：原铝/铸造铝样且元素浓度就绪时入 Grading 队列
-            // （原铝按 GB/T 1196 自动定级；铸造铝按 GB/T 1173 按合金代号判定）；
+            // 判级任务独立入队（生产样专用）：纯铝/铸造铝样且元素浓度就绪时入 Grading 队列
+            // （纯铝按 GB/T 1196 自动定级；铸造铝按 GB/T 1173 按合金代号判定）；
             // 浓度待 GNR 真实协议接入（Stub 为 null → 不入队，判级链路接入后自动生效）
             IReadOnlyDictionary<string, double>? elementConcentrations = null;
             var alloy = _production.GetAll().FirstOrDefault(p => p.SampleId == sampleId)?.AlloyType;
@@ -734,7 +734,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
     /// 测定/校正浓度与系数版本待 GNR 真实协议的元素强度解析接入后回填（Stub 阶段为 null）。
     /// 仅生产样归档——表外键引用 Production_Sample（任务清单：生产样分析归档）；SCT 样审计在 SCT_OperationLog。
     /// 激发失败不归档（无结果数据）。归档失败进错误链，不阻断流程收尾。
-    /// IsPass 默认 true 为"待判级"语义：原铝样的成分判定由独立的 Grading 判级任务完成（RunGradingAsync）。
+    /// IsPass 默认 true 为"待判级"语义：纯铝样的成分判定由独立的 Grading 判级任务完成（RunGradingAsync）。
     /// </summary>
     private void ArchiveSparkResult(string sampleId, SparkResult spark)
     {
@@ -763,7 +763,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
 
     /// <summary>
     /// 判级任务（生产样专用，纯计算无 PLC 动作）：按 AlloyType 类别前缀分发——
-    /// 原铝样按 GB/T 1196-2023 自动定级；铸造铝样按 GB/T 1173 表3/表4 依合金代号判定（Fe 双档由分析结果自动分档）；
+    /// 纯铝样按 GB/T 1196-2023 自动定级；铸造铝样按 GB/T 1173 表3/表4 依合金代号判定（Fe 双档由分析结果自动分档）；
     /// 更新该样最新一条 Analysis_Result 的 IsPass，定级/超限明细写全流程日志。
     /// 浓度缺失、类别/代号无法识别 → 记日志后正常完成（不失败）；失败不自动重试。
     /// </summary>
@@ -800,8 +800,8 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
         var evaluation = Correction.CompositionStandardEvaluator.EvaluateRawAluminum(concentrations);
         _production.UpdateLatestResultGrading(sampleId, evaluation.IsPass);
         _systemLog.Log(LogCategoryOf(SctTaskType.Grading), evaluation.IsPass
-            ? $"原铝自动定级：{evaluation.Grade}（GB/T 1196-2023，样品 {sampleId}）"
-            : $"原铝判定不合格（GB/T 1196）：{string.Join("；", evaluation.FailedItems)}（样品 {sampleId}）");
+            ? $"纯铝自动定级：{evaluation.Grade}（GB/T 1196-2023，样品 {sampleId}）"
+            : $"纯铝判定不合格（GB/T 1196）：{string.Join("；", evaluation.FailedItems)}（样品 {sampleId}）");
         return Task.CompletedTask;
     }
 

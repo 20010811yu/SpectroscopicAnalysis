@@ -2,23 +2,20 @@ namespace SpectroscopicAnalysis.Host.Correction;
 
 /// <summary>
 /// 成分标准判定模块（生产样合格判定；判级标准对照见 docs/上位机任务清单 与 GB/T 标准对照表）：
-/// 变形铝及铝合金 GB/T 3190 · 铸造铝合金 GB/T 1173 / GB/T 8733 · 原铝/重熔用铝锭 GB/T 1196 · 压铸铝合金 GB/T 15115
-/// （方法标准均为 GB/T 7999）。本文件录入 GB/T 1196-2023 表1（原铝）完整限值，其余类别留扩展点。
+/// 变形铝及铝合金 GB/T 3190 · 铸造铝合金 GB/T 1173 / GB/T 8733 · 纯铝（重熔用铝锭） GB/T 1196
+/// （方法标准均为 GB/T 7999）。本文件录入 GB/T 1196-2023 表1（纯铝）完整限值，其余类别留扩展点。
 /// </summary>
 public static class CompositionStandards
 {
-    /// <summary>原铝样在 AlloyType 中的类别前缀约定（如"原铝"或"原铝-Al99.70"）：以该前缀开头即按 GB/T 1196 自动定级判定。</summary>
-    public const string RawAluminumAlloyPrefix = "原铝";
+    /// <summary>纯铝样（原铝/重熔用铝锭，GB/T 1196）在 AlloyType 中的类别前缀约定（如"纯铝"或"纯铝-Al99.70"）：以该前缀开头即按 GB/T 1196 自动定级判定。</summary>
+    public const string RawAluminumAlloyPrefix = "纯铝";
 
     /// <summary>铸造铝合金样在 AlloyType 中的类别前缀约定（如"铸造铝-ZL104"）：以该前缀开头按 GB/T 1173 按合金代号判定。</summary>
     public const string CastingAlloyPrefix = "铸造铝";
 
-    /// <summary>压铸铝合金样在 AlloyType 中的类别前缀约定（GB/T 15115，标准限值未录入，判级暂跳过）。</summary>
-    public const string DieCastingAlloyPrefix = "压铸铝";
-
     /// <summary>注册表单"铝锭类型"选项（生产样专用；判级标准录入情况见 CategoryStandardNames）。</summary>
     public static readonly IReadOnlyList<string> IngotCategoryOptions =
-        [RawAluminumAlloyPrefix, CastingAlloyPrefix, "变形铝", DieCastingAlloyPrefix];
+        [RawAluminumAlloyPrefix, CastingAlloyPrefix, "变形铝"];
 
     /// <summary>注册表单下拉选项（Code+Display 成对；用 record 而非命名元组——WPF DisplayMemberPath/SelectedValuePath
     /// 靠反射取公共属性，元组字段非属性会静默绑定失败、下拉空白）。</summary>
@@ -36,13 +33,12 @@ public static class CompositionStandards
         new AlloyOption("ZL201", "ZL201"),
     ];
 
-    /// <summary>类别 → 判级标准号对照（GB/T 7999 方法标准之外）；限值表当前已录入原铝与铸造铝合金。</summary>
+    /// <summary>类别 → 判级标准号对照（GB/T 7999 方法标准之外）；限值表当前已录入纯铝与铸造铝合金。</summary>
     public static readonly IReadOnlyDictionary<string, string> CategoryStandardNames = new Dictionary<string, string>
     {
         ["变形铝"] = "GB/T 3190",
         [CastingAlloyPrefix] = "GB/T 1173 / GB/T 8733",
         [RawAluminumAlloyPrefix] = "GB/T 1196",
-        ["压铸铝"] = "GB/T 15115",
     };
 
     /// <summary>牌号限值项：上限值与修约位数（修约比较法 GB/T 8170，修约位数与标准表列位数一致）。</summary>
@@ -262,10 +258,10 @@ public static class CompositionStandards
 /// <summary>铸造铝合金判定结果：IsPass=是否合格；AlloyCode=判定所用合金代号；FeClass=达成的 Fe 档别（S/J，仅双档合金且有值时）；FailedItems=超限项描述。</summary>
 public sealed record CastingEvaluation(bool IsPass, string AlloyCode, string? FeClass, IReadOnlyList<string> FailedItems);
 
-/// <summary>原铝判定结果：IsPass=是否合格；Grade=自动定级牌号（不合格为 null）；FailedItems=最高纯度牌号口径下的超限项描述。</summary>
+/// <summary>纯铝判定结果：IsPass=是否合格；Grade=自动定级牌号（不合格为 null）；FailedItems=最高纯度牌号口径下的超限项描述。</summary>
 public sealed record RawAluminumEvaluation(bool IsPass, string? Grade, IReadOnlyList<string> FailedItems, double TotalImpurity);
 
-/// <summary>原铝成分标准判定器（GB/T 1196-2023 表1 + GB/T 8170 修约比较；自动定级：纯度从高到低首个全部达标牌号）。</summary>
+/// <summary>纯铝成分标准判定器（GB/T 1196-2023 表1 + GB/T 8170 修约比较；自动定级：纯度从高到低首个全部达标牌号）。</summary>
 public static class CompositionStandardEvaluator
 {
     /// <summary>纯度从高到低的定级检查顺序（E 系紧随同纯度普通牌号）。</summary>
@@ -273,7 +269,7 @@ public static class CompositionStandardEvaluator
         CompositionStandards.RawAluminumGrades;
 
     /// <summary>
-    /// 原铝自动定级判定：逐牌号检查各元素上限、其他单个上限、杂质总和上限与 Al 最低含量，
+    /// 纯铝自动定级判定：逐牌号检查各元素上限、其他单个上限、杂质总和上限与 Al 最低含量，
     /// 首个全部达标的牌号即为定级；全部不达标 → IsPass=false，FailedItems 列出最宽松牌号口径下的超限项。
     /// concentrations：元素 → 质量分数（%）；"Al" 键可省略（按 100% − 杂质总和推算）。
     /// </summary>

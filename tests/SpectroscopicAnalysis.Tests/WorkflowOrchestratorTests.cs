@@ -338,15 +338,15 @@ public sealed class WorkflowOrchestratorTests
 
     // ==================== 判级任务（生产样专用） ====================
 
-    /// <summary>注册原铝生产样并归档一条待判级结果（判级用例前置）。</summary>
+    /// <summary>注册纯铝生产样并归档一条待判级结果（判级用例前置）。</summary>
     private ProductionSample SeedRawAluminumWithResult(string id = "P-201")
     {
         _production.Store.Add(new ProductionSample
         {
             SampleId = id,
-            SampleName = "原铝生产样",
+            SampleName = "纯铝生产样",
             SampleType = "Production",
-            AlloyType = "原铝",
+            AlloyType = "纯铝",
             Status = ProductionStatus.Completed,
             CreatedTime = DateTime.Now,
         });

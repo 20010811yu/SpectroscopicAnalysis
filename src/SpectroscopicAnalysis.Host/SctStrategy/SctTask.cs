@@ -21,7 +21,7 @@ public static class SctTaskType
     /// <summary>归档。</summary>
     public const string Archive = "Archive";
 
-    /// <summary>判级（生产样专用：原铝按 GB/T 1196-2023 自动定级；纯计算任务，无 PLC 动作）。</summary>
+    /// <summary>判级（生产样专用：纯铝按 GB/T 1196-2023 自动定级；纯计算任务，无 PLC 动作）。</summary>
     public const string Grading = "Grading";
 
     /// <summary>生产样分析完成后判级触发原因（编排器入队 Grading 任务用）。</summary>

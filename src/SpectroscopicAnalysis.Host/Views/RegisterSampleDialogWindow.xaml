@@ -127,7 +127,7 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 生产样：铝锭类型（必选；原铝/铸造铝合金/变形铝/压铸铝合金） -->
+                <!-- 生产样：铝锭类型（必选；纯铝/铸造铝合金/变形铝） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ProductionRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -167,7 +167,7 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 生产样：合金类型（变形铝/压铸铝合金手填；原铝/铸造铝由下拉自动合成故隐藏） -->
+                <!-- 生产样：合金类型（变形铝手填；纯铝/铸造铝由下拉自动合成故隐藏） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">

@@ -3,7 +3,7 @@ using SpectroscopicAnalysis.Host.Correction;
 namespace SpectroscopicAnalysis.Tests;
 
 /// <summary>
-/// 原铝成分标准判定用例（GB/T 1196-2023 表1 + GB/T 8170 修约比较 + 自动定级）。
+/// 纯铝成分标准判定用例（GB/T 1196-2023 表1 + GB/T 8170 修约比较 + 自动定级）。
 /// </summary>
 public class CompositionStandardEvaluatorTests
 {
@@ -130,7 +130,7 @@ public class CastingAlloyEvaluatorTests
         Assert.Equal("AlSi7MgE", code3);
         Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-AlSi7Mg", out var code4));
         Assert.Equal("AlSi7Mg", code4);
-        Assert.False(CompositionStandards.TryParseCastingAlloyCode("原铝", out _));        // 非铸造铝前缀
+        Assert.False(CompositionStandards.TryParseCastingAlloyCode("纯铝", out _));        // 非铸造铝前缀
         Assert.False(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ABC999", out _)); // 未知代号
     }
 

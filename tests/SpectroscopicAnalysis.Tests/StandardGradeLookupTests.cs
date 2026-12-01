@@ -14,11 +14,11 @@ public sealed class StandardGradeLookupTests
         Assert.NotNull(info);
         Assert.Equal("GB/T 1196-2023", info!.StandardName);
         Assert.Null(info.NotEnteredHint);
-        Assert.Contains(info.Rows, r => r.Item == "Al（Al99.70）" && r.Limit == ">=99.70");
-        Assert.Contains(info.Rows, r => r.Item == "Si" && r.Limit == "<=0.10");
-        Assert.Contains(info.Rows, r => r.Item == "Fe" && r.Limit == "<=0.20");
-        Assert.Contains(info.Rows, r => r.Item == "其他单个杂质" && r.Limit == "<=0.03");
-        Assert.Contains(info.Rows, r => r.Item == "杂质总和" && r.Limit == "<=0.30");
+        Assert.Contains(info.Rows, r => r.Item == "Al（Al99.70）" && r.Limit == ">=99.70%");
+        Assert.Contains(info.Rows, r => r.Item == "Si" && r.Limit == "<=0.10%");
+        Assert.Contains(info.Rows, r => r.Item == "Fe" && r.Limit == "<=0.20%");
+        Assert.Contains(info.Rows, r => r.Item == "其他单个杂质" && r.Limit == "<=0.03%");
+        Assert.Contains(info.Rows, r => r.Item == "杂质总和" && r.Limit == "<=0.30%");
     }
 
     [Fact]
@@ -35,9 +35,9 @@ public sealed class StandardGradeLookupTests
         Assert.NotNull(info);
         Assert.Equal("GB/T 1173", info!.StandardName);
         Assert.Null(info.NotEnteredHint);
-        Assert.Contains(info.Rows, r => r.Item == "Si" && r.Limit == "8.00~10.50");
-        Assert.Contains(info.Rows, r => r.Item == "Mg" && r.Limit == "0.17~0.35");
-        Assert.Contains(info.Rows, r => r.Item == "Fe" && r.Limit == "<=0.6" && r.Note == "杂质上限");
+        Assert.Contains(info.Rows, r => r.Item == "Si" && r.Limit == "8.00%~10.50%");
+        Assert.Contains(info.Rows, r => r.Item == "Mg" && r.Limit == "0.17%~0.35%");
+        Assert.Contains(info.Rows, r => r.Item == "Fe" && r.Limit == "<=0.6%" && r.Note == "杂质上限");
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class StandardGradeLookupTests
         var info = StandardGradeLookup.GetGradeStandard("铸造铝-ZL101-J");
 
         Assert.NotNull(info);
-        Assert.Contains(info!.Rows, r => r.Item == "Fe" && r.Limit == "<=0.9");
+        Assert.Contains(info!.Rows, r => r.Item == "Fe" && r.Limit == "<=0.9%");
     }
 
     [Fact]

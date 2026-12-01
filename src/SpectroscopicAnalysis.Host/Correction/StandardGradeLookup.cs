@@ -56,12 +56,12 @@ public static class StandardGradeLookup
     {
         var rows = new List<StandardLimitRow>
         {
-            new($"Al（{limits.Grade}）", $">={Format(limits.MinAl, 2)}", "Al 最小含量"),
+            new($"Al（{limits.Grade}）", $">={Format(limits.MinAl, 2)}%", "Al 最小含量"),
         };
         rows.AddRange(limits.ElementLimits.Select(kv =>
-            new StandardLimitRow(kv.Key, $"<={Format(kv.Value.Limit, kv.Value.Decimals)}", "元素上限")));
-        rows.Add(new StandardLimitRow("其他单个杂质", $"<={Format(limits.OtherSingleLimit.Limit, limits.OtherSingleLimit.Decimals)}"));
-        rows.Add(new StandardLimitRow("杂质总和", $"<={Format(limits.TotalImpurityLimit.Limit, limits.TotalImpurityLimit.Decimals)}"));
+            new StandardLimitRow(kv.Key, $"<={Format(kv.Value.Limit, kv.Value.Decimals)}%", "元素上限")));
+        rows.Add(new StandardLimitRow("其他单个杂质", $"<={Format(limits.OtherSingleLimit.Limit, limits.OtherSingleLimit.Decimals)}%"));
+        rows.Add(new StandardLimitRow("杂质总和", $"<={Format(limits.TotalImpurityLimit.Limit, limits.TotalImpurityLimit.Decimals)}%"));
 
         return new StandardGradeInfo("GB/T 1196-2023", null, rows);
     }
@@ -71,19 +71,19 @@ public static class StandardGradeLookup
     {
         var rows = new List<StandardLimitRow>();
         rows.AddRange(limits.MainRanges.Select(kv =>
-            new StandardLimitRow(kv.Key, $"{Format(kv.Value.Min, kv.Value.Decimals)}~{Format(kv.Value.Max, kv.Value.Decimals)}", "主元素区间")));
+            new StandardLimitRow(kv.Key, $"{Format(kv.Value.Min, kv.Value.Decimals)}%~{Format(kv.Value.Max, kv.Value.Decimals)}%", "主元素区间")));
 
         foreach (var (element, limit) in limits.ImpurityLimits)
         {
-            rows.Add(new StandardLimitRow(element, $"<={Format(limit.Limit, limit.Decimals)}", "杂质上限"));
+            rows.Add(new StandardLimitRow(element, $"<={Format(limit.Limit, limit.Decimals)}%", "杂质上限"));
         }
 
-        rows.Add(new StandardLimitRow("其它杂质单个", $"<={Format(limits.OtherSingleLimit.Limit, limits.OtherSingleLimit.Decimals)}"));
-        rows.Add(new StandardLimitRow("其它杂质总量", $"<={Format(limits.TotalImpurityLimit.Limit, limits.TotalImpurityLimit.Decimals)}"));
+        rows.Add(new StandardLimitRow("其它杂质单个", $"<={Format(limits.OtherSingleLimit.Limit, limits.OtherSingleLimit.Decimals)}%"));
+        rows.Add(new StandardLimitRow("其它杂质总量", $"<={Format(limits.TotalImpurityLimit.Limit, limits.TotalImpurityLimit.Decimals)}%"));
 
         return new StandardGradeInfo("GB/T 1173", null, rows);
     }
 
-    /// <summary>限值文本格式化（按标准表列位数固定小数，如 0.1 位 1 → "0.5"）。</summary>
+    /// <summary>限值文本格式化（按标准表列位数固定小数，如 0.1 位 1 → "0.5"；含量单位统一为质量分数 %）。</summary>
     private static string Format(double value, int decimals) => value.ToString($"0.{new string('0', decimals)}");
 }

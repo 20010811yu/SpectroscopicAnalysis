@@ -803,7 +803,7 @@ public sealed class SamplesViewModelTests
         var detail = Assert.Single(dialogs.StandardDetails);
         Assert.Equal("标准详情：纯铝-Al99.70（GB/T 1196-2023）", detail.Title);
         Assert.Null(detail.NotEnteredHint);
-        Assert.Contains(detail.Rows, r => r.Item == "Si" && r.Limit == "<=0.10");
+        Assert.Contains(detail.Rows, r => r.Item == "Si" && r.Limit == "<=0.10%");
     }
 
     [Fact]

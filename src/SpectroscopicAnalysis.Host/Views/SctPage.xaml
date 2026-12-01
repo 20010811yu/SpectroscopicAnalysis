@@ -386,7 +386,7 @@
                         <DataGridTextColumn Header="编号" Binding="{Binding SampleId}" FontFamily="Consolas" Width="1.2*" MinWidth="70" ElementStyle="{StaticResource GridCellText}" />
                         <DataGridTextColumn Header="名称" Binding="{Binding SampleName}" Width="1.4*" MinWidth="80" ElementStyle="{StaticResource GridCellText}" />
                         <DataGridTextColumn Header="类型" Binding="{Binding TypeDisplay}" Width="1.1*" MinWidth="70" ElementStyle="{StaticResource GridCellText}" />
-                        <DataGridTextColumn Header="合金" Binding="{Binding AlloyType}" Width="0.7*" MinWidth="50" ElementStyle="{StaticResource GridCellText}" />
+                        <DataGridTextColumn Header="牌号" Binding="{Binding AlloyType}" Width="0.7*" MinWidth="50" ElementStyle="{StaticResource GridCellText}" />
                         <DataGridTextColumn Header="架位" Binding="{Binding RackPosition}" Width="0.7*" MinWidth="50" ElementStyle="{StaticResource GridCellText}" />
                         <DataGridTextColumn Header="厚度 当前/初始" Binding="{Binding ThicknessText}" FontFamily="Consolas" Width="1.1*" MinWidth="75" ElementStyle="{StaticResource GridCellText}" />
                         <DataGridTextColumn Header="最小厚度" Binding="{Binding MinThicknessText}" FontFamily="Consolas" Width="0.8*" MinWidth="55" ElementStyle="{StaticResource GridCellText}" />

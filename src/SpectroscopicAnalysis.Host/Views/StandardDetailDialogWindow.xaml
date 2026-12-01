@@ -42,7 +42,7 @@
                   GridLinesVisibility="Horizontal" BorderThickness="0"
                   Background="Transparent" RowBackground="Transparent" AlternatingRowBackground="Transparent">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="项目" Binding="{Binding Item}" Width="1.1*" MinWidth="90" ElementStyle="{StaticResource GridCellText}" />
+                <DataGridTextColumn Header="元素" Binding="{Binding Item}" Width="1.1*" MinWidth="90" ElementStyle="{StaticResource GridCellText}" />
                 <DataGridTextColumn Header="限值" Binding="{Binding Limit}" Width="1*" MinWidth="80" ElementStyle="{StaticResource GridCellText}" />
                 <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="1.8*" MinWidth="140" ElementStyle="{StaticResource GridCellText}" />
             </DataGrid.Columns>

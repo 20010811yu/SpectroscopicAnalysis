@@ -191,14 +191,14 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
 
         if (form.SampleType == SampleType.Production)
         {
-            // 生产样：编号/名称 + 分析方法 + 合金类型 + 架位（必填，注册即确定分析样货架位置）
+            // 生产样：编号/名称 + 分析方法 + 牌号（合成 AlloyType）+ 架位（必填，注册即确定分析样货架位置）
             if (string.IsNullOrWhiteSpace(form.AnalysisMethod))
             {
                 return "请选择分析方法";
             }
             if (string.IsNullOrWhiteSpace(form.AlloyType))
             {
-                return "请填写合金类型";
+                return "请选择牌号";
             }
             // 铸造铝防御校验：AlloyType 以"铸造铝"开头时必须能解析出已录入标准的合金代号（判级按代号匹配）
             if (form.AlloyType.TrimStart().StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)

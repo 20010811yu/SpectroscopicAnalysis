@@ -123,7 +123,7 @@ public sealed class SampleRegisterFormViewModelTests
         vm.SampleId = "P-2";
         vm.SampleName = "生产样";
         vm.AnalysisMethod = "GB/T 7999-A";
-        vm.AlloyType = "3003";   // 生产样合金必填
+        vm.SelectedGrade = "3003";   // 生产样牌号必选（合成 AlloyType="纯铝-3003"）
         vm.RackPosition = "C-01";   // 生产样架位必选
 
         await vm.ConfirmCommand.ExecuteAsync(null);
@@ -155,7 +155,7 @@ public sealed class SampleRegisterFormViewModelTests
         vm.SampleId = "P-3";
         vm.SampleName = "生产样";
         vm.AnalysisMethod = "GB/T 7999-A";
-        vm.AlloyType = "3003";   // 生产样合金必填
+        vm.SelectedGrade = "3003";   // 生产样牌号必选（合成 AlloyType="纯铝-3003"）
         vm.RackPosition = "C-01";   // 生产样架位必选
         await vm.ConfirmCommand.ExecuteAsync(null);     // 成功 → Confirmed=true 通知
         vm.CancelCommand.Execute(null);                 // 取消 → Confirmed=false 通知
@@ -167,48 +167,56 @@ public sealed class SampleRegisterFormViewModelTests
     // ==================== 铝锭类型/合金代号联动 ====================
 
     [Fact]
-    public void 铝锭类型_默认纯铝并自动合成AlloyType()
+    public void 铝锭类型_默认纯铝待选牌号()
     {
         var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
 
         Assert.Equal(Correction.CompositionStandards.RawAluminumAlloyPrefix, vm.SelectedIngotCategory);
-        Assert.Equal("纯铝", vm.AlloyType);   // 纯铝由下拉自动合成，无需手填
-        Assert.False(vm.IsCastingCategory);
-        Assert.False(vm.IsTextAlloyCategory);
+        Assert.Null(vm.AlloyType);   // 待选定牌号后合成
+        Assert.Equal("Al99.85", vm.GradeOptions.First().Code);   // 纯铝牌号选项联动
     }
 
     [Fact]
-    public void 铝锭类型_铸造铝需选代号并合成AlloyType()
+    public void 铝锭类型_铸造铝需选牌号并合成AlloyType()
     {
         var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
 
         vm.SelectedIngotCategory = Correction.CompositionStandards.CastingAlloyPrefix;
-        Assert.True(vm.IsCastingCategory);
+        Assert.Equal("ZL101", vm.GradeOptions.First().Code);     // 铸造铝代号选项联动
 
-        // 未选代号：字段级校验失败并提示选择合金代号
+        // 未选牌号：字段级校验失败并提示选择牌号
         vm.SampleId = "P-1";
         vm.SampleName = "铸造铝样";
         vm.AnalysisMethod = "GB/T 7999-A";
         vm.RackPosition = "C-01";
         var validate = vm.GetType().GetMethod("ValidateFields", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         Assert.False((bool)validate.Invoke(vm, null)!);
-        Assert.Equal("请选择合金代号", vm.AlloyTypeError);
+        Assert.Equal("请选择牌号", vm.AlloyTypeError);
 
-        // 选定代号：AlloyType 合成"铸造铝-ZL104"
-        vm.SelectedCastingCode = "ZL104";
+        // 选定牌号：AlloyType 合成"铸造铝-ZL104"
+        vm.SelectedGrade = "ZL104";
         Assert.Equal("铸造铝-ZL104", vm.AlloyType);
     }
 
     [Fact]
-    public void 铝锭类型_变形铝文本手填()
+    public void 铝锭类型_变形铝选牌号合成AlloyType()
     {
         var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
 
         vm.SelectedIngotCategory = "变形铝";
-        Assert.True(vm.IsTextAlloyCategory);
-        Assert.Equal(string.Empty, vm.AlloyType);   // 清空待手填
+        Assert.Contains("6063", vm.GradeOptions.Select(o => o.Code));   // 变形铝常见牌号选项联动
+        Assert.Equal(string.Empty, vm.AlloyType);   // 清空待选牌号
 
-        vm.AlloyType = "1050";
-        Assert.Equal("1050", vm.AlloyType);
+        vm.SelectedGrade = "1060";
+        Assert.Equal("变形铝-1060", vm.AlloyType);
+    }
+
+    [Fact]
+    public void 铝锭类型_纯铝选牌号合成AlloyType()
+    {
+        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+
+        vm.SelectedGrade = "Al99.70";
+        Assert.Equal("纯铝-Al99.70", vm.AlloyType);
     }
 }

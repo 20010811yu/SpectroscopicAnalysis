@@ -106,20 +106,21 @@ public sealed class SamplesRegisterDialogTests
     }
 
     [Fact]
-    public void 合金代号选项_为具名属性记录类型_可被DisplayMemberPath反射绑定()
+    public void 牌号选项_为具名属性记录类型_可被DisplayMemberPath反射绑定()
     {
         // 回归用例：曾用命名元组 (Code, Display)——元组字段非公共属性，WPF SelectedValuePath/DisplayMemberPath
-        // 反射解析静默失败，铸造铝的合金代号下拉空白；改为 record 后 Code/Display 为真实属性
+        // 反射解析静默失败，牌号下拉空白；改为 record 后 Code/Display 为真实属性
         var form = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+        form.SelectedIngotCategory = CompositionStandards.CastingAlloyPrefix;   // 切到铸造铝类别使牌号下拉为合金代号
 
-        Assert.All(form.CastingAlloyChoices, option =>
+        Assert.All(form.GradeOptions, option =>
         {
             Assert.NotNull(typeof(CompositionStandards.AlloyOption).GetProperty(nameof(CompositionStandards.AlloyOption.Code)));
             Assert.NotNull(typeof(CompositionStandards.AlloyOption).GetProperty(nameof(CompositionStandards.AlloyOption.Display)));
             Assert.False(string.IsNullOrEmpty(option.Code));
             Assert.False(string.IsNullOrEmpty(option.Display));
         });
-        // 别名约定：ZL101H 显示 ZL101A 别名
-        Assert.Contains("ZL101H(ZL101A)", form.CastingAlloyChoices.Select(o => o.Display));
+        // 别名约定：ZL101H 显示 ZL101A 别名；牌号下拉默认纯铝类别含 GB/T 1196 牌号
+        Assert.Contains("ZL101H(ZL101A)", form.GradeOptions.Select(o => o.Display));
     }
 }

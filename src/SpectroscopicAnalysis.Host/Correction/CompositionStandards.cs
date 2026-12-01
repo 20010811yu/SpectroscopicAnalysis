@@ -33,6 +33,38 @@ public static class CompositionStandards
         new AlloyOption("ZL201", "ZL201"),
     ];
 
+    /// <summary>纯铝牌号选项（取自 RawAluminumGrades 牌号顺序，与限值表自动同步；用属性延迟求值避免静态初始化顺序问题）。</summary>
+    public static IReadOnlyList<AlloyOption> RawAluminumGradeChoices =>
+        RawAluminumGrades.Select(g => new AlloyOption(g.Grade, g.Grade)).ToList();
+
+    /// <summary>变形铝常见牌号选项（GB/T 3190 常用牌号种子清单；标准限值未录入，判级暂跳过，可按需扩充）。</summary>
+    public static readonly IReadOnlyList<AlloyOption> WroughtAlloyGradeChoices =
+    [
+        new AlloyOption("1060", "1060"),
+        new AlloyOption("1050A", "1050A"),
+        new AlloyOption("1100", "1100"),
+        new AlloyOption("2A12", "2A12"),
+        new AlloyOption("3003", "3003"),
+        new AlloyOption("3004", "3004"),
+        new AlloyOption("5052", "5052"),
+        new AlloyOption("5083", "5083"),
+        new AlloyOption("5754", "5754"),
+        new AlloyOption("6061", "6061"),
+        new AlloyOption("6063", "6063"),
+        new AlloyOption("6082", "6082"),
+        new AlloyOption("7075", "7075"),
+        new AlloyOption("8011", "8011"),
+    ];
+
+    /// <summary>按铝锭类别返回对应牌号选项（注册表单"牌号"下拉数据源；类别未匹配时返回空表）。</summary>
+    public static IReadOnlyList<AlloyOption> GradeChoicesFor(string category) => category switch
+    {
+        var c when c == RawAluminumAlloyPrefix => RawAluminumGradeChoices,
+        var c when c == CastingAlloyPrefix => CastingAlloyChoices,
+        "变形铝" => WroughtAlloyGradeChoices,
+        _ => Array.Empty<AlloyOption>(),
+    };
+
     /// <summary>类别 → 判级标准号对照（GB/T 7999 方法标准之外）；限值表当前已录入纯铝与铸造铝合金。</summary>
     public static readonly IReadOnlyDictionary<string, string> CategoryStandardNames = new Dictionary<string, string>
     {

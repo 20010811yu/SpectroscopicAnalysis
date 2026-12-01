@@ -43,55 +43,41 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     [ObservableProperty]
     private string? _analysisMethod;
 
-    /// <summary>合金类型（纯铝/铸造铝由铝锭类型下拉自动合成；变形铝手填。默认与铝锭类型默认值一致）。</summary>
+    /// <summary>合金类型（由铝锭类别 + 牌号下拉自动合成，格式"类别-牌号"如"纯铝-Al99.70"/"铸造铝-ZL104"；选择牌号前为空）。</summary>
     [ObservableProperty]
-    private string? _alloyType = Correction.CompositionStandards.RawAluminumAlloyPrefix;
+    private string? _alloyType;
 
     /// <summary>铝锭类型下拉选项（生产样专用；判级标准录入情况见 CompositionStandards）。</summary>
     public IReadOnlyList<string> IngotCategoryOptions { get; } = Correction.CompositionStandards.IngotCategoryOptions;
 
-    /// <summary>铸造铝合金二级合金代号选项（Code+Display 对；选定后 AlloyType 合成为"铸造铝-{Code}"）。</summary>
-    public IReadOnlyList<Correction.CompositionStandards.AlloyOption> CastingAlloyChoices { get; } =
-        Correction.CompositionStandards.CastingAlloyChoices;
+    /// <summary>牌号下拉选项（随铝锭类别联动：纯铝→GB/T 1196 牌号；铸造铝→合金代号；变形铝→常见牌号清单）。</summary>
+    public IReadOnlyList<Correction.CompositionStandards.AlloyOption> GradeOptions =>
+        Correction.CompositionStandards.GradeChoicesFor(SelectedIngotCategory);
 
-    /// <summary>铝锭类型（生产样必选；启动默认纯铝，自动合成 AlloyType="纯铝"）。</summary>
+    /// <summary>牌号（生产样必选；选定后 AlloyType 合成"类别-牌号"）。</summary>
+    [ObservableProperty]
+    private string? _selectedGrade;
+
+    /// <summary>铝锭类型（生产样必选；启动默认纯铝，待选定牌号后合成 AlloyType）。</summary>
     [ObservableProperty]
     private string _selectedIngotCategory = Correction.CompositionStandards.RawAluminumAlloyPrefix;
 
-    /// <summary>铸造铝合金二级合金代号（仅铸造铝时显示/必选）。</summary>
-    [ObservableProperty]
-    private string? _selectedCastingCode;
-
-    /// <summary>铸造铝类别标记（驱动合金代号下拉行显隐）。</summary>
-    public bool IsCastingCategory =>
-        SampleType == Data.Models.SampleType.Production
-        && SelectedIngotCategory == Correction.CompositionStandards.CastingAlloyPrefix;
-
-    /// <summary>文本合金类别标记（变形铝：合金类型文本框手填）。</summary>
-    public bool IsTextAlloyCategory =>
-        SampleType == Data.Models.SampleType.Production
-        && SelectedIngotCategory is not (Correction.CompositionStandards.RawAluminumAlloyPrefix
-            or Correction.CompositionStandards.CastingAlloyPrefix);
-
     partial void OnSelectedIngotCategoryChanged(string value)
     {
-        OnPropertyChanged(nameof(IsCastingCategory));
-        OnPropertyChanged(nameof(IsTextAlloyCategory));
-        SelectedCastingCode = null;
+        OnPropertyChanged(nameof(GradeOptions));
+        SelectedGrade = null;
         AlloyTypeError = null;
-        // 铝锭类型即 AlloyType 类别前缀的来源：纯铝直接合成；铸造铝待代号选定后合成；文本类清空待手填
-        AlloyType = value == Correction.CompositionStandards.RawAluminumAlloyPrefix
-            ? Correction.CompositionStandards.RawAluminumAlloyPrefix
-            : string.Empty;
+        // 铝锭类别即 AlloyType 类别前缀的来源：待牌号选定后合成"类别-牌号"
+        AlloyType = string.Empty;
     }
 
-    partial void OnSelectedCastingCodeChanged(string? value)
+    partial void OnSelectedGradeChanged(string? value)
     {
         AlloyTypeError = null;
-        if (IsCastingCategory && !string.IsNullOrEmpty(value))
+        if (!string.IsNullOrEmpty(value))
         {
-            // 选定代号即合成 AlloyType（判级按"铸造铝-{代号}"匹配已录入标准）
-            AlloyType = $"{Correction.CompositionStandards.CastingAlloyPrefix}-{value}";
+            // 选定牌号即合成 AlloyType（判级按"类别-牌号"前缀匹配已录入标准）
+            AlloyType = $"{SelectedIngotCategory}-{value}";
         }
     }
 
@@ -124,14 +110,12 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CurrentRackOptions));
         OnPropertyChanged(nameof(RackFullHint));
-        OnPropertyChanged(nameof(IsCastingCategory));
-        OnPropertyChanged(nameof(IsTextAlloyCategory));
         // 切类型后已选架位若不在新编号空间（A01–E05 ↔ P01–P25）则清空，避免跨空间残留
         if (!string.IsNullOrEmpty(RackPosition) && !CurrentRackOptions.Contains(RackPosition, StringComparer.Ordinal))
         {
             RackPosition = null;
         }
-        // 非生产样：铝锭类型合成的合金值不适用（SCT 样合金为手填关联），清空待手填/缺合金校验生效
+        // 非生产样：铝锭类别+牌号合成的合金值不适用（SCT 样合金为手填关联），清空待手填/缺合金校验生效
         if (value != Data.Models.SampleType.Production)
         {
             AlloyType = null;
@@ -267,20 +251,15 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
 
         if (SampleType == Data.Models.SampleType.Production)
         {
-            // 生产样：分析方法必选 + 铝锭类型/合金必填 + 架位必选（服务端同规则，注册即确定分析样货架位置）
+            // 生产样：分析方法必选 + 牌号必选（合成 AlloyType）+ 架位必选（服务端同规则，注册即确定分析样货架位置）
             if (string.IsNullOrWhiteSpace(AnalysisMethod))
             {
                 AnalysisMethodError = "请选择分析方法";
                 valid = false;
             }
-            if (IsCastingCategory && string.IsNullOrEmpty(SelectedCastingCode))
+            if (string.IsNullOrEmpty(SelectedGrade))
             {
-                AlloyTypeError = "请选择合金代号";
-                valid = false;
-            }
-            else if (string.IsNullOrWhiteSpace(AlloyType))
-            {
-                AlloyTypeError = "请填写合金类型";
+                AlloyTypeError = "请选择牌号";
                 valid = false;
             }
             if (string.IsNullOrWhiteSpace(RackPosition))

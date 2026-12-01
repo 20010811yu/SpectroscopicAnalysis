@@ -127,7 +127,7 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 生产样：铝锭类型（必选；纯铝/铸造铝合金/变形铝） -->
+                <!-- 生产样：铝锭类型（必选；纯铝/铸造铝/变形铝，驱动牌号下拉联动） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ProductionRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -140,53 +140,19 @@
                                   SelectedItem="{Binding SelectedIngotCategory}" />
                     </Grid>
                 </StackPanel>
-                <!-- 生产样：铸造铝合金二级合金代号（选定后 AlloyType 合成"铸造铝-代号"，判级按 GB/T 1173 匹配） -->
-                <StackPanel Orientation="Vertical" Margin="0,0,0,8">
-                    <StackPanel.Style>
-                        <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsCastingCategory}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </StackPanel.Style>
+                <!-- 生产样：牌号（随铝锭类别联动；选定后 AlloyType 合成"类别-牌号"，判级按前缀匹配） -->
+                <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ProductionRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="合金代号*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0" Text="牌号*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                            <ComboBox ItemsSource="{Binding CastingAlloyChoices}"
-                                      SelectedValue="{Binding SelectedCastingCode}"
+                            <ComboBox ItemsSource="{Binding GradeOptions}"
+                                      SelectedValue="{Binding SelectedGrade}"
                                       SelectedValuePath="Code"
                                       DisplayMemberPath="Display" />
-                            <TextBlock Text="{Binding AlloyTypeError}" Style="{StaticResource FieldError}" />
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-                <!-- 生产样：合金类型（变形铝手填；纯铝/铸造铝由下拉自动合成故隐藏） -->
-                <StackPanel Orientation="Vertical" Margin="0,0,0,8">
-                    <StackPanel.Style>
-                        <Style TargetType="StackPanel" BasedOn="{StaticResource ProductionRow}">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsTextAlloyCategory}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </StackPanel.Style>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="合金类型*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                            <TextBox Text="{Binding AlloyType, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Text="{Binding AlloyTypeError}" Style="{StaticResource FieldError}" />
                         </StackPanel>
                     </Grid>

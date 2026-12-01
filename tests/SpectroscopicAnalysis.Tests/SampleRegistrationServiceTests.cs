@@ -114,7 +114,7 @@ public sealed class SampleRegistrationServiceTests
     {
         var error = await Create().RegisterAsync(MakeProductionForm(alloy: ""));
 
-        Assert.Equal("请填写合金类型", error);
+        Assert.Equal("请选择牌号", error);
         Assert.Empty(_production.Store);
         Assert.Empty(_errors.Collected);
     }

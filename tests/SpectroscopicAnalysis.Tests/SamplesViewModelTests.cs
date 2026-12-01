@@ -843,4 +843,29 @@ public sealed class SamplesViewModelTests
         Assert.Empty(dialogs.StandardDetails);
         Assert.Contains(dialogs.Messages, m => m.StartsWith("标准详情|") && m.Contains("未找到"));
     }
+
+    [Fact]
+    public async Task 状态筛选_待分析排除分析失败样_三分支互斥()
+    {
+        // 分析失败=Pending+FailureReason（两值状态机的失败回退视图）：待分析筛选须排除，与分析失败/已完成互斥
+        var dialogs = new FakeDialogService();
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-P1", SampleName = "纯待分析", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-P2", SampleName = "失败回退", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, FailureReason = "激发失败，待重新分析", CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-C1", SampleName = "已完成", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableProductionSample);
+
+        vm.ProductionStatusFilter = vm.ProductionStatusOptions.Single(o => o.Key == "Pending");
+        Assert.Equal("PRD-P1", Assert.Single(vm.ProductionRows).SampleId);   // 失败回退样被排除
+
+        vm.ProductionStatusFilter = vm.ProductionStatusOptions.Single(o => o.Key == "Failed");
+        Assert.Equal("PRD-P2", Assert.Single(vm.ProductionRows).SampleId);
+
+        vm.ProductionStatusFilter = vm.ProductionStatusOptions.Single(o => o.Key == "Completed");
+        Assert.Equal("PRD-C1", Assert.Single(vm.ProductionRows).SampleId);
+    }
 }

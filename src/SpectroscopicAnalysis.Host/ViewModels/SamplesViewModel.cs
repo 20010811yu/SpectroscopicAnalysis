@@ -1395,10 +1395,14 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 IEnumerable<ProductionRowItem> productionQuery = _allProduction;
                 if (!string.IsNullOrEmpty(ProductionStatusFilter?.Key))
                 {
-                    // "Failed" 非状态机值：按失败原因非空判定（分析失败回退待分析并记录 FailureReason）
-                    productionQuery = ProductionStatusFilter.Key == "Failed"
-                        ? productionQuery.Where(r => r.HasFailure)
-                        : productionQuery.Where(r => r.Status == (ProductionStatusFilter.Key == "Pending" ? ProductionStatus.Pending : ProductionStatus.Completed));
+                    // "Failed" 非状态机值：按失败原因非空判定（分析失败回退待分析并记录 FailureReason）；
+                    // "Pending"（待分析）须排除失败回退样（Pending && 无失败原因），与 Failed/Completed 三分支互斥
+                    productionQuery = ProductionStatusFilter.Key switch
+                    {
+                        "Failed" => productionQuery.Where(r => r.HasFailure),
+                        "Pending" => productionQuery.Where(r => r.Status == ProductionStatus.Pending && !r.HasFailure),
+                        _ => productionQuery.Where(r => r.Status == ProductionStatus.Completed),
+                    };
                 }
 
                 if (ProductionDateFilter is { } date)

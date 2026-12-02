@@ -370,9 +370,10 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
                 .Where(s => s.SampleType != SampleType.Production)
                 .Select(MapRow)
                 .ToList();
-            // SCT 执行记录只展示 SCT 任务（标准化/控制检查/测高）；生产/归档/急停等留待生产日志与运行日志查看
+            // SCT 执行记录只展示 SCT 任务（标准化/控制检查/测高/类型标准化）；生产/归档/急停等留待生产日志与运行日志查看
             var logs = _logs.GetAll()
-                .Where(l => l.OperationType is "Standardization" or "ControlCheck" or "HeightMeasure")
+                .Where(l => l.OperationType is "Standardization" or "ControlCheck" or "HeightMeasure"
+                    or SctTaskType.TypeStandardize)
                 .Select(MapLogRow)
                 .ToList();
             return (samples, logs);
@@ -1266,6 +1267,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
             "Standardization" => "标准化",
             "ControlCheck" => "控制检查",
             "HeightMeasure" => "测高",
+            SctTaskType.TypeStandardize => "类型标准化",
             _ => l.OperationType,
         },
         TriggerReasonText = l.TriggerReason ?? "—",

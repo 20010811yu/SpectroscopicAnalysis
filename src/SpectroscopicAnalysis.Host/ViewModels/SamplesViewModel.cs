@@ -836,7 +836,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         UsageText = s.UsageText,
         Status = s.Status,
         StatusText = s.StatusText,
-        LastUseText = s.LastUseFullText,      // 详情面板使用完整时间（表格列保持短格式）
+        LastUseText = s.LastUseFullText,      // 详情面板使用完整时间（表格列已同为完整格式）
         LastHeightText = s.LastHeightFullText,
         CreatedText = "—",
         RemarkText = "—",
@@ -1720,7 +1720,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
             _ => "● 正常",
         },
         LastHeightText = s.LastHeightCheckTime?.ToString("MM-dd HH:mm") ?? "—",
-        LastUseText = s.LastUseTime?.ToString("MM-dd HH:mm") ?? "—",
+        LastUseText = s.LastUseTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
         LastHeightFullText = s.LastHeightCheckTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
         LastUseFullText = s.LastUseTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
     };

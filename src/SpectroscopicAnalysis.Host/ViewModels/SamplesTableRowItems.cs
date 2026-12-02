@@ -74,6 +74,29 @@ public sealed class OperationLogRowItem
     public string RawOperationTime { get; init; } = string.Empty;
 }
 
+/// <summary>判定标准行（Grading_Standard，按牌号一行展示 10 元素与杂质限值，支持新增与删除）。</summary>
+public sealed class GradingStandardRowItem
+{
+    public long StandardId { get; init; }
+    public string Category { get; init; } = string.Empty;
+    public string Grade { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
+    public string AliasText { get; init; } = "—";
+    public string StandardCode { get; init; } = string.Empty;
+    public string AlText { get; init; } = "—";
+    public string SiText { get; init; } = "—";
+    public string FeText { get; init; } = "—";
+    public string CuText { get; init; } = "—";
+    public string MgText { get; init; } = "—";
+    public string ZnText { get; init; } = "—";
+    public string MnText { get; init; } = "—";
+    public string TiText { get; init; } = "—";
+    public string VText { get; init; } = "—";
+    public string GaText { get; init; } = "—";
+    public string OtherSingleText { get; init; } = "—";
+    public string TotalImpurityText { get; init; } = "—";
+}
+
 
 /// <summary>报警行（主控台「报警面板」，来源 ErrorCollector 内存报警表快照，最新在前）。</summary>
 public sealed class AlarmRowItem

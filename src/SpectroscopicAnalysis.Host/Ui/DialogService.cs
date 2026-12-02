@@ -41,4 +41,16 @@ public sealed class DialogService : IDialogService
         };
         window.ShowDialog();
     }
+
+    /// <inheritdoc />
+    public bool ShowAddGradingStandard(ViewModels.GradingStandardFormViewModel form)
+    {
+        var window = new Views.AddGradingStandardDialogWindow
+        {
+            Owner = Application.Current.MainWindow,
+            DataContext = form,
+        };
+        window.ShowDialog();
+        return form.Confirmed;
+    }
 }

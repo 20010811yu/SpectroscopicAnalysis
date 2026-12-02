@@ -58,6 +58,27 @@ public static class StandardGradeLookup
             return true;
         }
 
+        // 变形铝：若数据库判定标准表已录入该牌号限值，按录入规格返回
+        if (alloyType.StartsWith(CompositionStandards.WroughtAlloyPrefix, StringComparison.Ordinal))
+        {
+            var grade = alloyType[CompositionStandards.WroughtAlloyPrefix.Length..].TrimStart('-', '－', ' ');
+            if (CompositionStandards.WroughtCustomStandards.TryGetValue(grade, out var wrought))
+            {
+                if (element == "Al")
+                {
+                    limit = wrought.AlMin is not null
+                        ? new ElementLimit(wrought.AlMin, null, 2, IsMinAl: true)
+                        : new ElementLimit(null, null, 2);
+                    return true;
+                }
+
+                limit = wrought.ElementLimits.TryGetValue(element, out var spec)
+                    ? new ElementLimit(spec.Min, spec.Max, spec.Decimals)
+                    : new ElementLimit(null, null, 2);
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -93,11 +114,17 @@ public static class StandardGradeLookup
             return BuildCastingInfo(CompositionStandards.CastingAlloys[code]);
         }
 
-        // 变形铝：限值未录入（GB/T 3190），判级暂跳过
-        if (alloyType.StartsWith("变形铝", StringComparison.Ordinal))
+        // 变形铝：优先读取数据库已录入的自定义限值；未录入时返回未录入提示
+        if (alloyType.StartsWith(CompositionStandards.WroughtAlloyPrefix, StringComparison.Ordinal))
         {
+            var grade = alloyType[CompositionStandards.WroughtAlloyPrefix.Length..].TrimStart('-', '－', ' ');
+            if (CompositionStandards.WroughtCustomStandards.TryGetValue(grade, out var wrought))
+            {
+                return BuildWroughtInfo(wrought);
+            }
+
             return new StandardGradeInfo(
-                CompositionStandards.CategoryStandardNames["变形铝"],
+                CompositionStandards.CategoryStandardNames[CompositionStandards.WroughtAlloyPrefix],
                 "该牌号标准限值未录入，判级暂跳过",
                 Array.Empty<StandardLimitRow>());
         }
@@ -105,7 +132,7 @@ public static class StandardGradeLookup
         return null;
     }
 
-    /// <summary>纯铝标准信息（GB/T 1196-2023 表1）：Al 最小含量 + 各元素上限 + 其他单个 + 杂质总和。</summary>
+    /// <summary>纯铝标准信息（Al 最小含量 + 各元素上限 + 其他单个 + 杂质总和）。</summary>
     private static StandardGradeInfo BuildRawAluminumInfo(CompositionStandards.GradeLimits limits)
     {
         var rows = new List<StandardLimitRow>
@@ -117,10 +144,10 @@ public static class StandardGradeLookup
         rows.Add(new StandardLimitRow("其他单个杂质", $"<={Format(limits.OtherSingleLimit.Limit, limits.OtherSingleLimit.Decimals)}%"));
         rows.Add(new StandardLimitRow("杂质总和", $"<={Format(limits.TotalImpurityLimit.Limit, limits.TotalImpurityLimit.Decimals)}%"));
 
-        return new StandardGradeInfo("GB/T 1196-2023", null, rows);
+        return new StandardGradeInfo(limits.StandardCode, null, rows);
     }
 
-    /// <summary>铸造铝标准信息（GB/T 1173 表3/表4）：主元素区间 + 杂质上限（Fe 双档备注）+ 其它杂质。</summary>
+    /// <summary>铸造铝标准信息（主元素区间 + 杂质上限 + 其它杂质）。</summary>
     private static StandardGradeInfo BuildCastingInfo(CompositionStandards.CastingAlloyLimits limits)
     {
         var rows = new List<StandardLimitRow>();
@@ -135,7 +162,52 @@ public static class StandardGradeLookup
         rows.Add(new StandardLimitRow("其它杂质单个", $"<={Format(limits.OtherSingleLimit.Limit, limits.OtherSingleLimit.Decimals)}%"));
         rows.Add(new StandardLimitRow("其它杂质总量", $"<={Format(limits.TotalImpurityLimit.Limit, limits.TotalImpurityLimit.Decimals)}%"));
 
-        return new StandardGradeInfo("GB/T 1173", null, rows);
+        return new StandardGradeInfo(limits.StandardCode, null, rows);
+    }
+
+    /// <summary>变形铝自定义标准信息（来自 Grading_Standard 表）。</summary>
+    private static StandardGradeInfo BuildWroughtInfo(Data.Models.GradingStandard standard)
+    {
+        var rows = new List<StandardLimitRow>();
+        if (standard.AlMin is not null)
+        {
+            rows.Add(new StandardLimitRow($"Al（{standard.Grade}）", $">={Format(standard.AlMin.Value, 2)}%", "Al 最小含量"));
+        }
+
+        foreach (var el in Data.Models.GradingStandard.ElementNames)
+        {
+            if (!standard.ElementLimits.TryGetValue(el, out var spec))
+            {
+                continue;
+            }
+
+            if (spec.Min is not null && spec.Max is not null)
+            {
+                rows.Add(new StandardLimitRow(el, $"{Format(spec.Min.Value, spec.Decimals)}%~{Format(spec.Max.Value, spec.Decimals)}%", "元素区间"));
+            }
+            else if (spec.Max is not null)
+            {
+                rows.Add(new StandardLimitRow(el, $"<={Format(spec.Max.Value, spec.Decimals)}%", "元素上限"));
+            }
+            else if (spec.Min is not null)
+            {
+                rows.Add(new StandardLimitRow(el, $">={Format(spec.Min.Value, spec.Decimals)}%", "元素下限"));
+            }
+        }
+
+        if (standard.OtherSingleMax is not null)
+        {
+            rows.Add(new StandardLimitRow("其他单个杂质", $"<={Format(standard.OtherSingleMax.Value, standard.OtherSingleDecimals)}%"));
+        }
+        if (standard.TotalImpurityMax is not null)
+        {
+            rows.Add(new StandardLimitRow("杂质总和", $"<={Format(standard.TotalImpurityMax.Value, standard.TotalImpurityDecimals)}%"));
+        }
+
+        return new StandardGradeInfo(
+            string.IsNullOrWhiteSpace(standard.StandardCode) ? "GB/T 3190" : standard.StandardCode,
+            null,
+            rows);
     }
 
     /// <summary>限值文本格式化（按标准表列位数固定小数，如 0.1 位 1 → "0.5"；含量单位统一为质量分数 %）。</summary>

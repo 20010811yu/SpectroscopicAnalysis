@@ -160,7 +160,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 {
     public const string FilterAll = "All";
 
-    // ==================== 数据表切换键（样品档案页可查看的 7 张表） ====================
+    // ==================== 数据表切换键（样品档案页可查看的 8 张表） ====================
     public const string TableSample = "Sample";
     public const string TableCertifiedValue = "CertifiedValue";
     public const string TableControlLimit = "ControlLimit";
@@ -168,11 +168,12 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     public const string TableOperationLog = "OperationLog";
     public const string TableProductionSample = "ProductionSample";
     public const string TableAnalysisResult = "AnalysisResult";
+    public const string TableGradingStandard = "GradingStandard";
 
     /// <summary>数据表下拉选项（Key = Table* 常量）。</summary>
     public sealed record TableOption(string Key, string DisplayName);
 
-    /// <summary>可切换的数据表（标准值/控制限可删除；校正系数版本化与操作日志审计留痕，只读）。</summary>
+    /// <summary>可切换的数据表（标准值/控制限/判定标准等可维护；判定标准支持新增与删除）。</summary>
     public IReadOnlyList<TableOption> TableOptions { get; } = new TableOption[]
     {
         new(TableSample, "样品台账（SCT_Sample）"),
@@ -182,6 +183,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         new(TableOperationLog, "操作日志（SCT_OperationLog）"),
         new(TableProductionSample, "生产样档案（Production_Sample）"),
         new(TableAnalysisResult, "分析结果（Analysis_Result）"),
+        new(TableGradingStandard, "判定标准（Grading_Standard）"),
     };
 
     private readonly ISctSampleRepository _samples;
@@ -190,6 +192,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     private readonly IControlLimitRepository _limitRepo;
     private readonly ICorrectionCoefficientRepository _coeffRepo;
     private readonly ISctOperationLogRepository _logRepo;
+    private readonly IGradingStandardRepository? _gradingRepo;
     private readonly ISctStrategyEngine _strategyEngine;
     private readonly SampleManager.ISampleRegistrationService _registration;
     private readonly IUiDispatcher _ui;
@@ -206,6 +209,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     private List<OperationLogRowItem> _allLogs = new();
     private List<ProductionRowItem> _allProduction = new();
     private List<AnalysisResultRowItem> _allAnalysisResults = new();
+    private List<GradingStandardRowItem> _allGradingStandards = new();
 
     [ObservableProperty]
     private ObservableCollection<SampleRowItem> _sctSamples = new();
@@ -238,6 +242,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         TableOperationLog => "搜索操作日志（编号 / 操作类型 / 触发原因）",
         TableProductionSample => "搜索生产样（编号 / 合金 / 状态）",
         TableAnalysisResult => "搜索分析结果（编号 / 归档位置 / 状态）",
+        TableGradingStandard => "搜索判定标准（类别 / 牌号 / 标准号）",
         _ => "搜索关键字（编号 / 合金）",
     };
 
@@ -249,6 +254,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         SelectedRow = null;                     // 切表清空选中与详情面板
         CurrentPage = 1;                        // 切表回到第 1 页
         OnPropertyChanged(nameof(IsProductionSampleTable));   // 生产样筛选控件显隐随表切换
+        OnPropertyChanged(nameof(IsGradingStandardTable));    // 判定标准新增按钮显隐随表切换
         _activeTableLoad = LoadActiveTableAsync();
     }
 
@@ -275,6 +281,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
             case TableAnalysisResult:
                 await LoadAnalysisResultsAsync();
                 break;
+            case TableGradingStandard:
+                await LoadGradingStandardsAsync();
+                break;
             default:
                 await LoadSamplesAsync();
                 break;
@@ -283,6 +292,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
     /// <summary>是否处于样品台账表（控制录入按钮/类型筛选/状态筛选的显隐）。</summary>
     public bool IsSampleTable => ActiveTable == TableSample;
+
+    /// <summary>是否处于判定标准表（控制顶栏「＋ 新增判定标准」按钮的显隐）。</summary>
+    public bool IsGradingStandardTable => ActiveTable == TableGradingStandard;
 
     /// <summary>当前数据表显示名（卡片标题随切表更新）。</summary>
     public string ActiveTableDisplay => TableOptions.First(o => o.Key == ActiveTable).DisplayName;
@@ -298,6 +310,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
     [ObservableProperty]
     private ObservableCollection<OperationLogRowItem> _operationLogRows = new();
+
+    [ObservableProperty]
+    private ObservableCollection<GradingStandardRowItem> _gradingStandardRows = new();
 
     /// <summary>当前筛选键（All/SettingUp/Control/TypeStd/Production）。</summary>
     [ObservableProperty]
@@ -1007,7 +1022,8 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         IUiDispatcher ui,
         IDialogService dialogs,
         IErrorCollector errors,
-        SampleManager.ISampleDataChangeNotifier? sampleDataChanged = null)
+        SampleManager.ISampleDataChangeNotifier? sampleDataChanged = null,
+        IGradingStandardRepository? gradingStandards = null)
     {
         _samples = samples;
         _production = production;
@@ -1015,6 +1031,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         _limitRepo = controlLimits;
         _coeffRepo = coefficients;
         _logRepo = operationLogs;
+        _gradingRepo = gradingStandards;
         _strategyEngine = strategyEngine;
         _registration = registration;
         _ui = ui;
@@ -1322,6 +1339,140 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         }
     }
 
+    /// <summary>加载判定标准表（全量入缓存后统一分页/搜索视图；每行对应一个具体牌号）。</summary>
+    private async Task LoadGradingStandardsAsync()
+    {
+        var rows = await Task.Run(() =>
+        {
+            var list = _gradingRepo?.GetAll() ?? Correction.CompositionStandards.CreateInitialStandards();
+            return list.Select(MapGradingStandardRow).ToList();
+        });
+        _ui.Invoke(() =>
+        {
+            _allGradingStandards = rows;
+            RefreshView();
+        });
+    }
+
+    private static GradingStandardRowItem MapGradingStandardRow(GradingStandard s)
+    {
+        static string FormatNum(double v, int dec) => v.ToString($"0.{new string('0', dec)}");
+        static string FormatElem(GradingStandard std, string el)
+        {
+            if (!std.ElementLimits.TryGetValue(el, out var spec))
+            {
+                return "—";
+            }
+
+            if (spec.Min is not null && spec.Max is not null)
+            {
+                return $"{FormatNum(spec.Min.Value, spec.Decimals)}~{FormatNum(spec.Max.Value, spec.Decimals)}";
+            }
+            if (spec.Max is not null)
+            {
+                return $"≤{FormatNum(spec.Max.Value, spec.Decimals)}";
+            }
+            if (spec.Min is not null)
+            {
+                return $"≥{FormatNum(spec.Min.Value, spec.Decimals)}";
+            }
+
+            return "—";
+        }
+
+        return new GradingStandardRowItem
+        {
+            StandardId = s.StandardId,
+            Category = s.Category,
+            Grade = s.Grade,
+            DisplayName = string.IsNullOrWhiteSpace(s.DisplayName) ? s.Grade : s.DisplayName,
+            AliasText = string.IsNullOrWhiteSpace(s.Alias) ? "—" : s.Alias,
+            StandardCode = s.StandardCode,
+            AlText = s.AlMin is not null ? $"≥{FormatNum(s.AlMin.Value, 2)}" : "—",
+            SiText = FormatElem(s, "Si"),
+            FeText = FormatElem(s, "Fe"),
+            CuText = FormatElem(s, "Cu"),
+            MgText = FormatElem(s, "Mg"),
+            ZnText = FormatElem(s, "Zn"),
+            MnText = FormatElem(s, "Mn"),
+            TiText = FormatElem(s, "Ti"),
+            VText = FormatElem(s, "V"),
+            GaText = FormatElem(s, "Ga"),
+            OtherSingleText = s.OtherSingleMax is not null ? $"≤{FormatNum(s.OtherSingleMax.Value, s.OtherSingleDecimals)}" : "—",
+            TotalImpurityText = s.TotalImpurityMax is not null ? $"≤{FormatNum(s.TotalImpurityMax.Value, s.TotalImpurityDecimals)}" : "—",
+        };
+    }
+
+    /// <summary>打开「新增判定标准」弹窗；保存成功后刷新内存标准快照并重载当前表。</summary>
+    [RelayCommand]
+    private async Task OpenAddGradingStandardAsync()
+    {
+        if (_gradingRepo is null)
+        {
+            return;
+        }
+
+        DeleteError = null;
+        var form = new GradingStandardFormViewModel(async entity =>
+        {
+            try
+            {
+                return await Task.Run<string?>(() =>
+                {
+                    if (_gradingRepo.GetByAlloyType(entity.AlloyType) is not null)
+                    {
+                        return $"判定标准已存在：{entity.AlloyType}";
+                    }
+
+                    _gradingRepo.Insert(entity);
+                    Correction.CompositionStandards.LoadFrom(_gradingRepo.GetAll());
+                    return null;
+                });
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex)
+            {
+                _errors.Collect(ErrorCodes.SampleInsertFailed, "判定标准写入失败", entity.AlloyType, ex);
+                return $"入库失败：{ex.Message}";
+            }
+        });
+
+        if (_dialogs.ShowAddGradingStandard(form))
+        {
+            await LoadGradingStandardsAsync();
+        }
+    }
+
+    /// <summary>删除判定标准（弹窗二次确认；删除后即时同步运行时标准快照并重载）。</summary>
+    [RelayCommand]
+    private async Task DeleteGradingStandardAsync(GradingStandardRowItem? row)
+    {
+        if (row is null || IsLoading || _gradingRepo is null)
+        {
+            return;
+        }
+
+        DeleteError = null;
+        if (!_dialogs.Confirm("删除判定标准", $"确认删除牌号「{row.Category}-{row.Grade}」的判定标准？\n删除后不可恢复，注册牌号列表与判级标准将同步移除该牌号。"))
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                _gradingRepo.Delete(row.StandardId);
+                Correction.CompositionStandards.LoadFrom(_gradingRepo.GetAll());
+            });
+            await LoadGradingStandardsAsync();
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        {
+            DeleteError = $"删除失败：{ex.Message}";
+            _errors.Collect(ErrorCodes.SampleDeleteFailed, "判定标准删除失败", $"{row.Category}-{row.Grade}", ex);
+        }
+    }
+
     /// <summary>删除控制限（弹窗二次确认；失败经统一错误链上报）。</summary>
     [RelayCommand]
     private async Task DeleteControlLimitAsync(ControlLimitRowItem? row)
@@ -1500,6 +1651,12 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 ApplyPagedView(_allAnalysisResults, r => Matches(r.SampleId, keyword) || Matches(r.ArchiveText, keyword)
                     || Matches(r.ResultStatusText, keyword), resetPage, keepPageWhenEmpty,
                     page => AnalysisResultRows = new ObservableCollection<AnalysisResultRowItem>(page));
+                break;
+            case TableGradingStandard:
+                ApplyPagedView(_allGradingStandards, r => Matches(r.Category, keyword) || Matches(r.Grade, keyword)
+                    || Matches(r.DisplayName, keyword) || Matches(r.StandardCode, keyword) || Matches(r.AliasText, keyword),
+                    resetPage, keepPageWhenEmpty,
+                    page => GradingStandardRows = new ObservableCollection<GradingStandardRowItem>(page));
                 break;
             default:
                 // 样品台账：类型筛选 + 状态筛选 + 关键词

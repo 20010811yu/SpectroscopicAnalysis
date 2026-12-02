@@ -20,4 +20,7 @@ public interface IDialogService
 
     /// <summary>弹出标准详情对话框（模态；展示判定该牌号的各项标准限值，用户点击关闭即关窗）。</summary>
     void ShowStandardDetail(ViewModels.StandardDetailViewModel detail);
+
+    /// <summary>弹出新增判定标准对话框（模态）；确认保存成功返回 true，取消返回 false。</summary>
+    bool ShowAddGradingStandard(ViewModels.GradingStandardFormViewModel form);
 }

@@ -275,4 +275,72 @@ public sealed class SamplesTableSwitchTests
         await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableSample); // 重复键：忽略
         Assert.Equal(SamplesViewModel.TableSample, vm.ActiveTable);
     }
+
+    [Fact]
+    public async Task SetTable_判定标准表_加载搜索新增删除并联动运行时快照()
+    {
+        try
+        {
+            var grading = new FakeGradingStandardRepository();
+            foreach (var std in SpectroscopicAnalysis.Host.Correction.CompositionStandards.CreateInitialStandards())
+            {
+                grading.Insert(std);
+            }
+            var dialogs = new FakeDialogService { Result = true };
+            var vm = new SamplesViewModel(
+                new FakeSampleRepository(),
+                new FakeProductionSampleRepository(),
+                new FakeCertifiedValueRepository(),
+                new FakeControlLimitRepository(),
+                new FakeCoefficientRepository(),
+                new FakeOperationLogRepository(),
+                new FakeSctStrategyEngine(), new FakeSampleRegistrationService(),
+                new FakeUiDispatcher(), dialogs, new FakeErrorCollector(),
+                gradingStandards: grading);
+
+            await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableGradingStandard);
+            Assert.True(vm.IsGradingStandardTable);
+            Assert.Equal("判定标准（Grading_Standard）", vm.ActiveTableDisplay);
+            Assert.Contains("判定标准", vm.SearchHint);
+            Assert.Equal(17, vm.TotalCount);
+            Assert.Equal(15, vm.GradingStandardRows.Count);   // 每页 15 行
+
+            // 搜索过滤
+            vm.SearchText = "ZL101-S";
+            vm.SearchCommand.Execute(null);
+            var row = Assert.Single(vm.GradingStandardRows);
+            Assert.Equal("6.50~7.50", row.SiText);
+            Assert.Equal("≤0.5", row.FeText);
+
+            // 新增自定义变形铝牌号 → 入库且 StandardGradeLookup 即时可查
+            vm.SearchText = string.Empty;
+            vm.SearchCommand.Execute(null);
+            dialogs.OnGradingStandardShown = async form =>
+            {
+                form.SelectedCategory = SpectroscopicAnalysis.Host.Correction.CompositionStandards.WroughtAlloyPrefix;
+                form.Grade = "6061-T6";
+                var mg = form.ElementInputs.Single(e => e.Element == "Mg");
+                mg.MinText = "0.80";
+                mg.MaxText = "1.20";
+                await form.ConfirmCommand.ExecuteAsync(null);
+            };
+            await vm.OpenAddGradingStandardCommand.ExecuteAsync(null);
+            Assert.Equal(18, vm.TotalCount);
+            Assert.True(SpectroscopicAnalysis.Host.Correction.StandardGradeLookup.TryGetElementLimit("变形铝-6061-T6", "Mg", out var mgLimit));
+            Assert.Equal(0.80, mgLimit.Min);
+            Assert.Equal(1.20, mgLimit.Max);
+
+            // 删除该自定义牌号 → 库与运行时快照同步移除
+            vm.SearchText = "6061-T6";
+            vm.SearchCommand.Execute(null);
+            var addedRow = Assert.Single(vm.GradingStandardRows);
+            await vm.DeleteGradingStandardCommand.ExecuteAsync(addedRow);
+            Assert.False(SpectroscopicAnalysis.Host.Correction.StandardGradeLookup.TryGetElementLimit("变形铝-6061-T6", "Mg", out _));
+            Assert.Equal(17, grading.Count());
+        }
+        finally
+        {
+            SpectroscopicAnalysis.Host.Correction.CompositionStandards.ResetToDefaults();
+        }
+    }
 }

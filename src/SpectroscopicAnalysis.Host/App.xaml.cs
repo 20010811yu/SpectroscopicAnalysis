@@ -69,6 +69,7 @@ public partial class App
                 services.AddSingleton<IControlLimitRepository, ControlLimitRepository>();
                 services.AddSingleton<ICorrectionCoefficientRepository, CorrectionCoefficientRepository>();
                 services.AddSingleton<ISctOperationLogRepository, SctOperationLogRepository>();
+                services.AddSingleton<IGradingStandardRepository, GradingStandardRepository>();
                 // SCT 策略配置存取 + 策略引擎（纯决策：触发判断/选样/优先级队列/超差闭环/测高联动）
                 services.AddSingleton<SctStrategy.ISctPolicyStore, SctStrategy.JsonSctPolicyStore>();
                 services.AddSingleton<SctStrategy.ISctStrategyEngine, SctStrategy.SctStrategyEngine>();
@@ -170,6 +171,9 @@ public partial class App
         // 建库（幂等，轻量）——失败记录并终止启动（启动期硬失败）
         var dbInitializer = _host.Services.GetRequiredService<DbInitializer>();
         dbInitializer.EnsureCreated();
+        // 从数据库 Grading_Standard 表加载牌号判定标准快照（注册下拉/判级/超限标红/标准详情统一以此为准）
+        var gradingStandards = _host.Services.GetRequiredService<IGradingStandardRepository>();
+        Correction.CompositionStandards.LoadFrom(gradingStandards.GetAll());
 
         // SCT 样品启动自查：需测高/过薄禁用样品逐条进报警面板（附货架号；主窗口显示前收集，面板绑定即可见）
         var selfCheck = _host.Services.GetRequiredService<SampleManager.SctSampleStartupSelfCheck>();

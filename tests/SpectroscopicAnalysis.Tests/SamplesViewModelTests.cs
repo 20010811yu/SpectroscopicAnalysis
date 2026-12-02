@@ -122,6 +122,40 @@ internal sealed class FakeDialogService : IDialogService
     public List<StandardDetailViewModel> StandardDetails { get; } = new();
 
     public void ShowStandardDetail(StandardDetailViewModel detail) => StandardDetails.Add(detail);
+
+    /// <summary>新增判定标准弹窗调用记录与回调。</summary>
+    public List<GradingStandardFormViewModel> GradingStandardForms { get; } = new();
+    public Func<GradingStandardFormViewModel, Task>? OnGradingStandardShown { get; set; }
+
+    public bool ShowAddGradingStandard(GradingStandardFormViewModel form)
+    {
+        GradingStandardForms.Add(form);
+        OnGradingStandardShown?.Invoke(form).GetAwaiter().GetResult();
+        return form.Confirmed;
+    }
+}
+
+/// <summary>Fake 判定标准仓储（内存列表，供样品档案判定标准表测试用）。</summary>
+internal sealed class FakeGradingStandardRepository : IGradingStandardRepository
+{
+    private long _nextId = 1;
+    public List<GradingStandard> Store { get; } = new();
+
+    public IReadOnlyList<GradingStandard> GetAll() => Store.ToList();
+
+    public GradingStandard? GetByAlloyType(string alloyType) =>
+        Store.FirstOrDefault(s => string.Equals(s.AlloyType, alloyType, StringComparison.Ordinal));
+
+    public long Insert(GradingStandard standard)
+    {
+        standard.StandardId = _nextId++;
+        Store.Add(standard);
+        return standard.StandardId;
+    }
+
+    public void Delete(long standardId) => Store.RemoveAll(s => s.StandardId == standardId);
+
+    public int Count() => Store.Count;
 }
 
 /// <summary>Fake 错误收集：记录 (错误码, 消息, 样品) 供断言，不做 I/O；内存报警表逻辑复用真实实现。</summary>

@@ -142,11 +142,39 @@ public sealed class DbInitializer
             OperationTime   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
         );
         """,
+        // 判定标准表（各具体牌号的化学成分标准限值；一行对应一个具体牌号，元素口径与 Analysis_Result 一致）
+        """
+        CREATE TABLE IF NOT EXISTS Grading_Standard (
+            StandardID            INTEGER PRIMARY KEY AUTOINCREMENT,
+            Category              TEXT NOT NULL CHECK (Category IN ('纯铝','铸造铝','变形铝')),
+            Grade                 TEXT NOT NULL,
+            AlloyType             TEXT NOT NULL UNIQUE,
+            DisplayName           TEXT,
+            Alias                 TEXT,
+            StandardCode          TEXT NOT NULL,
+            SortOrder             INTEGER NOT NULL DEFAULT 100,
+            AlMin                 REAL,
+            OtherSingleMax        REAL,
+            OtherSingleDecimals   INTEGER NOT NULL DEFAULT 2,
+            TotalImpurityMax      REAL,
+            TotalImpurityDecimals INTEGER NOT NULL DEFAULT 2,
+            SiMin REAL, SiMax REAL, SiDecimals INTEGER,
+            FeMin REAL, FeMax REAL, FeDecimals INTEGER,
+            CuMin REAL, CuMax REAL, CuDecimals INTEGER,
+            MgMin REAL, MgMax REAL, MgDecimals INTEGER,
+            ZnMin REAL, ZnMax REAL, ZnDecimals INTEGER,
+            MnMin REAL, MnMax REAL, MnDecimals INTEGER,
+            TiMin REAL, TiMax REAL, TiDecimals INTEGER,
+            VMin  REAL, VMax  REAL, VDecimals  INTEGER,
+            GaMin REAL, GaMax REAL, GaDecimals INTEGER
+        );
+        """,
         // 常用查询索引
         "CREATE INDEX IF NOT EXISTS IX_OperationLog_Sample_Time ON SCT_OperationLog(SampleID, OperationTime);",
         "CREATE INDEX IF NOT EXISTS IX_Coefficient_Method_Current ON CorrectionCoefficient(MethodID, Element, IsCurrent);",
         "CREATE INDEX IF NOT EXISTS IX_ProductionSample_Status_Time ON Production_Sample(Status, CreatedTime);",
         "CREATE INDEX IF NOT EXISTS IX_AnalysisResult_Sample_Time ON Analysis_Result(SampleID, OperationTime);",
+        "CREATE INDEX IF NOT EXISTS IX_GradingStandard_Category_Order ON Grading_Standard(Category, SortOrder);",
         // 控制限仅允许关联检查样（任务清单第三节硬性约束；SQLite 外键无法跨列限定父表类型，以触发器强制）
         """
         CREATE TRIGGER IF NOT EXISTS trg_ControlLimit_ControlOnly
@@ -205,6 +233,9 @@ public sealed class DbInitializer
         DropSampleNameColumnIfPresent(conn);
         // Analysis_Result 旧结构（MeasuredConc/CorrectedConc 单浓度列）重建为元素级双存列（事务外，原因同上）
         RebuildAnalysisResultIfLegacy(conn);
+        // 记录建表前 Grading_Standard 是否已存在：仅首次建表（新库或旧库升级）写入初始 17 个具体牌号，
+        // 避免用户删除某牌号后重启被重新恢复。
+        var hadGradingStandardTable = TableExists(conn, "Grading_Standard");
         using var tx = conn.BeginTransaction();
         foreach (var sql in Scripts)
         {
@@ -212,6 +243,13 @@ public sealed class DbInitializer
             cmd.Transaction = tx;
             cmd.CommandText = sql;
             cmd.ExecuteNonQuery();
+        }
+        if (!hadGradingStandardTable)
+        {
+            foreach (var std in Correction.CompositionStandards.CreateInitialStandards())
+            {
+                Repositories.GradingStandardRepository.InsertCore(conn, tx, std, ignoreDuplicate: true);
+            }
         }
         // 存量库迁移：建表脚本对旧库不生效（IF NOT EXISTS），缺失列按表逐个补齐
         AddColumnIfMissing(conn, tx, "SCT_Sample", "AssociatedMethod", "TEXT");

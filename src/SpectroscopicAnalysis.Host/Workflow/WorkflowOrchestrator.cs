@@ -579,7 +579,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
 
         // 前置类型标准化入队（P3 优先于 P5 生产，自动先出队执行；引擎同类型同目标去重兜底）
         var baselineText = string.IsNullOrWhiteSpace(_lastTypeStdAlloy) ? "未知" : _lastTypeStdAlloy;
-        var reason = $"生产前置类型标准化（{baselineText}→{currentAlloy}）";
+        var reason = $"号牌切换（{baselineText}→{currentAlloy}）";
         _engine.SubmitTask(SctTaskType.TypeStandardize, typeStd.SampleId, reason);
         _systemLog.Log("策略引擎",
             $"生产合金切换检测：{baselineText} → {currentAlloy}（样品 {next.SampleId}），前置类型标准化（样品 {typeStd.SampleId}）已加入任务队列", "Warning");

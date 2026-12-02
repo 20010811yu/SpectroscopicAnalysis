@@ -605,13 +605,15 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
     /// <inheritdoc />
     public void NotifyAlloySwitched(string alloyType)
     {
+        var previousAlloy = _currentAlloy;   // 捕获切换前合金（触发原因展示 原牌号→新牌号）
         _currentAlloy = alloyType;
         var policy = _policyStore.Load();
         if (policy.TypeStandardizeOnAlloySwitch)
         {
             lock (_gate)
             {
-                EnqueueWithSelection(SctTaskType.TypeStandardize, "合金类型切换", alloyType);
+                var baselineText = string.IsNullOrWhiteSpace(previousAlloy) ? "未知" : previousAlloy;
+                EnqueueWithSelection(SctTaskType.TypeStandardize, $"号牌切换（{baselineText}→{alloyType}）", alloyType);
             }
         }
     }

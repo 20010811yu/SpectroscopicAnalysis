@@ -260,7 +260,7 @@
                             <DataGridTextColumn Header="牌号" Binding="{Binding AlloyType}" Width="0.9*" MinWidth="40" ElementStyle="{StaticResource GridCellText}" />
                             <DataGridTextColumn Header="当前/初始厚度 (mm)" Binding="{Binding ThicknessText}" Width="1.5*" MinWidth="80" ElementStyle="{StaticResource GridCellText}" />
                             <DataGridTextColumn Header="最小厚度" Binding="{Binding MinThicknessText}" Width="0.8*" MinWidth="50" ElementStyle="{StaticResource GridCellText}" />
-                            <DataGridTextColumn Header="使用次数" Binding="{Binding UsageText}" Width="0.9*" MinWidth="50" ElementStyle="{StaticResource GridCellText}" />
+                            <DataGridTextColumn Header="使用次数" Binding="{Binding UsageText}" Width="0.7*" MinWidth="50" ElementStyle="{StaticResource GridCellText}" />
                             <DataGridTemplateColumn Header="状态">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -302,7 +302,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="上次使用" Binding="{Binding LastUseText}" FontFamily="Consolas" Width="1.1*" MinWidth="70" ElementStyle="{StaticResource GridCellText}" />
+                            <DataGridTextColumn Header="上次使用" Binding="{Binding LastUseText}" FontFamily="Consolas" Width="1.3*" MinWidth="70" ElementStyle="{StaticResource GridCellText}" />
                         </DataGrid.Columns>
                     </DataGrid>
 

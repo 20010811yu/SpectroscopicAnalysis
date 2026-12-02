@@ -5,6 +5,38 @@ using SpectroscopicAnalysis.Host.SampleManager;
 
 namespace SpectroscopicAnalysis.Host.ViewModels;
 
+/// <summary>注册弹窗标准值录入行（检查样/类型标准化样用；纯表单状态，不含 WPF 类型）。</summary>
+public sealed partial class CertifiedValueInputRow : ObservableObject
+{
+    /// <summary>元素符号（只读展示）。</summary>
+    public string Element { get; }
+
+    /// <summary>标准值文本（可留空=不设限）。</summary>
+    [ObservableProperty]
+    private string _valueText = string.Empty;
+
+    /// <summary>不确定度文本（可留空）。</summary>
+    [ObservableProperty]
+    private string _uncertaintyText = string.Empty;
+
+    [ObservableProperty]
+    private string? _valueError;
+
+    [ObservableProperty]
+    private string? _uncertaintyError;
+
+    public CertifiedValueInputRow(string element) => Element = element;
+
+    partial void OnValueTextChanged(string value)
+    {
+        ValueError = null;
+        // 补填标准值时同步清除"缺标准值"类的不确定度错误
+        UncertaintyError = null;
+    }
+
+    partial void OnUncertaintyTextChanged(string value) => UncertaintyError = null;
+}
+
 /// <summary>
 /// 样品注册弹窗表单 ViewModel（主控台「样品注册」弹窗用；纯表单状态 + 确认/取消命令）。
 /// 注册业务在 ISampleRegistrationService，经创建方注入的提交委托调用（VM 不依赖服务与窗口）。
@@ -88,6 +120,15 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     [ObservableProperty]
     private bool _registerAsTypeStdTwin;
 
+    /// <summary>当前样品类型是否可填认证标准值（仅检查样/类型标准化样；行区随类型显隐）。</summary>
+    public static bool AllowsCertifiedValues(string sampleType) =>
+        sampleType is Data.Models.SampleType.Control or Data.Models.SampleType.TypeStd;
+
+    /// <summary>认证标准值录入行（Al + 9 元素，与 Analysis_Result 元素口径一致；仅检查样/类型标准化样显示）。</summary>
+    public IReadOnlyList<CertifiedValueInputRow> ElementValueInputs { get; } =
+        new[] { "Al" }.Concat(Data.Models.GradingStandard.ElementNames)
+            .Select(e => new CertifiedValueInputRow(e)).ToList();
+
     /// <summary>SCT 样可用架位（A01–E05；打开弹窗前由调用方按当前占用填充，默认全布局兜底）。</summary>
     public IReadOnlyList<string> SctRackPositions { get; set; } =
         SampleManager.RackDirectory.AllPositions;
@@ -126,6 +167,15 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
         if (value != Data.Models.SampleType.Control)
         {
             RegisterAsTypeStdTwin = false;
+        }
+        // 离开检查样/类型标准化样时清除标准值行级校验错误（保留输入以便切回继续填写）
+        if (!AllowsCertifiedValues(value))
+        {
+            foreach (var row in ElementValueInputs)
+            {
+                row.ValueError = null;
+                row.UncertaintyError = null;
+            }
         }
         AlloyTypeError = null;
         // 标准化样不关联牌号：清空已选牌号与合成值；生产样/检查样/类型标准化样复用同一牌号选择并保持合成值同步
@@ -319,6 +369,40 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
             valid = false;
         }
 
+        // 认证标准值校验（仅检查样/类型标准化样；全留空合法，填了则校验数值区间）
+        if (AllowsCertifiedValues(SampleType))
+        {
+            foreach (var row in ElementValueInputs)
+            {
+                row.ValueError = null;
+                row.UncertaintyError = null;
+                var valBlank = string.IsNullOrWhiteSpace(row.ValueText);
+                var uncBlank = string.IsNullOrWhiteSpace(row.UncertaintyText);
+                if (valBlank && uncBlank)
+                {
+                    continue;
+                }
+
+                if (valBlank)
+                {
+                    row.ValueError = "填写不确定度时须先填标准值";
+                    valid = false;
+                }
+                else if (!double.TryParse(row.ValueText.Trim(), out var v) || double.IsNaN(v) || double.IsInfinity(v) || v <= 0 || v > 100)
+                {
+                    row.ValueError = "须为 0~100 之间的数值";
+                    valid = false;
+                }
+
+                if (!uncBlank
+                    && (!double.TryParse(row.UncertaintyText.Trim(), out var u) || double.IsNaN(u) || double.IsInfinity(u) || u < 0))
+                {
+                    row.UncertaintyError = "须为 ≥ 0 的数值";
+                    valid = false;
+                }
+            }
+        }
+
         return valid;
     }
 
@@ -334,5 +418,13 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
         InitialThickness = InitialThickness,
         MinThickness = MinThickness,
         MaxUsageCount = MaxUsageCount,
+        CertifiedValues = AllowsCertifiedValues(SampleType)
+            ? ElementValueInputs.Select(r => new CertifiedValueInput
+            {
+                Element = r.Element,
+                ValueText = r.ValueText,
+                UncertaintyText = r.UncertaintyText,
+            }).ToList()
+            : Array.Empty<CertifiedValueInput>(),
     };
 }

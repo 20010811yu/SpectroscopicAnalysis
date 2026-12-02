@@ -16,6 +16,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
 
     private readonly ISctSampleRepository _samples;
     private readonly IProductionSampleRepository _production;
+    private readonly ISctCertifiedValueRepository _certifiedValues;
     private readonly ISctStrategyEngine _engine;
     private readonly IErrorCollector _errors;
     private readonly LoggingAlarm.ISystemLogCollector _systemLog;
@@ -23,12 +24,14 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
     public SampleRegistrationService(
         ISctSampleRepository samples,
         IProductionSampleRepository production,
+        ISctCertifiedValueRepository certifiedValues,
         ISctStrategyEngine engine,
         IErrorCollector errors,
         LoggingAlarm.ISystemLogCollector systemLog)
     {
         _samples = samples;
         _production = production;
+        _certifiedValues = certifiedValues;
         _engine = engine;
         _errors = errors;
         _systemLog = systemLog;
@@ -39,7 +42,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
     {
         // 表单校验（同步纯逻辑，无需后台线程）：填写有误/未填写属用户输入问题，
         // 仅弹窗内红字提示（RegisterError），不进错误链（不写日志与报警面板）
-        var error = ValidateForm(form);
+        var error = ValidateForm(form, out var certifiedValues);
         if (error is not null)
         {
             return error;
@@ -136,6 +139,11 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
                     {
                         _samples.Insert(twinSample);   // 兼任孪生同批入库（逐行事务，失败时上方统一进错误链）
                     }
+                    // 检查样/类型标准化样认证标准值写入本体（兼任孪生共享主样一份，不重复写库）
+                    if (certifiedValues.Count > 0)
+                    {
+                        _certifiedValues.ReplaceBySampleId(sample!.SampleId, certifiedValues);
+                    }
                 });
             }
         }
@@ -174,9 +182,10 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         return null;
     }
 
-    /// <summary>表单校验（按注册类型条件化）；返回错误消息，null 表示通过。</summary>
-    private static string? ValidateForm(SampleRegisterForm form)
+    /// <summary>表单校验（按注册类型条件化）；返回错误消息，null 表示通过并输出解析后的标准值列表。</summary>
+    private static string? ValidateForm(SampleRegisterForm form, out List<SctCertifiedValue> certifiedValues)
     {
+        certifiedValues = new List<SctCertifiedValue>();
         if (string.IsNullOrWhiteSpace(form.SampleId))
         {
             return "样品编号不能为空";
@@ -226,11 +235,77 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         // 牌号约束：检查样与类型标准化样复用生产样牌号体系（必填，数据库触发器放行 Control/TypeStd）；标准化样不关联牌号
         if (form.SampleType is SampleType.Control or SampleType.TypeStd)
         {
-            return ValidateAlloyGrade(form.AlloyType);
+            var alloyError = ValidateAlloyGrade(form.AlloyType);
+            if (alloyError is not null)
+            {
+                return alloyError;
+            }
+            return ValidateAndParseCertifiedValues(form.SampleId.Trim(), form.CertifiedValues, certifiedValues);
         }
         if (!string.IsNullOrWhiteSpace(form.AlloyType))
         {
             return "仅生产样/检查样/类型标准化样可关联牌号，标准化样请留空";
+        }
+        return null;
+    }
+
+    /// <summary>校验并解析认证标准值输入行（可全留空；填了则要求标准值 ∈ (0,100]、不确定度 ≥ 0 且不可只填不确定度）。</summary>
+    private static string? ValidateAndParseCertifiedValues(
+        string sampleId,
+        IReadOnlyList<CertifiedValueInput>? inputs,
+        List<SctCertifiedValue> output)
+    {
+        if (inputs is null || inputs.Count == 0)
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in inputs)
+        {
+            var valBlank = string.IsNullOrWhiteSpace(item.ValueText);
+            var uncBlank = string.IsNullOrWhiteSpace(item.UncertaintyText);
+            if (valBlank && uncBlank)
+            {
+                continue;
+            }
+
+            var element = item.Element?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(element))
+            {
+                return "标准值元素名称不能为空";
+            }
+            if (!seen.Add(element))
+            {
+                return $"标准值元素重复：{element}";
+            }
+            if (valBlank)
+            {
+                return $"{element} 填写不确定度时须先填标准值";
+            }
+            if (!double.TryParse(item.ValueText.Trim(), out var val) || double.IsNaN(val) || double.IsInfinity(val) || val <= 0 || val > 100)
+            {
+                return $"{element} 标准值须为 0~100 之间的数值";
+            }
+
+            double? unc = null;
+            if (!uncBlank)
+            {
+                if (!double.TryParse(item.UncertaintyText.Trim(), out var parsedUnc) || double.IsNaN(parsedUnc) || double.IsInfinity(parsedUnc) || parsedUnc < 0)
+                {
+                    return $"{element} 不确定度须为不小于 0 的数值";
+                }
+                unc = parsedUnc;
+            }
+
+            output.Add(new SctCertifiedValue
+            {
+                SampleId = sampleId,
+                Element = element,
+                CertifiedValue = val,
+                Unit = "%",
+                Uncertainty = unc,
+            });
         }
         return null;
     }

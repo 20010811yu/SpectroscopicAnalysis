@@ -1155,7 +1155,12 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </StackPanel.Style>
-                                        <TextBlock Text="标准值（CertifiedValues）" Style="{StaticResource Text.Caption}" Margin="0,12,0,4" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,4">
+                                            <TextBlock Text="标准值（CertifiedValues）" Style="{StaticResource Text.Caption}" />
+                                            <TextBlock Text="{Binding DetailCertifiedSharedHint}" Style="{StaticResource Text.Caption}"
+                                                       Foreground="{DynamicResource Brush.Text.Secondary}" Margin="4,0,0,0"
+                                                       Visibility="{Binding DetailCertifiedSharedHint, Converter={StaticResource NullToVisibility}}" />
+                                        </StackPanel>
                                         <ItemsControl ItemsSource="{Binding DetailCertifiedValues}">
                                             <ItemsControl.Template>
                                                 <ControlTemplate TargetType="ItemsControl">

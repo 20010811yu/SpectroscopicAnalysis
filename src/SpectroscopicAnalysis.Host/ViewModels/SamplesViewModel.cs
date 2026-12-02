@@ -21,6 +21,8 @@ public sealed partial class SampleRowItem : ObservableObject
     public string? AlloyType { get; init; }
     /// <summary>兼任孪生提示（PairSampleId 非空时显示孪生编号，空为 "—"）。</summary>
     public required string PairText { get; init; }
+    /// <summary>兼任孪生编号原始值（非空时用于详情面板标准值共享回退查询）。</summary>
+    public string? PairSampleId { get; init; }
     /// <summary>启停用标志（详情面板"启用状态"展示；false=SCT 管理页人工停用，不参与选样）。</summary>
     public required bool IsActive { get; init; }
     public string? RackPosition { get; init; }
@@ -510,9 +512,13 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         JoinQueueError = null;
     }
 
-    /// <summary>详情面板标准值子表（仅 SCT 样；经 ISctCertifiedValueRepository.GetBySampleId）。</summary>
+    /// <summary>详情面板标准值子表（仅 SCT 样；经 ISctCertifiedValueRepository.GetBySampleIdOrPair，孪生共享主样一份）。</summary>
     [ObservableProperty]
     private ObservableCollection<CertifiedValueRowItem> _detailCertifiedValues = new();
+
+    /// <summary>详情面板标准值孪生共享提示（存在孪生且有标准值时显示"（与孪生档案 xxx 共用）"，否则 null 折叠）。</summary>
+    [ObservableProperty]
+    private string? _detailCertifiedSharedHint;
 
     /// <summary>详情面板分析结果子表（仅生产样；经 IProductionSampleRepository.GetResults）。</summary>
     [ObservableProperty]
@@ -748,13 +754,14 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
             ProductionRowItem p2 => p2.SampleId,
             _ => string.Empty,
         };
+        var pairSampleId = row is SampleRowItem s3 ? s3.PairSampleId : null;
         var kind = ((SampleDetailItem)Detail!).Kind;
 
         try
         {
-            // 子表数据后台查询（I/O 不阻塞 UI）；结果回 UI 线程整体替换
+            // 子表数据后台查询（I/O 不阻塞 UI）；结果回 UI 线程整体替换（孪生档案本体无行时回退查孪生主样，共享同一套标准值）
             var certs = kind == "Sct"
-                ? await Task.Run(() => _certRepo.GetBySampleId(sampleId).Select(c => new CertifiedValueRowItem
+                ? await Task.Run(() => _certRepo.GetBySampleIdOrPair(sampleId, pairSampleId).Select(c => new CertifiedValueRowItem
                 {
                     Id = c.Id,
                     SampleId = c.SampleId,
@@ -764,6 +771,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                     UncertaintyText = c.Uncertainty?.ToString("0.####") ?? "—",
                 }).ToList())
                 : new List<CertifiedValueRowItem>();
+            var sharedHint = kind == "Sct" && certs.Count > 0 && !string.IsNullOrWhiteSpace(pairSampleId)
+                ? $"（与孪生档案 {pairSampleId} 共用）"
+                : null;
             var results = kind == "Production"
                 ? await Task.Run(() => _production.GetResults(sampleId).Select(r => MapAnalysisRow(r, Detail?.AlloyTypeText == "—" ? null : Detail?.AlloyTypeText)).ToList())
                 : new List<AnalysisResultRowItem>();
@@ -814,6 +824,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 }
 
                 DetailCertifiedValues = new ObservableCollection<CertifiedValueRowItem>(certs);
+                DetailCertifiedSharedHint = sharedHint;
                 DetailResults = new ObservableCollection<AnalysisResultRowItem>(results);
                 _detailLogAllCache = logs;
                 ResetDetailLogPaging(locateTargetIndex);
@@ -830,6 +841,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     {
         Detail = null;
         DetailCertifiedValues = new ObservableCollection<CertifiedValueRowItem>();
+        DetailCertifiedSharedHint = null;
         DetailResults = new ObservableCollection<AnalysisResultRowItem>();
         _detailLogAllCache = new List<DetailLogRowItem>();
         ResetDetailLogPaging();
@@ -1861,6 +1873,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         },
         AlloyType = s.AlloyType,
         PairText = s.PairSampleId ?? "—",
+        PairSampleId = s.PairSampleId,
         IsActive = s.IsActive,
         RackPosition = s.RackPosition,
         AssociatedMethodText = s.AssociatedMethod ?? string.Empty,

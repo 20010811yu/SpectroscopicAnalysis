@@ -10,10 +10,11 @@ public sealed class SampleRegistrationServiceTests
 {
     private readonly FakeSampleRepository _samples = new();
     private readonly FakeProductionSampleRepository _production = new();
+    private readonly FakeCertifiedValueRepository _certifiedValues = new();
     private readonly FakeSctStrategyEngine _engine = new();
     private readonly FakeErrorCollector _errors = new();
 
-    private SampleRegistrationService Create() => new(_samples, _production, _engine, _errors, new SystemLogCollector());
+    private SampleRegistrationService Create() => new(_samples, _production, _certifiedValues, _engine, _errors, new SystemLogCollector());
 
     private static SampleRegisterForm MakeProductionForm(string id = "P-001", string alloy = "3003") => new()
     {
@@ -382,5 +383,143 @@ public sealed class SampleRegistrationServiceTests
         Assert.Equal(SampleType.Control, control.SampleType);
         Assert.Equal("变形铝-6063", control.AlloyType);
         Assert.Null(control.PairSampleId);
+    }
+
+    // ==================== 认证标准值录入（Al + 9 元素；孪生共享主样一份） ====================
+
+    [Fact]
+    public async Task 检查样_填写认证标准值入库写入SCT_CertifiedValue()
+    {
+        var form = MakeSctForm(SampleType.Control, "CTL-10", alloy: "纯铝-Al99.70");
+        form.CertifiedValues = new[]
+        {
+            new CertifiedValueInput { Element = "Al", ValueText = "99.75", UncertaintyText = "0.02" },
+            new CertifiedValueInput { Element = "Si", ValueText = "0.085", UncertaintyText = "" },
+            new CertifiedValueInput { Element = "Fe", ValueText = "", UncertaintyText = "" },
+        };
+
+        var error = await Create().RegisterAsync(form);
+
+        Assert.Null(error);
+        var saved = _certifiedValues.GetBySampleId("CTL-10");
+        Assert.Equal(2, saved.Count);
+        var al = Assert.Single(saved, v => v.Element == "Al");
+        Assert.Equal(99.75, al.CertifiedValue);
+        Assert.Equal(0.02, al.Uncertainty);
+        Assert.Equal("%", al.Unit);
+        var si = Assert.Single(saved, v => v.Element == "Si");
+        Assert.Equal(0.085, si.CertifiedValue);
+        Assert.Null(si.Uncertainty);
+    }
+
+    [Fact]
+    public async Task 类型标准化样_填写认证标准值入库写入SCT_CertifiedValue()
+    {
+        var form = MakeSctForm(SampleType.TypeStd, "TS-10", alloy: "铸造铝-ZL101-S");
+        form.CertifiedValues = new[]
+        {
+            new CertifiedValueInput { Element = "Si", ValueText = "7.05", UncertaintyText = "0.05" },
+            new CertifiedValueInput { Element = "Mg", ValueText = "0.32", UncertaintyText = "0" },
+        };
+
+        var error = await Create().RegisterAsync(form);
+
+        Assert.Null(error);
+        var saved = _certifiedValues.GetBySampleId("TS-10");
+        Assert.Equal(2, saved.Count);
+        Assert.Equal(7.05, saved.Single(v => v.Element == "Si").CertifiedValue);
+        Assert.Equal(0d, saved.Single(v => v.Element == "Mg").Uncertainty);
+    }
+
+    [Fact]
+    public async Task 检查样兼任孪生_标准值仅存主样一份孪生经Pair回退共享()
+    {
+        var form = MakeSctForm(SampleType.Control, "HC-20", alloy: "变形铝-6061");
+        form.RegisterAsTypeStdTwin = true;
+        form.CertifiedValues = new[]
+        {
+            new CertifiedValueInput { Element = "Si", ValueText = "0.62", UncertaintyText = "0.01" },
+            new CertifiedValueInput { Element = "Mg", ValueText = "0.98", UncertaintyText = "0.02" },
+        };
+
+        var error = await Create().RegisterAsync(form);
+
+        Assert.Null(error);
+        // 仅主样 HC-20 写入行，孪生 HC-20-T 不重复存行
+        Assert.Equal(2, _certifiedValues.Store.Count);
+        Assert.All(_certifiedValues.Store, v => Assert.Equal("HC-20", v.SampleId));
+        Assert.Empty(_certifiedValues.GetBySampleId("HC-20-T"));
+        // 孪生按 PairSampleId 回退可查到同一套标准值
+        var shared = _certifiedValues.GetBySampleIdOrPair("HC-20-T", "HC-20");
+        Assert.Equal(2, shared.Count);
+    }
+
+    [Fact]
+    public async Task 检查样_标准值全留空合法且不写入标准值表()
+    {
+        var form = MakeSctForm(SampleType.Control, "CTL-11", alloy: "纯铝-Al99.70");
+        form.CertifiedValues = new[]
+        {
+            new CertifiedValueInput { Element = "Al", ValueText = "", UncertaintyText = "" },
+            new CertifiedValueInput { Element = "Si", ValueText = "  ", UncertaintyText = "" },
+        };
+
+        var error = await Create().RegisterAsync(form);
+
+        Assert.Null(error);
+        Assert.Single(_samples.Store);
+        Assert.Empty(_certifiedValues.Store);
+    }
+
+    [Fact]
+    public async Task 检查样_标准值非法被拒且不写库不进错误链()
+    {
+        var form = MakeSctForm(SampleType.Control, "CTL-12", alloy: "纯铝-Al99.70");
+        form.CertifiedValues = new[]
+        {
+            new CertifiedValueInput { Element = "Si", ValueText = "120", UncertaintyText = "" },
+        };
+
+        var error = await Create().RegisterAsync(form);
+
+        Assert.NotNull(error);
+        Assert.Contains("Si", error);
+        Assert.Empty(_samples.Store);
+        Assert.Empty(_certifiedValues.Store);
+        Assert.Empty(_errors.Collected);
+    }
+
+    [Fact]
+    public async Task 检查样_仅填不确定度未填标准值被拒()
+    {
+        var form = MakeSctForm(SampleType.Control, "CTL-13", alloy: "纯铝-Al99.70");
+        form.CertifiedValues = new[]
+        {
+            new CertifiedValueInput { Element = "Fe", ValueText = "", UncertaintyText = "0.01" },
+        };
+
+        var error = await Create().RegisterAsync(form);
+
+        Assert.NotNull(error);
+        Assert.Contains("Fe", error);
+        Assert.Empty(_samples.Store);
+        Assert.Empty(_certifiedValues.Store);
+    }
+
+    [Fact]
+    public async Task 检查样_不确定度为负数被拒()
+    {
+        var form = MakeSctForm(SampleType.TypeStd, "TS-13", alloy: "纯铝-Al99.70");
+        form.CertifiedValues = new[]
+        {
+            new CertifiedValueInput { Element = "Cu", ValueText = "0.005", UncertaintyText = "-0.001" },
+        };
+
+        var error = await Create().RegisterAsync(form);
+
+        Assert.NotNull(error);
+        Assert.Contains("Cu", error);
+        Assert.Empty(_samples.Store);
+        Assert.Empty(_certifiedValues.Store);
     }
 }

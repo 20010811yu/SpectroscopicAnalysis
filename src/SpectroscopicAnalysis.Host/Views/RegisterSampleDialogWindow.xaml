@@ -18,11 +18,11 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <!-- 字段级错误就地红字（绑定 XxxError 属性，null 折叠） -->
+        <!-- 字段级错误就地红字（绑定 XxxError 属性，null/空串折叠） -->
         <Style x:Key="FieldError" TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
             <Setter Property="Margin" Value="0,2,0,0" />
-            <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="Visibility" Value="Visible" />
             <Style.Triggers>
                 <Trigger Property="Text" Value="">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -74,6 +74,18 @@
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SampleType}" Value="Control">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 仅检查样/类型标准化样：认证标准值录入区 -->
+        <Style x:Key="CertValueRow" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SampleType}" Value="Control">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SampleType}" Value="TypeStd">
                     <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger>
             </Style.Triggers>
@@ -215,10 +227,56 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 仅检查样：兼任类型标准化样（勾选后同事务创建孪生档案，与检查样本体共用同架位、同牌号） -->
+                <!-- 仅检查样：兼任类型标准化样（勾选后同事务创建孪生档案，与检查样本体共用同架位、同牌号、同标准值） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ControlRow}">
-                    <CheckBox Content="兼任类型标准化样（同一物理样品，将同时创建孪生档案：编号 -T 后缀、同架位、同牌号）"
+                    <CheckBox Content="兼任类型标准化样（同一物理样品，将同时创建孪生档案：编号 -T 后缀、同架位、同牌号、共享标准值）"
                               IsChecked="{Binding RegisterAsTypeStdTwin}" />
+                </StackPanel>
+                <!-- 检查样/类型标准化样：认证标准值（Al + 9 元素，可留空；兼任孪生与本体共享一份） -->
+                <StackPanel Orientation="Vertical" Margin="0,4,0,8" Style="{StaticResource CertValueRow}">
+                    <TextBlock Text="认证标准值（%，可留空；兼任孪生与本体共享同一套标准值）"
+                               Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="0,0,0,6" />
+                    <Border BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" MinWidth="56" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="元素" Style="{StaticResource Table.Header}" />
+                                <TextBlock Grid.Column="1" Text="标准值 (%)" Style="{StaticResource Table.Header}" Margin="8,0" />
+                                <TextBlock Grid.Column="2" Text="不确定度 (可选)" Style="{StaticResource Table.Header}" Margin="8,0,0,0" />
+                            </Grid>
+                            <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding ElementValueInputs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" MinWidth="56" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Element}" FontFamily="Consolas"
+                                                           Style="{StaticResource Text.Base}" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Margin="8,0">
+                                                    <TextBox FontFamily="Consolas"
+                                                             Text="{Binding ValueText, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBlock Text="{Binding ValueError}" Style="{StaticResource FieldError}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Margin="8,0,0,0">
+                                                    <TextBox FontFamily="Consolas"
+                                                             Text="{Binding UncertaintyText, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBlock Text="{Binding UncertaintyError}" Style="{StaticResource FieldError}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </StackPanel>
 

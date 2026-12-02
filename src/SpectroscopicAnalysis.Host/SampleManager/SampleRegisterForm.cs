@@ -32,4 +32,20 @@ public sealed class SampleRegisterForm
 
     /// <summary>最大使用次数文本（SCT 样必填，≥1）。</summary>
     public string MaxUsageCount { get; set; } = string.Empty;
+
+    /// <summary>认证标准值输入行（仅检查样/类型标准化样可填；Al + 9 元素逐行，字符串保留原始输入，解析在注册服务）。</summary>
+    public IReadOnlyList<CertifiedValueInput> CertifiedValues { get; set; } = Array.Empty<CertifiedValueInput>();
+}
+
+/// <summary>注册表单单个元素的认证标准值输入行（纯数据，与 UI 无关）。</summary>
+public sealed class CertifiedValueInput
+{
+    /// <summary>元素符号（Al/Si/Fe/Cu/Mg/Zn/Mn/Ti/V/Ga，只读）。</summary>
+    public string Element { get; init; } = string.Empty;
+
+    /// <summary>标准值文本（可留空=不设限；填了须为 (0,100] 数值）。</summary>
+    public string ValueText { get; set; } = string.Empty;
+
+    /// <summary>不确定度文本（可留空；填了须为 ≥0 数值）。</summary>
+    public string UncertaintyText { get; set; } = string.Empty;
 }

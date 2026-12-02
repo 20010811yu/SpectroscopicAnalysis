@@ -59,4 +59,55 @@ public sealed class SctCertifiedValueRepository : ISctCertifiedValueRepository
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
     }
+
+    public void ReplaceBySampleId(string sampleId, IReadOnlyList<SctCertifiedValue> values)
+    {
+        using var conn = _db.Open();
+        using var tx = conn.BeginTransaction();
+
+        using (var del = conn.CreateCommand())
+        {
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM SCT_CertifiedValue WHERE SampleID = $sampleId";
+            del.Parameters.AddWithValue("$sampleId", sampleId);
+            del.ExecuteNonQuery();
+        }
+
+        if (values.Count > 0)
+        {
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = """
+                INSERT INTO SCT_CertifiedValue (SampleID, Element, CertifiedValue, Unit, Uncertainty)
+                VALUES ($sampleId, $element, $val, $unit, $unc)
+                """;
+            var pSample = ins.Parameters.Add("$sampleId", Microsoft.Data.Sqlite.SqliteType.Text);
+            var pElement = ins.Parameters.Add("$element", Microsoft.Data.Sqlite.SqliteType.Text);
+            var pVal = ins.Parameters.Add("$val", Microsoft.Data.Sqlite.SqliteType.Real);
+            var pUnit = ins.Parameters.Add("$unit", Microsoft.Data.Sqlite.SqliteType.Text);
+            var pUnc = ins.Parameters.Add("$unc", Microsoft.Data.Sqlite.SqliteType.Real);
+
+            foreach (var v in values)
+            {
+                pSample.Value = sampleId;
+                pElement.Value = v.Element;
+                pVal.Value = v.CertifiedValue;
+                pUnit.Value = string.IsNullOrWhiteSpace(v.Unit) ? "%" : v.Unit;
+                pUnc.Value = v.Uncertainty.HasValue ? v.Uncertainty.Value : DBNull.Value;
+                ins.ExecuteNonQuery();
+            }
+        }
+
+        tx.Commit();
+    }
+
+    public IReadOnlyList<SctCertifiedValue> GetBySampleIdOrPair(string sampleId, string? pairSampleId)
+    {
+        var own = GetBySampleId(sampleId);
+        if (own.Count > 0 || string.IsNullOrWhiteSpace(pairSampleId))
+        {
+            return own;
+        }
+        return GetBySampleId(pairSampleId);
+    }
 }

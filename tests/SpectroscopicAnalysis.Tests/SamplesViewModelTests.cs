@@ -200,9 +200,10 @@ internal sealed class FakeSampleRegistrationService : ISampleRegistrationService
     }
 }
 
-/// <summary>Fake 标准值仓储：预设列表 + Delete 调用记录。</summary>
+/// <summary>Fake 标准值仓储：预设列表 + Delete/Replace 调用记录。</summary>
 internal sealed class FakeCertifiedValueRepository : ISctCertifiedValueRepository
 {
+    private long _nextId = 1;
     public List<SctCertifiedValue> Store { get; } = new();
     public List<long> Deleted { get; } = new();
 
@@ -210,6 +211,33 @@ internal sealed class FakeCertifiedValueRepository : ISctCertifiedValueRepositor
     public IReadOnlyList<SctCertifiedValue> GetBySampleId(string sampleId) =>
         Store.Where(v => v.SampleId == sampleId).OrderBy(v => v.Element).ToList();
     public void Delete(long id) { Deleted.Add(id); Store.RemoveAll(v => v.Id == id); }
+
+    public void ReplaceBySampleId(string sampleId, IReadOnlyList<SctCertifiedValue> values)
+    {
+        Store.RemoveAll(v => v.SampleId == sampleId);
+        foreach (var v in values)
+        {
+            Store.Add(new SctCertifiedValue
+            {
+                Id = _nextId++,
+                SampleId = sampleId,
+                Element = v.Element,
+                CertifiedValue = v.CertifiedValue,
+                Unit = string.IsNullOrWhiteSpace(v.Unit) ? "%" : v.Unit,
+                Uncertainty = v.Uncertainty,
+            });
+        }
+    }
+
+    public IReadOnlyList<SctCertifiedValue> GetBySampleIdOrPair(string sampleId, string? pairSampleId)
+    {
+        var own = GetBySampleId(sampleId);
+        if (own.Count > 0 || string.IsNullOrWhiteSpace(pairSampleId))
+        {
+            return own;
+        }
+        return GetBySampleId(pairSampleId);
+    }
 }
 
 /// <summary>Fake 控制限仓储：预设列表 + Delete 调用记录。</summary>

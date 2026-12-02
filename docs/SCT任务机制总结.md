@@ -9,6 +9,7 @@
 - **已填初始厚度** → `CurrentThickness = InitialThickness`，状态 `Normal`、激活。
 - **未填初始厚度** → 存 **0 哨兵**（展示显示 "—"），状态置 `NeedMeasure`、不激活，并**自动入队 HeightMeasure 测高任务**（reason 用专用前缀 `ReasonRegistrationMeasure`，定义于 `SctStrategy/SctTask.cs:28`）。
 - **孪生样品**：检查样兼任类型标准化样时同批创建 `-T` 后缀孪生档案（常量 `TwinIdSuffix`），同架位、`PairSampleId` 互指，检查样本体与孪生档案**共同写入选定牌号**；孪生复制主样状态（未填厚度同样 NeedMeasure）。
+- **认证标准值录入（检查样/类型标准化样）**：注册弹窗（`RegisterSampleDialogWindow.xaml` `CertValueRow` / `SampleRegisterFormViewModel.ElementValueInputs`）针对 `Control`/`TypeStd` 展示 **Al + 9 元素（Si/Fe/Cu/Mg/Zn/Mn/Ti/V/Ga）** 标准值与可选不确定度录入区（可全留空，填了须满足标准值 ∈ (0,100]、不确定度 ≥ 0 且不可只填不确定度）；注册服务 `ValidateAndParseCertifiedValues` 二次校验后，在样品入库后经 `ISctCertifiedValueRepository.ReplaceBySampleId`（`Data/Repositories/SctCertifiedValueRepository.cs`）单事务写入 `SCT_CertifiedValue`。**兼任孪生（`-T`）不重复写行**，与检查样本体共享同一套标准值——样品档案详情面板（`ViewModels/SamplesViewModel.cs` `RefreshDetailAsync`）经 `GetBySampleIdOrPair(sampleId, pairSampleId)` 回退查询并在标题旁提示「（与孪生档案 xxx 共用）」。
 
 ## 二、测高触发（`src/SpectroscopicAnalysis.Host/SctStrategy/SctStrategyEngine.cs`）
 
@@ -59,7 +60,8 @@ MeasuringHeight 仅测高链经过，UpdatingCoeff 仅标准化链；主任务�
 
 - `SctStrategyEngineTests.cs`：NeedMeasure 兜底选样、阈值联动入队、首测回填初始厚度、恢复 Normal、过薄 Disabled、孪生联动。
 - `WorkflowOrchestratorTests.cs`：测高回填、注册测高补分析任务、前置测高合格继续、不合格换样、无替代样失败。
-- `SampleRegistrationServiceTests.cs`：NeedMeasure 注册+测高入队、孪生档案。
+- `SampleRegistrationServiceTests.cs`：NeedMeasure 注册+测高入队、孪生档案、检查样/类型标准化样认证标准值校验写入与孪生共享。
+- `SctCertifiedValueRepositoryTests.cs`：SQLite 集成测试（`ReplaceBySampleId` 事务覆盖、`GetBySampleIdOrPair` 孪生回退）、注册表单 VM 标准值校验与映射、样品档案详情孪生共享提示。
 - 另有 `SctManualTriggerTests`、`SctPageTests`、`SctSampleRepositoryTests` 等。
 
 ## 九、SCT 策略配置项说明（`SctStrategy/SctPolicyOptions.cs`）

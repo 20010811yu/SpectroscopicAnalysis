@@ -320,7 +320,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         if (alloyType.TrimStart().StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)
             && !Correction.CompositionStandards.TryParseCastingAlloyCode(alloyType.TrimStart(), out _))
         {
-            return "铸造铝合金代号无法识别（已录入：ZL101/ZL101H/AlSi7Mg/AlSi7MgE/AlSi10Mg/ZL104/ZL201）";
+            return "铸造铝合金代号无法识别，请从下拉列表选择已录入的牌号";
         }
         return null;
     }

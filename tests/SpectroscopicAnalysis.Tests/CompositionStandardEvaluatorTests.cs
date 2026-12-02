@@ -239,4 +239,40 @@ public class CastingAlloyEvaluatorTests
         Assert.False(result.IsPass);
         Assert.Contains(result.FailedItems, f => f.StartsWith("Si"));
     }
+
+    [Fact]
+    public void 补齐GB1173_2013铸造铝牌号_代号解析与S_J差异判定()
+    {
+        // 抽查四大家族代表牌号均可解析
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ZL102-S", out var c1) && c1 == "ZL102-S");
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ZL201-J", out var c2) && c2 == "ZL201-J");
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ZL205A-S", out var c3) && c3 == "ZL205A-S");
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ZL301", out var c4) && c4 == "ZL301");
+        Assert.True(CompositionStandards.TryParseCastingAlloyCode("铸造铝-ZL402-J", out var c5) && c5 == "ZL402-J");
+
+        // ZL102：Fe 0.85 → S 档(≤0.7) 不合格，J 档(≤1.0) 合格
+        var zl102Data = new Dictionary<string, double> { ["Si"] = 11.5, ["Fe"] = 0.85 };
+        Assert.False(CompositionStandardEvaluator.EvaluateCastingAlloy("ZL102-S", zl102Data).IsPass);
+        Assert.True(CompositionStandardEvaluator.EvaluateCastingAlloy("ZL102-J", zl102Data).IsPass);
+
+        // ZL205A-S：含主元素 V 0.05~0.30 与 Fe ≤0.15
+        var zl205Pass = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL205A-S", new Dictionary<string, double>
+        {
+            ["Cu"] = 5.0, ["Mn"] = 0.4, ["Ti"] = 0.20, ["V"] = 0.15, ["Fe"] = 0.14,
+        });
+        Assert.True(zl205Pass.IsPass);
+
+        // ZL402-S：Mn 按表 1 主元素区间 0.2~0.5 判定（0.35 合格，0.10 不合格）
+        var zl402Pass = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL402-S", new Dictionary<string, double>
+        {
+            ["Mg"] = 0.55, ["Zn"] = 5.8, ["Mn"] = 0.35, ["Ti"] = 0.20, ["Fe"] = 0.4,
+        });
+        Assert.True(zl402Pass.IsPass);
+        var zl402Fail = CompositionStandardEvaluator.EvaluateCastingAlloy("ZL402-S", new Dictionary<string, double>
+        {
+            ["Mg"] = 0.55, ["Zn"] = 5.8, ["Mn"] = 0.10, ["Ti"] = 0.20, ["Fe"] = 0.4,
+        });
+        Assert.False(zl402Fail.IsPass);
+        Assert.Contains(zl402Fail.FailedItems, f => f.StartsWith("Mn"));
+    }
 }

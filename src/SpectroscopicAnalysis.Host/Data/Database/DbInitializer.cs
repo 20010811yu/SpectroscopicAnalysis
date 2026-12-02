@@ -233,9 +233,13 @@ public sealed class DbInitializer
         DropSampleNameColumnIfPresent(conn);
         // Analysis_Result 旧结构（MeasuredConc/CorrectedConc 单浓度列）重建为元素级双存列（事务外，原因同上）
         RebuildAnalysisResultIfLegacy(conn);
-        // 记录建表前 Grading_Standard 是否已存在：仅首次建表（新库或旧库升级）写入初始 17 个具体牌号，
-        // 避免用户删除某牌号后重启被重新恢复。
+        // 记录建表前 Grading_Standard 是否已存在及当前库迁移版本（PRAGMA user_version）：
+        // - 新库（!hadGradingStandardTable）：写入全部 51 个初始牌号并置 user_version=1；
+        // - 存量旧库（hadGradingStandardTable && user_version < 1）：仅一次性补齐 GB/T 1173-2013 新增的 34 条，
+        //   绝不复活用户曾删除的旧牌号，完成后置 user_version=1；
+        // - 已迁移库（user_version >= 1）：重启不再补插，任何删除的牌号均不复活。
         var hadGradingStandardTable = TableExists(conn, "Grading_Standard");
+        var userVersion = GetUserVersion(conn);
         using var tx = conn.BeginTransaction();
         foreach (var sql in Scripts)
         {
@@ -250,6 +254,15 @@ public sealed class DbInitializer
             {
                 Repositories.GradingStandardRepository.InsertCore(conn, tx, std, ignoreDuplicate: true);
             }
+            SetUserVersion(conn, tx, 1);
+        }
+        else if (userVersion < 1)
+        {
+            foreach (var std in Correction.CompositionStandards.CreateGb1173SupplementStandards())
+            {
+                Repositories.GradingStandardRepository.InsertCore(conn, tx, std, ignoreDuplicate: true);
+            }
+            SetUserVersion(conn, tx, 1);
         }
         // 存量库迁移：建表脚本对旧库不生效（IF NOT EXISTS），缺失列按表逐个补齐
         AddColumnIfMissing(conn, tx, "SCT_Sample", "AssociatedMethod", "TEXT");
@@ -771,6 +784,23 @@ public sealed class DbInitializer
         p.Value = table;
         cmd.Parameters.Add(p);
         return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
+    }
+
+    /// <summary>读取 SQLite 内建库版本号（PRAGMA user_version，默认 0；用于存量库一次性增量补齐内置标准）。</summary>
+    private static long GetUserVersion(DbConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "PRAGMA user_version;";
+        return Convert.ToInt64(cmd.ExecuteScalar());
+    }
+
+    /// <summary>写入 SQLite 内建库版本号（事务内生效，随事务提交持久化）。</summary>
+    private static void SetUserVersion(DbConnection conn, DbTransaction tx, int version)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = $"PRAGMA user_version = {version};";
+        cmd.ExecuteNonQuery();
     }
 
     /// <summary>列不存在时 ALTER TABLE 补列（幂等；SQLite 仅支持 ADD COLUMN）。</summary>

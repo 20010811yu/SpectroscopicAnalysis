@@ -5,7 +5,7 @@ namespace SpectroscopicAnalysis.Host.Correction;
 /// <summary>
 /// 成分标准判定模块（生产样合格判定；判级标准对照见 docs/上位机任务清单 与 GB/T 标准对照表）：
 /// 运行时标准数据源为 SQLite 表 Grading_Standard（启动加载 + 界面新增/删除即时调用 LoadFrom 刷新）；
-/// CreateInitialStandards() 提供首次建表初始化的 17 个具体牌号及无库单元测试默认快照。
+/// CreateInitialStandards() 提供首次建表初始化的 51 个具体牌号（纯铝 8 + 铸造铝 43）及无库单元测试默认快照。
 /// </summary>
 public static class CompositionStandards
 {
@@ -92,7 +92,7 @@ public static class CompositionStandards
         _snapshot = BuildSnapshot(standards);
     }
 
-    /// <summary>恢复默认 17 个内置具体牌号快照（供无库单元测试重置状态使用）。</summary>
+    /// <summary>恢复默认 51 个内置具体牌号快照（供无库单元测试重置状态使用）。</summary>
     public static void ResetToDefaults() => _snapshot = BuildSnapshot(CreateInitialStandards());
 
     /// <summary>类别 → 判级标准号对照（GB/T 7999 方法标准之外）；新增判定标准时用于默认建议标准号。</summary>
@@ -115,7 +115,45 @@ public static class CompositionStandards
         LimitItem TotalImpurityLimit,
         string StandardCode = "GB/T 1196-2023");
 
-    /// <summary>构造首次建表写入 Grading_Standard 的 17 个具体牌号（纯铝 8 个 + 铸造铝 9 个，不含泛化类别行）。</summary>
+    private static GradingStandard CreateCastingStandard(
+        int order, string code, string displayName, string? alias,
+        double? otherSingle, int otherDec, double total, int totalDec,
+        (string El, double Min, double Max, int Dec)[] mainRanges,
+        (string El, double Max, int Dec)[] impurities,
+        string standardCode = "GB/T 1173")
+    {
+        var dict = new Dictionary<string, ElementStandardSpec>();
+        foreach (var (el, min, max, dec) in mainRanges)
+        {
+            dict[el] = new ElementStandardSpec(min, max, dec);
+        }
+        foreach (var (el, max, dec) in impurities)
+        {
+            // 防御性不覆盖主元素区间（例如 GB/T 1173 表 1 中 ZL402 Mn 为主元素）
+            if (!dict.ContainsKey(el))
+            {
+                dict[el] = new ElementStandardSpec(null, max, dec);
+            }
+        }
+
+        return new GradingStandard
+        {
+            Category = CastingAlloyPrefix,
+            Grade = code,
+            AlloyType = $"{CastingAlloyPrefix}-{code}",
+            DisplayName = displayName,
+            Alias = alias,
+            StandardCode = standardCode,
+            SortOrder = order,
+            OtherSingleMax = otherSingle,
+            OtherSingleDecimals = otherDec,
+            TotalImpurityMax = total,
+            TotalImpurityDecimals = totalDec,
+            ElementLimits = dict,
+        };
+    }
+
+    /// <summary>构造首次建表写入 Grading_Standard 的 51 个具体牌号（纯铝 8 个 + 铸造铝 43 个，不含泛化类别行）。</summary>
     public static IReadOnlyList<GradingStandard> CreateInitialStandards()
     {
         static GradingStandard Raw(
@@ -146,41 +184,8 @@ public static class CompositionStandards
             };
         }
 
-        static GradingStandard Casting(
-            int order, string code, string displayName, string? alias,
-            double otherSingle, int otherDec, double total, int totalDec,
-            (string El, double Min, double Max, int Dec)[] mainRanges,
-            (string El, double Max, int Dec)[] impurities)
+        var list = new List<GradingStandard>
         {
-            var dict = new Dictionary<string, ElementStandardSpec>();
-            foreach (var (el, min, max, dec) in mainRanges)
-            {
-                dict[el] = new ElementStandardSpec(min, max, dec);
-            }
-            foreach (var (el, max, dec) in impurities)
-            {
-                dict[el] = new ElementStandardSpec(null, max, dec);
-            }
-
-            return new GradingStandard
-            {
-                Category = CastingAlloyPrefix,
-                Grade = code,
-                AlloyType = $"{CastingAlloyPrefix}-{code}",
-                DisplayName = displayName,
-                Alias = alias,
-                StandardCode = "GB/T 1173",
-                SortOrder = order,
-                OtherSingleMax = otherSingle,
-                OtherSingleDecimals = otherDec,
-                TotalImpurityMax = total,
-                TotalImpurityDecimals = totalDec,
-                ElementLimits = dict,
-            };
-        }
-
-        return
-        [
             // 纯铝具体牌号 ×8（按纯度从高到低排序，E 系紧随同纯度普通牌号）
             Raw(1, "Al99.85", 99.85, 0.015, 3, 0.15, 2,
                 ("Si", 0.08, 2), ("Fe", 0.12, 2), ("Cu", 0.005, 3), ("Ga", 0.03, 2), ("Mg", 0.02, 2), ("Zn", 0.025, 3), ("V", 0.02, 2), ("Ti", 0.02, 2)),
@@ -199,34 +204,164 @@ public static class CompositionStandards
             Raw(8, "Al99.6E", 99.60, 0.03, 2, 0.40, 2,
                 ("Si", 0.10, 2), ("Fe", 0.30, 2), ("Cu", 0.01, 2), ("Mg", 0.02, 2), ("Zn", 0.04, 2), ("Mn", 0.007, 3)),
 
-            // 铸造铝具体牌号 ×9（ZL101/ZL104 按砂型 -S / 金属型 -J 拆分；ZL101H 带别名 ZL101A）
-            Casting(1, "ZL101-S", "ZL101-S(砂型)", null, 0.05, 2, 0.15, 2,
+            // 铸造铝既有具体牌号 ×9（保留铝锭原有口径：ZL101/ZL104 拆 -S/-J；ZL101H 带别名 ZL101A；ZL201 为砂型）
+            CreateCastingStandard(1, "ZL101-S", "ZL101-S(砂型)", null, 0.05, 2, 0.15, 2,
                 [("Si", 6.50, 7.50, 2), ("Mg", 0.25, 0.45, 2), ("Ti", 0.08, 0.20, 2)],
                 [("Fe", 0.5, 1), ("Mn", 0.35, 2), ("Zn", 0.30, 2), ("Cu", 0.20, 2)]),
-            Casting(2, "ZL101-J", "ZL101-J(金属型)", null, 0.05, 2, 0.15, 2,
+            CreateCastingStandard(2, "ZL101-J", "ZL101-J(金属型)", null, 0.05, 2, 0.15, 2,
                 [("Si", 6.50, 7.50, 2), ("Mg", 0.25, 0.45, 2), ("Ti", 0.08, 0.20, 2)],
                 [("Fe", 0.9, 1), ("Mn", 0.35, 2), ("Zn", 0.30, 2), ("Cu", 0.20, 2)]),
-            Casting(3, "ZL101H", "ZL101H(ZL101A)", "ZL101A", 0.05, 2, 0.15, 2,
+            CreateCastingStandard(3, "ZL101H", "ZL101H(ZL101A)", "ZL101A", 0.05, 2, 0.15, 2,
                 [("Si", 6.50, 7.50, 2), ("Mg", 0.25, 0.45, 2), ("Ti", 0.08, 0.20, 2)],
                 [("Fe", 0.2, 1), ("Mn", 0.10, 2), ("Zn", 0.10, 2), ("Cu", 0.20, 2)]),
-            Casting(4, "AlSi7Mg", "AlSi7Mg", null, 0.03, 2, 0.10, 2,
+            CreateCastingStandard(4, "AlSi7Mg", "AlSi7Mg", null, 0.03, 2, 0.10, 2,
                 [("Si", 6.50, 7.50, 2), ("Mg", 0.25, 0.45, 2), ("Ti", 0.08, 0.20, 2)],
                 [("Fe", 0.18, 2), ("Mn", 0.10, 2), ("Zn", 0.07, 2), ("Cu", 0.05, 2)]),
-            Casting(5, "AlSi7MgE", "AlSi7MgE", null, 0.01, 2, 0.03, 2,
+            CreateCastingStandard(5, "AlSi7MgE", "AlSi7MgE", null, 0.01, 2, 0.03, 2,
                 [("Si", 7.0, 7.5, 1), ("Mg", 0.3, 0.4, 1)],
                 [("Fe", 0.15, 2), ("Mn", 0.015, 3), ("Zn", 0.07, 2), ("Cu", 0.01, 2), ("Ti", 0.01, 2)]),
-            Casting(6, "AlSi10Mg", "AlSi10Mg", null, 0.05, 2, 0.15, 2,
+            CreateCastingStandard(6, "AlSi10Mg", "AlSi10Mg", null, 0.05, 2, 0.15, 2,
                 [("Si", 9.00, 11.00, 2), ("Mg", 0.20, 0.50, 2), ("Mn", 0.001, 0.40, 3)],
                 [("Fe", 0.50, 2), ("Zn", 0.10, 2), ("Cu", 0.05, 2), ("Ti", 0.15, 2)]),
-            Casting(7, "ZL104-S", "ZL104-S(砂型)", null, 0.05, 2, 0.15, 2,
+            CreateCastingStandard(7, "ZL104-S", "ZL104-S(砂型)", null, 0.05, 2, 0.15, 2,
                 [("Si", 8.00, 10.50, 2), ("Mg", 0.17, 0.35, 2), ("Mn", 0.2, 0.5, 1)],
                 [("Fe", 0.6, 1), ("Zn", 0.25, 2), ("Cu", 0.1, 1)]),
-            Casting(8, "ZL104-J", "ZL104-J(金属型)", null, 0.05, 2, 0.15, 2,
+            CreateCastingStandard(8, "ZL104-J", "ZL104-J(金属型)", null, 0.05, 2, 0.15, 2,
                 [("Si", 8.00, 10.50, 2), ("Mg", 0.17, 0.35, 2), ("Mn", 0.2, 0.5, 1)],
                 [("Fe", 0.9, 1), ("Zn", 0.25, 2), ("Cu", 0.1, 1)]),
-            Casting(9, "ZL201", "ZL201", null, 0.05, 2, 0.15, 2,
+            CreateCastingStandard(9, "ZL201", "ZL201", null, 0.05, 2, 0.15, 2,
                 [("Ti", 0.15, 0.35, 2), ("Mn", 0.6, 1.0, 1), ("Cu", 4.5, 5.3, 1)],
                 [("Fe", 0.25, 2), ("Zn", 0.2, 1), ("Mg", 0.05, 2), ("Si", 0.3, 1)]),
+        };
+        list.AddRange(CreateGb1173SupplementStandards());
+        return list;
+    }
+
+    /// <summary>
+    /// 按现行国标 GB/T 1173-2013（表1/表2）补齐的 34 条铸造铝合金标准（对应缺失的 24 个国标代号 + ZL201-J）：
+    /// 砂型(S)/金属型(J) 任一指标（Fe 或杂质总和）不同者拆分为 -S/-J，S=J 一致或单工艺保持单行；
+    /// 仅覆盖 9 元素（Si/Fe/Cu/Mg/Zn/Mn/Ti/V/Ga）范围内的主元素与杂质上限及表2杂质总和。
+    /// 供新库初始化与存量库 user_version 0→1 一次性幂等迁移共用。
+    /// </summary>
+    public static IReadOnlyList<GradingStandard> CreateGb1173SupplementStandards()
+    {
+        static GradingStandard Gb(
+            int order, string code, string displayName, double total, int totalDec,
+            (string El, double Min, double Max, int Dec)[] mainRanges,
+            (string El, double Max, int Dec)[] impurities) =>
+            CreateCastingStandard(order, code, displayName, null, null, 2, total, totalDec, mainRanges, impurities, "GB/T 1173-2013");
+
+        return
+        [
+            // ---- Al-Si 合金（缺失 13 代号 → 18 行）----
+            Gb(10, "ZL102-S", "ZL102-S(砂型)", 2.0, 1,
+                [("Si", 10.0, 13.0, 1)],
+                [("Fe", 0.7, 1), ("Cu", 0.30, 2), ("Mg", 0.10, 2), ("Zn", 0.1, 1), ("Mn", 0.5, 1), ("Ti", 0.2, 1)]),
+            Gb(11, "ZL102-J", "ZL102-J(金属型)", 2.2, 1,
+                [("Si", 10.0, 13.0, 1)],
+                [("Fe", 1.0, 1), ("Cu", 0.30, 2), ("Mg", 0.10, 2), ("Zn", 0.1, 1), ("Mn", 0.5, 1), ("Ti", 0.2, 1)]),
+            Gb(12, "ZL105-S", "ZL105-S(砂型)", 1.1, 1,
+                [("Si", 4.5, 5.5, 1), ("Cu", 1.0, 1.5, 1), ("Mg", 0.4, 0.6, 1)],
+                [("Fe", 0.6, 1), ("Zn", 0.3, 1), ("Mn", 0.5, 1)]),
+            Gb(13, "ZL105-J", "ZL105-J(金属型)", 1.4, 1,
+                [("Si", 4.5, 5.5, 1), ("Cu", 1.0, 1.5, 1), ("Mg", 0.4, 0.6, 1)],
+                [("Fe", 1.0, 1), ("Zn", 0.3, 1), ("Mn", 0.5, 1)]),
+            Gb(14, "ZL105A", "ZL105A", 0.5, 1,
+                [("Si", 4.5, 5.5, 1), ("Cu", 1.0, 1.5, 1), ("Mg", 0.4, 0.55, 2)],
+                [("Fe", 0.2, 1), ("Zn", 0.1, 1), ("Mn", 0.1, 1)]),
+            Gb(15, "ZL106-S", "ZL106-S(砂型)", 0.9, 1,
+                [("Si", 7.5, 8.5, 1), ("Cu", 1.0, 1.5, 1), ("Mg", 0.3, 0.5, 1), ("Mn", 0.3, 0.5, 1), ("Ti", 0.10, 0.25, 2)],
+                [("Fe", 0.6, 1), ("Zn", 0.2, 1)]),
+            Gb(16, "ZL106-J", "ZL106-J(金属型)", 1.0, 1,
+                [("Si", 7.5, 8.5, 1), ("Cu", 1.0, 1.5, 1), ("Mg", 0.3, 0.5, 1), ("Mn", 0.3, 0.5, 1), ("Ti", 0.10, 0.25, 2)],
+                [("Fe", 0.8, 1), ("Zn", 0.2, 1)]),
+            Gb(17, "ZL107-S", "ZL107-S(砂型)", 1.0, 1,
+                [("Si", 6.5, 7.5, 1), ("Cu", 3.5, 4.5, 1)],
+                [("Fe", 0.5, 1), ("Mg", 0.1, 1), ("Zn", 0.3, 1), ("Mn", 0.5, 1)]),
+            Gb(18, "ZL107-J", "ZL107-J(金属型)", 1.2, 1,
+                [("Si", 6.5, 7.5, 1), ("Cu", 3.5, 4.5, 1)],
+                [("Fe", 0.6, 1), ("Mg", 0.1, 1), ("Zn", 0.3, 1), ("Mn", 0.5, 1)]),
+            Gb(19, "ZL108", "ZL108(金属型)", 1.2, 1,
+                [("Si", 11.0, 13.0, 1), ("Cu", 1.0, 2.0, 1), ("Mg", 0.4, 1.0, 1), ("Mn", 0.3, 0.9, 1)],
+                [("Fe", 0.7, 1), ("Zn", 0.2, 1), ("Ti", 0.20, 2)]),
+            Gb(20, "ZL109", "ZL109(金属型)", 1.2, 1,
+                [("Si", 11.0, 13.0, 1), ("Cu", 0.5, 1.5, 1), ("Mg", 0.8, 1.3, 1)],
+                [("Fe", 0.7, 1), ("Zn", 0.2, 1), ("Mn", 0.2, 1), ("Ti", 0.20, 2)]),
+            Gb(21, "ZL110", "ZL110(金属型)", 2.7, 1,
+                [("Si", 4.0, 6.0, 1), ("Cu", 5.0, 8.0, 1), ("Mg", 0.2, 0.5, 1)],
+                [("Fe", 0.8, 1), ("Zn", 0.6, 1), ("Mn", 0.5, 1)]),
+            Gb(22, "ZL111", "ZL111", 1.2, 1,
+                [("Si", 8.0, 10.0, 1), ("Cu", 1.3, 1.8, 1), ("Mg", 0.4, 0.6, 1), ("Mn", 0.10, 0.35, 2), ("Ti", 0.10, 0.35, 2)],
+                [("Fe", 0.4, 1), ("Zn", 0.1, 1)]),
+            Gb(23, "ZL114A", "ZL114A", 0.75, 2,
+                [("Si", 6.5, 7.5, 1), ("Mg", 0.45, 0.75, 2), ("Ti", 0.10, 0.20, 2)],
+                [("Fe", 0.2, 1), ("Cu", 0.2, 1), ("Zn", 0.1, 1), ("Mn", 0.1, 1)]),
+            Gb(24, "ZL115", "ZL115", 1.0, 1,
+                [("Si", 4.8, 6.2, 1), ("Mg", 0.4, 0.65, 2), ("Zn", 1.2, 1.8, 1)],
+                [("Fe", 0.3, 1), ("Cu", 0.1, 1), ("Mn", 0.1, 1)]),
+            Gb(25, "ZL116", "ZL116", 1.0, 1,
+                [("Si", 6.5, 8.5, 1), ("Mg", 0.35, 0.55, 2), ("Ti", 0.10, 0.30, 2)],
+                [("Fe", 0.60, 2), ("Cu", 0.3, 1), ("Zn", 0.3, 1), ("Mn", 0.1, 1)]),
+            Gb(26, "ZL118-S", "ZL118-S(砂型)", 1.0, 1,
+                [("Si", 6.0, 8.0, 1), ("Cu", 1.3, 1.8, 1), ("Mg", 0.2, 0.5, 1), ("Mn", 0.1, 0.3, 1), ("Ti", 0.10, 0.25, 2)],
+                [("Fe", 0.3, 1), ("Zn", 0.1, 1)]),
+            Gb(27, "ZL118-J", "ZL118-J(金属型)", 1.5, 1,
+                [("Si", 6.0, 8.0, 1), ("Cu", 1.3, 1.8, 1), ("Mg", 0.2, 0.5, 1), ("Mn", 0.1, 0.3, 1), ("Ti", 0.10, 0.25, 2)],
+                [("Fe", 0.3, 1), ("Zn", 0.1, 1)]),
+
+            // ---- Al-Cu 合金（补 ZL201-J + 缺失 6 代号 → 9 行）----
+            Gb(28, "ZL201-J", "ZL201-J(金属型)", 1.0, 1,
+                [("Cu", 4.5, 5.3, 1), ("Mn", 0.6, 1.0, 1), ("Ti", 0.15, 0.35, 2)],
+                [("Fe", 0.3, 1), ("Si", 0.3, 1), ("Mg", 0.05, 2), ("Zn", 0.2, 1)]),
+            Gb(29, "ZL201A", "ZL201A(砂型)", 0.4, 1,
+                [("Cu", 4.8, 5.3, 1), ("Mn", 0.6, 1.0, 1), ("Ti", 0.15, 0.35, 2)],
+                [("Fe", 0.15, 2), ("Si", 0.1, 1), ("Mg", 0.05, 2), ("Zn", 0.1, 1)]),
+            Gb(30, "ZL202-S", "ZL202-S(砂型)", 2.8, 1,
+                [("Cu", 9.0, 11.0, 1)],
+                [("Fe", 1.0, 1), ("Si", 1.2, 1), ("Mg", 0.3, 1), ("Zn", 0.8, 1), ("Mn", 0.5, 1)]),
+            Gb(31, "ZL202-J", "ZL202-J(金属型)", 3.0, 1,
+                [("Cu", 9.0, 11.0, 1)],
+                [("Fe", 1.2, 1), ("Si", 1.2, 1), ("Mg", 0.3, 1), ("Zn", 0.8, 1), ("Mn", 0.5, 1)]),
+            Gb(32, "ZL203", "ZL203", 2.1, 1,
+                [("Cu", 4.0, 5.0, 1)],
+                [("Fe", 0.8, 1), ("Si", 1.2, 1), ("Mg", 0.05, 2), ("Zn", 0.25, 2), ("Mn", 0.1, 1), ("Ti", 0.2, 1)]),
+            Gb(33, "ZL204A", "ZL204A", 0.4, 1,
+                [("Cu", 4.6, 5.3, 1), ("Mn", 0.6, 0.9, 1), ("Ti", 0.15, 0.35, 2)],
+                [("Fe", 0.12, 2), ("Si", 0.06, 2), ("Mg", 0.05, 2), ("Zn", 0.1, 1)]),
+            Gb(34, "ZL205A-S", "ZL205A-S(砂型)", 0.3, 1,
+                [("Cu", 4.6, 5.3, 1), ("Mn", 0.3, 0.5, 1), ("Ti", 0.15, 0.35, 2), ("V", 0.05, 0.3, 2)],
+                [("Fe", 0.15, 2), ("Si", 0.06, 2), ("Mg", 0.05, 2)]),
+            Gb(35, "ZL205A-J", "ZL205A-J(金属型)", 0.3, 1,
+                [("Cu", 4.6, 5.3, 1), ("Mn", 0.3, 0.5, 1), ("Ti", 0.15, 0.35, 2), ("V", 0.05, 0.3, 2)],
+                [("Fe", 0.16, 2), ("Si", 0.06, 2), ("Mg", 0.05, 2)]),
+            Gb(36, "ZL207", "ZL207", 0.8, 1,
+                [("Si", 1.6, 2.0, 1), ("Cu", 3.0, 3.4, 1), ("Mg", 0.15, 0.25, 2), ("Mn", 0.9, 1.2, 1)],
+                [("Fe", 0.6, 1), ("Zn", 0.2, 1)]),
+
+            // ---- Al-Mg 合金（缺失 3 代号 → 3 行）----
+            Gb(37, "ZL301", "ZL301", 1.0, 1,
+                [("Mg", 9.5, 11.0, 1)],
+                [("Fe", 0.3, 1), ("Si", 0.3, 1), ("Cu", 0.1, 1), ("Zn", 0.15, 2), ("Mn", 0.15, 2), ("Ti", 0.15, 2)]),
+            Gb(38, "ZL303", "ZL303", 0.7, 1,
+                [("Si", 0.8, 1.3, 1), ("Mg", 4.5, 5.5, 1), ("Mn", 0.1, 0.4, 1)],
+                [("Fe", 0.5, 1), ("Cu", 0.1, 1), ("Zn", 0.2, 1), ("Ti", 0.2, 1)]),
+            Gb(39, "ZL305", "ZL305(砂型)", 0.9, 1,
+                [("Mg", 7.5, 9.0, 1), ("Zn", 1.0, 1.5, 1), ("Ti", 0.10, 0.20, 2)],
+                [("Fe", 0.3, 1), ("Si", 0.2, 1), ("Cu", 0.1, 1), ("Mn", 0.1, 1)]),
+
+            // ---- Al-Zn 合金（缺失 2 代号 → 4 行）----
+            Gb(40, "ZL401-S", "ZL401-S(砂型)", 1.8, 1,
+                [("Si", 6.0, 8.0, 1), ("Mg", 0.1, 0.3, 1), ("Zn", 9.0, 13.0, 1)],
+                [("Fe", 0.7, 1), ("Cu", 0.6, 1), ("Mn", 0.5, 1)]),
+            Gb(41, "ZL401-J", "ZL401-J(金属型)", 2.0, 1,
+                [("Si", 6.0, 8.0, 1), ("Mg", 0.1, 0.3, 1), ("Zn", 9.0, 13.0, 1)],
+                [("Fe", 1.2, 1), ("Cu", 0.6, 1), ("Mn", 0.5, 1)]),
+            Gb(42, "ZL402-S", "ZL402-S(砂型)", 1.35, 2,
+                [("Mg", 0.5, 0.65, 2), ("Zn", 5.0, 6.5, 1), ("Mn", 0.2, 0.5, 1), ("Ti", 0.15, 0.25, 2)],
+                [("Fe", 0.5, 1), ("Si", 0.3, 1), ("Cu", 0.25, 2)]),
+            Gb(43, "ZL402-J", "ZL402-J(金属型)", 1.65, 2,
+                [("Mg", 0.5, 0.65, 2), ("Zn", 5.0, 6.5, 1), ("Mn", 0.2, 0.5, 1), ("Ti", 0.15, 0.25, 2)],
+                [("Fe", 0.8, 1), ("Si", 0.3, 1), ("Cu", 0.25, 2)]),
         ];
     }
 

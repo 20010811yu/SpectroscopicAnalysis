@@ -302,7 +302,7 @@ public sealed class SamplesTableSwitchTests
             Assert.True(vm.IsGradingStandardTable);
             Assert.Equal("判定标准（Grading_Standard）", vm.ActiveTableDisplay);
             Assert.Contains("判定标准", vm.SearchHint);
-            Assert.Equal(17, vm.TotalCount);
+            Assert.Equal(51, vm.TotalCount);
             Assert.Equal(15, vm.GradingStandardRows.Count);   // 每页 15 行
 
             // 搜索过滤
@@ -325,7 +325,7 @@ public sealed class SamplesTableSwitchTests
                 await form.ConfirmCommand.ExecuteAsync(null);
             };
             await vm.OpenAddGradingStandardCommand.ExecuteAsync(null);
-            Assert.Equal(18, vm.TotalCount);
+            Assert.Equal(52, vm.TotalCount);
             Assert.True(SpectroscopicAnalysis.Host.Correction.StandardGradeLookup.TryGetElementLimit("变形铝-6061-T6", "Mg", out var mgLimit));
             Assert.Equal(0.80, mgLimit.Min);
             Assert.Equal(1.20, mgLimit.Max);
@@ -336,7 +336,7 @@ public sealed class SamplesTableSwitchTests
             var addedRow = Assert.Single(vm.GradingStandardRows);
             await vm.DeleteGradingStandardCommand.ExecuteAsync(addedRow);
             Assert.False(SpectroscopicAnalysis.Host.Correction.StandardGradeLookup.TryGetElementLimit("变形铝-6061-T6", "Mg", out _));
-            Assert.Equal(17, grading.Count());
+            Assert.Equal(51, grading.Count());
         }
         finally
         {

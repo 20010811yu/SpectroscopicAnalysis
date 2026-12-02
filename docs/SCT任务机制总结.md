@@ -4,24 +4,25 @@
 
 ## 一、样品注册（`src/SpectroscopicAnalysis.Host/SampleManager/SampleRegistrationService.cs`）
 
+- **牌号复用（生产样/检查样/类型标准化样）**：注册表单（`RegisterSampleDialogWindow.xaml` / `SampleRegisterFormViewModel.cs`）三类样品共用「铝锭类型（纯铝/铸造铝/变形铝）+ 牌号」二级联动下拉（数据源 `CompositionStandards.GradeChoicesFor`），必选并自动合成 `"类别-牌号"` 写入 `AlloyType`；服务端 `ValidateForm` 统一校验必填与铸造铝代号合法性；标准化样（`SettingUp`）不关联牌号（数据库触发器 `trg_SCT_Sample_AlloyType_Allowed` / `_Update` 强制拦截，存量升级自动移除旧版 `TypeStdOnly` 触发器）。
 - **初始厚度非必填**：填了须 >0 且 > 最小厚度；留空合法。SCT 样必填架位、最小厚度、最大使用次数。
 - **已填初始厚度** → `CurrentThickness = InitialThickness`，状态 `Normal`、激活。
 - **未填初始厚度** → 存 **0 哨兵**（展示显示 "—"），状态置 `NeedMeasure`、不激活，并**自动入队 HeightMeasure 测高任务**（reason 用专用前缀 `ReasonRegistrationMeasure`，定义于 `SctStrategy/SctTask.cs:28`）。
-- **孪生样品**：检查样兼任类型标准化样时同批创建 `-T` 后缀孪生档案（常量 `TwinIdSuffix`），同架位、`PairSampleId` 互指，合金只落在孪生上（数据库触发器约束）；孪生复制主样状态（未填厚度同样 NeedMeasure）。
+- **孪生样品**：检查样兼任类型标准化样时同批创建 `-T` 后缀孪生档案（常量 `TwinIdSuffix`），同架位、`PairSampleId` 互指，检查样本体与孪生档案**共同写入选定牌号**；孪生复制主样状态（未填厚度同样 NeedMeasure）。
 
 ## 二、测高触发（`src/SpectroscopicAnalysis.Host/SctStrategy/SctStrategyEngine.cs`）
 
 三条触发路径均置 NeedMeasure 并入队测高：
 
 1. **注册未填初始厚度**（注册时）；
-2. **阈值联动**：分析完成后（`CheckUsageThreshold`，:920-947）`Normal` 样 `UsageCount >= MaxUsageCount` → 置 NeedMeasure + 停用 + Warning 日志 + 自动入队测高（同类型同目标去重兜底）；
+2. **阈值联动**：分析完成后（`CheckUsageThreshold`，:950-977）`Normal` 样 `UsageCount >= MaxUsageCount` → 置 NeedMeasure + 停用 + Warning 日志 + 自动入队测高（同类型同目标去重兜底）；
 3. **孪生联动**：主样达阈值后孪生同步置 NeedMeasure，**各自独立入队**，各自经 `NotifyHeightMeasured` 闭环。
 
 选样时 NeedMeasure 样仅作兜底候选（Normal 优先），执行前由编排器强制前置测高。
 
 ## 三、测高执行与结果处理（`src/SpectroscopicAnalysis.Host/Workflow/WorkflowOrchestrator.cs`）
 
-- **执行**（:751-777）：机器人 `MeasureHeightAsync` → 回读厚度（未回读抛异常）→ `NotifyHeightMeasured` 回喂引擎。
+- **执行**（:814-840）：机器人 `MeasureHeightAsync` → 回读厚度（未回读抛异常）→ `NotifyHeightMeasured` 回喂引擎。
 - **首测回填**：`InitialThickness <= 0`（0 哨兵）时首测高度**同时作为初始厚度与当前厚度**（引擎 :557-561），状态恢复 `Normal`、激活、刷 LastHeightCheckTime。
 - **过薄判定**：测得厚度 < `MinThickness` → `Disabled` + 停用 + 报警 `SctThicknessBelowMinimum`（"请更换"）；无自动恢复，仅测高合格路径可恢复 Normal。
 - **守卫**：阈值重判仅对 Normal 样判定，NeedMeasure 样不会被误禁/误恢复。
@@ -74,14 +75,16 @@ MeasuringHeight 仅测高链经过，UpdatingCoeff 仅标准化链；主任务�
 
 候选池：`SettingUp` 类型 + Normal/IsActive（NeedMeasure 样兜底，执行前强制先测高）。
 
-### 检查样插入
+### 检查样插入与牌号匹配（`SelectControlSample`，`SctStrategyEngine.cs:843-873`）
 
 | 配置项 | 说明 | 用法 |
 |---|---|---|
 | `ControlInsertMode` = `ByCount` / `ByTime` | 插入时机二选一 | 生产过程中周期性插入检查样验证漂移 |
 | `ControlInsertCount`（默认 15） | 按数量：每 N 个生产样插入一次 | 与产线节奏匹配 |
 | `ControlInsertMinutes`（默认 60） | 按时间：每 N 分钟插入一次 | 与时间间隔匹配 |
-| `ControlRotationEnabled`（默认开） | **多块轮换**：多块检查样按"上次使用时间最早优先"轮流上岗 | 磨损均匀分摊、延长整体寿命；关闭则固定用一块直到不可用才换下一块 |
+| `ControlRotationEnabled`（默认开） | **多块轮换**：同牌号多块检查样按"上次使用时间最早优先"轮流上岗 | 磨损均匀分摊、延长整体寿命；关闭则固定用一块直到不可用才换下一块 |
+
+- **按牌号匹配**：当前生产牌号已知时，`SelectControlSample` 仅选取 `AlloyType` 精确匹配的检查样（混用时同步筛选同牌号 `TypeStd`）；无匹配牌号检查样时上报告警 `5101` 并记失败日志；牌号未知（首个生产任务尚未确定）时兜底全局轮换。前置测高不合格换样（`SelectSampleForTask`）亦透传牌号，确保同牌号替换。
 
 ### 检查样超差判定与闭环
 
@@ -112,9 +115,9 @@ UI 入口：顶栏模式按钮（`MainViewModel.SetModeCommand`，启动默认�
 
 ### 检查样与类型标准化样混用 `ControlTypeStdMixed`（默认关）
 
-- **关闭（默认）**：两类样品类型互斥——ControlCheck 只选 Control 样、TypeStandardize 只选匹配合金的 TypeStd 样；跨类型手动/自动下发被拒（错误码 5105）；未混用时 TypeStd 选择排除控制样孪生（`-T` 孪生档案按检查样对待）。
-- **勾选后**：两类样品可互相承担对方任务——自动选样在"使用次数最少"的同一候选池中选取，次数并列时优先本类型；任务完成计时按任务用途归属（控制检查刷检查计时、类型标准化刷类型标准化期限），不随样品档案类型漂移。
-- 典型用法：检查样存量少、且部分类型标准化样可兼顾检查职能时开启，减少"无可用样品"报警（5101/5103）。
+- **关闭（默认）**：两类样品类型互斥——`ControlCheck` 只选同牌号 `Control` 样、`TypeStandardize` 只选同牌号 `TypeStd` 样；跨类型手动/自动下发被拒（错误码 5105）；未混用时 `TypeStd` 选择排除控制样孪生（`-T` 孪生档案按检查样对待）。
+- **勾选后**：两类样品在**同牌号候选池**内可互相承担对方任务（`SelectControlSample` `:843-873`、`SelectTypeStdSample` `:879-893` 与编排器 `CheckAlloySwitchBeforeDequeue` `:502-589` 均按牌号精确过滤）——自动选样在"使用次数最少"的同牌号候选池中选取，次数并列时优先本类型；任务完成计时按任务用途归属（控制检查刷检查计时、类型标准化刷类型标准化期限），不随样品档案类型漂移。
+- 典型用法：某牌号检查样或类型标准化样存量少、且另一类同牌号标样可兼顾职能时开启，减少"无可用样品"报警（5101/5103）。
 
 ## 总结
 

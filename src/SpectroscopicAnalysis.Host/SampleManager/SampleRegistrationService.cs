@@ -48,8 +48,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         var type = form.SampleType;
         var sample = type == SampleType.Production ? null : BuildSample(form);
         var productionSample = type == SampleType.Production ? BuildProductionSample(form) : null;
-        // 检查样兼任类型标准化样：同批构造 TypeStd 孪生档案（编号 -T 后缀、同架位、互指 PairSampleId；
-        // 合金只落在孪生上——触发器约束合金仅 TypeStd 可关联）
+        // 检查样兼任类型标准化样：同批构造 TypeStd 孪生档案（编号 -T 后缀、同架位、同牌号、互指 PairSampleId）
         SctSample? twinSample = null;
         if (sample is not null && type == SampleType.Control && form.RegisterAsTypeStdTwin)
         {
@@ -58,7 +57,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
             {
                 SampleId = twinId,
                 SampleType = SampleType.TypeStd,
-                AlloyType = string.IsNullOrWhiteSpace(form.AlloyType) ? null : form.AlloyType.Trim(),
+                AlloyType = sample.AlloyType,
                 RackPosition = sample.RackPosition,
                 InitialThickness = sample.InitialThickness,
                 CurrentThickness = sample.CurrentThickness,
@@ -71,7 +70,6 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
                 CreatedTime = DateTime.Now,
                 PairSampleId = sample.SampleId,
             };
-            sample.AlloyType = null;    // 检查样本体不关联合金（触发器 trg_SCT_Sample_AlloyType_TypeStdOnly）
             sample.PairSampleId = twinId;
         }
 
@@ -190,15 +188,10 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
             {
                 return "请选择分析方法";
             }
-            if (string.IsNullOrWhiteSpace(form.AlloyType))
+            var alloyError = ValidateAlloyGrade(form.AlloyType);
+            if (alloyError is not null)
             {
-                return "请选择牌号";
-            }
-            // 铸造铝防御校验：AlloyType 以"铸造铝"开头时必须能解析出已录入标准的合金代号（判级按代号匹配）
-            if (form.AlloyType.TrimStart().StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)
-                && !Correction.CompositionStandards.TryParseCastingAlloyCode(form.AlloyType.TrimStart(), out _))
-            {
-                return "铸造铝合金代号无法识别（已录入：ZL101/ZL101H/AlSi7Mg/AlSi7MgE/AlSi10Mg/ZL104/ZL201）";
+                return alloyError;
             }
             if (string.IsNullOrWhiteSpace(form.RackPosition))
             {
@@ -230,21 +223,29 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         {
             return "最大使用次数必须为不小于 1 的整数";
         }
-        // 合金约束：类型标准化样必填合金（数据库触发器兜底，此处前置校验）；生产样合金已在上分支校验必填
-        if (form.SampleType == SampleType.TypeStd && string.IsNullOrWhiteSpace(form.AlloyType))
+        // 牌号约束：检查样与类型标准化样复用生产样牌号体系（必填，数据库触发器放行 Control/TypeStd）；标准化样不关联牌号
+        if (form.SampleType is SampleType.Control or SampleType.TypeStd)
         {
-            return "类型标准化样必须填写关联合金";
+            return ValidateAlloyGrade(form.AlloyType);
         }
-        // 检查样兼任类型标准化样：孪生档案需合金（数据库触发器兜底，此处前置校验）
-        if (form.SampleType == SampleType.Control && form.RegisterAsTypeStdTwin && string.IsNullOrWhiteSpace(form.AlloyType))
+        if (!string.IsNullOrWhiteSpace(form.AlloyType))
         {
-            return "兼任类型标准化样必须填写合金";
+            return "仅生产样/检查样/类型标准化样可关联牌号，标准化样请留空";
         }
-        var allowAlloy = form.SampleType == SampleType.TypeStd
-            || (form.SampleType == SampleType.Control && form.RegisterAsTypeStdTwin);
-        if (!allowAlloy && form.SampleType != SampleType.Production && !string.IsNullOrWhiteSpace(form.AlloyType))
+        return null;
+    }
+
+    /// <summary>牌号必填与铸造铝代号防御校验（生产样/检查样/类型标准化样共用）。</summary>
+    private static string? ValidateAlloyGrade(string? alloyType)
+    {
+        if (string.IsNullOrWhiteSpace(alloyType))
         {
-            return "仅类型标准化样/生产样可关联合金，控样/检查样请留空合金";
+            return "请选择牌号";
+        }
+        if (alloyType.TrimStart().StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)
+            && !Correction.CompositionStandards.TryParseCastingAlloyCode(alloyType.TrimStart(), out _))
+        {
+            return "铸造铝合金代号无法识别（已录入：ZL101/ZL101H/AlSi7Mg/AlSi7MgE/AlSi10Mg/ZL104/ZL201）";
         }
         return null;
     }

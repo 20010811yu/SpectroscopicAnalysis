@@ -629,4 +629,37 @@ public sealed class WorkflowOrchestratorTests
         Assert.Contains(_logs.Store, l => l.OperationType == "TypeStandardize" && l.SampleId == "TYP-3003"
             && (l.TriggerReason ?? string.Empty).Contains("号牌切换") && l.ResultStatus == "Success");
     }
+
+    [Fact]
+    public async Task 混用开启_合金切换无TypeStd时选用同牌号检查样前置类型标准化()
+    {
+        _policy.Current.ControlTypeStdMixed = true;
+        _production.Store.Add(new ProductionSample
+        {
+            SampleId = "P-MIX", SampleType = "Production",
+            AlloyType = "纯铝-Al99.70", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
+        });
+        var otherControl = MakeSample("CTL-OTHER", type: SampleType.Control);
+        otherControl.AlloyType = "铸造铝-ZL101-S";
+        var matchControl = MakeSample("CTL-MATCH", type: SampleType.Control);
+        matchControl.AlloyType = "纯铝-Al99.70";
+        _samples.Store.Add(otherControl);
+        _samples.Store.Add(matchControl);
+
+        var engine = new SctStrategyEngine(_policy, _samples, _logs, _errors);
+        var orchestrator = new WorkflowOrchestrator(
+            engine, _gateway, _gateway, _gateway, _gateway, _logs, _samples, _production, _errors, new SystemLogCollector(),
+            new SampleDataChangeNotifier(), FastOptions(), _policy);
+        engine.SubmitTask(SctTaskType.Production, "P-MIX", "样品注册自动入队");
+
+        await orchestrator.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => _production.GetResults("P-MIX").Any());
+        await orchestrator.StopAsync(CancellationToken.None);
+
+        // 混用开启且无 TypeStd 时，应选用同牌号检查样 CTL-MATCH（忽略不同牌号 CTL-OTHER）先做类型标准化
+        var cycles = _gateway.SentCycles.Select(c => (c.SampleId, c.IdCycle)).ToList();
+        Assert.Equal(2, cycles.Count);
+        Assert.Equal(("CTL-MATCH", 2), cycles[0]);
+        Assert.Equal(("P-MIX", 1), cycles[1]);
+    }
 }

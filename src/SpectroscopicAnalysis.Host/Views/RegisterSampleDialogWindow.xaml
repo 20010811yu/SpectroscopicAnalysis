@@ -32,11 +32,25 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <!-- 行级显隐：生产样仅分析方法组；控样/检查样/类型标准样共用架位/厚度组；关联合金仅类型标准样 -->
+        <!-- 行级显隐：生产样仅分析方法组；生产样/检查样/类型标准样共用铝锭类型+牌号组；控样/检查样/类型标准样共用架位/厚度组 -->
         <Style x:Key="ProductionRow" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SampleType}" Value="Production">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="AlloyRow" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SampleType}" Value="Production">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SampleType}" Value="Control">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SampleType}" Value="TypeStd">
                     <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger>
             </Style.Triggers>
@@ -50,14 +64,6 @@
                 <DataTrigger Binding="{Binding SampleType}" Value="Control">
                     <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger>
-                <DataTrigger Binding="{Binding SampleType}" Value="TypeStd">
-                    <Setter Property="Visibility" Value="Visible" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="TypeStdRow" TargetType="FrameworkElement">
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers>
                 <DataTrigger Binding="{Binding SampleType}" Value="TypeStd">
                     <Setter Property="Visibility" Value="Visible" />
                 </DataTrigger>
@@ -116,8 +122,8 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 生产样：铝锭类型（必选；纯铝/铸造铝/变形铝，驱动牌号下拉联动） -->
-                <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ProductionRow}">
+                <!-- 生产样/检查样/类型标准化样：铝锭类型（必选；纯铝/铸造铝/变形铝，驱动牌号下拉联动） -->
+                <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource AlloyRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
@@ -129,8 +135,8 @@
                                   SelectedItem="{Binding SelectedIngotCategory}" />
                     </Grid>
                 </StackPanel>
-                <!-- 生产样：牌号（随铝锭类别联动；选定后 AlloyType 合成"类别-牌号"，判级按前缀匹配） -->
-                <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ProductionRow}">
+                <!-- 生产样/检查样/类型标准化样：牌号（随铝锭类别联动；选定后 AlloyType 合成"类别-牌号"，判级与标样调度精确匹配） -->
+                <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource AlloyRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
@@ -209,35 +215,10 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 仅类型标准样：关联合金 -->
-                <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource TypeStdRow}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="关联合金*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                            <TextBox Text="{Binding AlloyType, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Text="{Binding AlloyTypeError}" Style="{StaticResource FieldError}" />
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-                <!-- 仅检查样：兼任类型标准化样（勾选后合金必填，同事务创建孪生档案） -->
+                <!-- 仅检查样：兼任类型标准化样（勾选后同事务创建孪生档案，与检查样本体共用同架位、同牌号） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ControlRow}">
-                    <CheckBox Content="兼任类型标准化样（同一物理样品，将同时创建孪生档案：编号 -T 后缀、同架位，合金必填）"
+                    <CheckBox Content="兼任类型标准化样（同一物理样品，将同时创建孪生档案：编号 -T 后缀、同架位、同牌号）"
                               IsChecked="{Binding RegisterAsTypeStdTwin}" />
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="关联合金*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                            <TextBox Text="{Binding AlloyType, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBlock Text="{Binding AlloyTypeError}" Style="{StaticResource FieldError}" />
-                        </StackPanel>
-                    </Grid>
                 </StackPanel>
             </StackPanel>
 

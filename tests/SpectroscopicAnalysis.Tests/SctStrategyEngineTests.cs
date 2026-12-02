@@ -455,20 +455,36 @@ public sealed class SctStrategyEngineTests
     }
 
     [Fact]
-    public void 选样_检查样轮换选最久未用且不做合金过滤()
+    public void 选样_检查样按牌号匹配且同牌号轮换选最久未用()
     {
         _policy.Current.ControlInsertCount = 1;
-        _samples.Store.Add(MakeSample("CTL-A", SampleType.Control));
-        _samples.Store.Add(MakeSample("CTL-B", SampleType.Control));
-        _samples.Store.Add(MakeSample("P-001", SampleType.Production, alloy: "3003"));
-        _samples.Store[0].LastUseTime = DateTime.Parse("2026-11-08 08:00");   // CTL-A 最久未用
-        _samples.Store[1].LastUseTime = DateTime.Parse("2026-11-09 08:00");
+        _samples.Store.Add(MakeSample("CTL-OTHER", SampleType.Control, alloy: "铸造铝-ZL101-S"));
+        _samples.Store.Add(MakeSample("CTL-A", SampleType.Control, alloy: "变形铝-3003"));
+        _samples.Store.Add(MakeSample("CTL-B", SampleType.Control, alloy: "变形铝-3003"));
+        _samples.Store.Add(MakeSample("P-001", SampleType.Production, alloy: "变形铝-3003"));
+        _samples.Store[0].LastUseTime = DateTime.Parse("2026-11-01 08:00");   // 牌号不匹配，即使更久未用也不选
+        _samples.Store[1].LastUseTime = DateTime.Parse("2026-11-08 08:00");   // CTL-A 同牌号最久未用
+        _samples.Store[2].LastUseTime = DateTime.Parse("2026-11-09 08:00");
         var engine = Create();
 
-        engine.NotifyAlloySwitched("3003");
+        engine.NotifyAlloySwitched("变形铝-3003");
         engine.NotifyAnalysisCompleted("P-001");
         Assert.True(engine.TryDequeue(out var task));
-        Assert.Equal("CTL-A", task.SampleId);                   // 检查样不关联合金，仅按轮换（最久未用）选取
+        Assert.Equal("CTL-A", task.SampleId);                   // 按当前牌号过滤并在同牌号检查样间轮换
+    }
+
+    [Fact]
+    public void 选样_检查样无匹配牌号_报警5101不入队()
+    {
+        _policy.Current.ControlInsertCount = 1;
+        _samples.Store.Add(MakeSample("CTL-OTHER", SampleType.Control, alloy: "铸造铝-ZL101-S"));
+        _samples.Store.Add(MakeSample("P-001", SampleType.Production, alloy: "纯铝-Al99.70"));
+        var engine = Create();
+
+        engine.UpdateCurrentAlloy("纯铝-Al99.70");
+        engine.NotifyAnalysisCompleted("P-001");
+        Assert.False(engine.TryDequeue(out _));
+        Assert.Contains(_errors.Collected, c => c.Code == ErrorCodes.SctSettingSampleUnavailable && c.Message.Contains("纯铝-Al99.70"));
     }
 
     // ==================== 超差闭环 ====================
@@ -728,13 +744,14 @@ public sealed class SctStrategyEngineTests
     }
 
     [Fact]
-    public void 混用_无匹配合金类型标准化样时回退选检查样()
+    public void 混用_无匹配合金类型标准化样时回退选同牌号检查样()
     {
         _policy.Current.ControlTypeStdMixed = true;
-        _samples.Store.Add(MakeSample("HC-01", SampleType.Control));
+        _samples.Store.Add(MakeSample("HC-OTHER", SampleType.Control, alloy: "6063", usage: 0));
+        _samples.Store.Add(MakeSample("HC-01", SampleType.Control, alloy: "3003", usage: 5));
         var engine = Create();
 
-        engine.NotifyAlloySwitched("3003");         // 无 TypeStd 匹配 3003 → 混用回退选 Control
+        engine.NotifyAlloySwitched("3003");         // 无 TypeStd 匹配 3003 → 混用回退选同牌号 Control（忽略不匹配牌号的 HC-OTHER）
         Assert.True(engine.TryDequeue(out var task));
         Assert.Equal(SctTaskType.TypeStandardize, task.TaskType);
         Assert.Equal("HC-01", task.SampleId);
@@ -743,7 +760,7 @@ public sealed class SctStrategyEngineTests
     [Fact]
     public void 未混用_无匹配合金类型标准化样仍报警()
     {
-        _samples.Store.Add(MakeSample("HC-01", SampleType.Control));
+        _samples.Store.Add(MakeSample("HC-01", SampleType.Control, alloy: "3003"));
         var engine = Create();
 
         engine.NotifyAlloySwitched("3003");
@@ -754,9 +771,9 @@ public sealed class SctStrategyEngineTests
     [Fact]
     public void 未混用_勾选期间入队的跨类型任务出队被拦()
     {
-        // 混用勾选期间：检查样经回退入队类型标准化（合法）；之后取消勾选，队列遗留任务出队时兜底拦截
+        // 混用勾选期间：同牌号检查样经回退入队类型标准化（合法）；之后取消勾选，队列遗留任务出队时兜底拦截
         _policy.Current.ControlTypeStdMixed = true;
-        _samples.Store.Add(MakeSample("HC-01", SampleType.Control));
+        _samples.Store.Add(MakeSample("HC-01", SampleType.Control, alloy: "3003"));
         var engine = Create();
         engine.NotifyAlloySwitched("3003");
         Assert.Contains(engine.GetQueuedTasks(), t => t.TaskType == SctTaskType.TypeStandardize);
@@ -772,10 +789,10 @@ public sealed class SctStrategyEngineTests
     {
         // 遗留跨类型任务不卡死队列：其后入队的合规类型标准化任务（TypeStd 样）正常出队
         _policy.Current.ControlTypeStdMixed = true;
-        _samples.Store.Add(MakeSample("HC-01", SampleType.Control));
+        _samples.Store.Add(MakeSample("HC-01", SampleType.Control, alloy: "3003"));
         _samples.Store.Add(MakeSample("TS-01", SampleType.TypeStd, alloy: "6063"));
         var engine = Create();
-        engine.NotifyAlloySwitched("3003");                         // 回退选 HC-01（先入队）
+        engine.NotifyAlloySwitched("3003");                         // 回退选同牌号 HC-01（先入队）
         engine.SubmitTask(SctTaskType.TypeStandardize, "TS-01", "人工触发");
 
         _policy.Current.ControlTypeStdMixed = false;

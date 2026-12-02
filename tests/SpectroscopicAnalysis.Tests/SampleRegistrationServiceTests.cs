@@ -191,19 +191,29 @@ public sealed class SampleRegistrationServiceTests
     [Fact]
     public async Task 检查样_入队控制检查()
     {
-        var error = await Create().RegisterAsync(MakeSctForm(SampleType.Control, "CTL-001"));
+        var error = await Create().RegisterAsync(MakeSctForm(SampleType.Control, "CTL-001", alloy: "纯铝-Al99.70"));
 
         Assert.Null(error);
+        Assert.Equal("纯铝-Al99.70", _samples.Store.Single().AlloyType);
         Assert.Equal(SctTaskType.ControlCheck, _engine.Submitted.Single().TaskType);
+    }
+
+    [Fact]
+    public async Task 检查样_缺牌号被拒()
+    {
+        var error = await Create().RegisterAsync(MakeSctForm(SampleType.Control, "CTL-001"));
+
+        Assert.Equal("请选择牌号", error);
+        Assert.Empty(_samples.Store);
     }
 
     [Fact]
     public async Task 类型标准化样_合金必填并映射类型标准化任务()
     {
-        var error = await Create().RegisterAsync(MakeSctForm(SampleType.TypeStd, "TYP-001", alloy: "3003"));
+        var error = await Create().RegisterAsync(MakeSctForm(SampleType.TypeStd, "TYP-001", alloy: "变形铝-3003"));
 
         Assert.Null(error);
-        Assert.Equal("3003", _samples.Store.Single().AlloyType);
+        Assert.Equal("变形铝-3003", _samples.Store.Single().AlloyType);
         Assert.Equal(SctTaskType.TypeStandardize, _engine.Submitted.Single().TaskType);
     }
 
@@ -212,16 +222,29 @@ public sealed class SampleRegistrationServiceTests
     {
         var error = await Create().RegisterAsync(MakeSctForm(SampleType.TypeStd, "TYP-001"));
 
-        Assert.Equal("类型标准化样必须填写关联合金", error);
+        Assert.Equal("请选择牌号", error);
+        Assert.Empty(_samples.Store);
+    }
+
+    [Fact]
+    public async Task 检查样与类型标准化样_铸造铝代号无法识别被拒()
+    {
+        var ctlErr = await Create().RegisterAsync(MakeSctForm(SampleType.Control, "CTL-BAD", alloy: "铸造铝-ABC999"));
+        var tsErr = await Create().RegisterAsync(MakeSctForm(SampleType.TypeStd, "TS-BAD", alloy: "铸造铝-ABC999"));
+
+        Assert.NotNull(ctlErr);
+        Assert.Contains("铸造铝合金代号无法识别", ctlErr);
+        Assert.NotNull(tsErr);
+        Assert.Contains("铸造铝合金代号无法识别", tsErr);
         Assert.Empty(_samples.Store);
     }
 
     [Fact]
     public async Task 控样_填写合金被拒()
     {
-        var error = await Create().RegisterAsync(MakeSctForm(SampleType.SettingUp, alloy: "3003"));
+        var error = await Create().RegisterAsync(MakeSctForm(SampleType.SettingUp, alloy: "变形铝-3003"));
 
-        Assert.Equal("仅类型标准化样/生产样可关联合金，控样/检查样请留空合金", error);
+        Assert.Equal("仅生产样/检查样/类型标准化样可关联牌号，标准化样请留空", error);
     }
 
     [Theory]
@@ -281,7 +304,7 @@ public sealed class SampleRegistrationServiceTests
         var service = Create();
         await service.RegisterAsync(MakeSctForm(SampleType.SettingUp, "SUS-001"));
 
-        var error = await service.RegisterAsync(MakeSctForm(SampleType.Control, "CTL-001"));
+        var error = await service.RegisterAsync(MakeSctForm(SampleType.Control, "CTL-001", alloy: "纯铝-Al99.70"));
 
         Assert.Contains("货架位置已占用：A-01", error);
         Assert.Single(_samples.Store);
@@ -290,9 +313,9 @@ public sealed class SampleRegistrationServiceTests
     // ==================== 检查样兼任类型标准化样（孪生档案） ====================
 
     [Fact]
-    public async Task 检查样兼任_双档案互指同架位且合金只在孪生上()
+    public async Task 检查样兼任_双档案互指同架位且同存牌号()
     {
-        var form = MakeSctForm(SampleType.Control, "HC-01", alloy: "6063");
+        var form = MakeSctForm(SampleType.Control, "HC-01", alloy: "变形铝-6063");
         form.RegisterAsTypeStdTwin = true;
 
         var error = await Create().RegisterAsync(form);
@@ -302,10 +325,10 @@ public sealed class SampleRegistrationServiceTests
         var control = _samples.Store.Single(s => s.SampleId == "HC-01");
         var twin = _samples.Store.Single(s => s.SampleId == "HC-01-T");
         Assert.Equal(SampleType.Control, control.SampleType);
-        Assert.Null(control.AlloyType);                 // 检查样本体不关联合金（触发器约束）
+        Assert.Equal("变形铝-6063", control.AlloyType);        // 检查样本体与孪生档案同存选定牌号
         Assert.Equal("HC-01-T", control.PairSampleId);
         Assert.Equal(SampleType.TypeStd, twin.SampleType);
-        Assert.Equal("6063", twin.AlloyType);
+        Assert.Equal("变形铝-6063", twin.AlloyType);
         Assert.Equal("HC-01", twin.PairSampleId);
         Assert.Equal(control.RackPosition, twin.RackPosition);  // 同一物理样品同架位
         Assert.Equal(twin.MaxUsageCount, control.MaxUsageCount);
@@ -324,7 +347,7 @@ public sealed class SampleRegistrationServiceTests
 
         var error = await Create().RegisterAsync(form);
 
-        Assert.Equal("兼任类型标准化样必须填写合金", error);
+        Assert.Equal("请选择牌号", error);
         Assert.Empty(_samples.Store);
     }
 
@@ -335,11 +358,11 @@ public sealed class SampleRegistrationServiceTests
         _samples.Store.Add(new SctSample
         {
             SampleId = "HC-01-T", SampleType = SampleType.TypeStd,
-            AlloyType = "6063", RackPosition = "B-09", InitialThickness = 10, CurrentThickness = 10,
+            AlloyType = "变形铝-6063", RackPosition = "B-09", InitialThickness = 10, CurrentThickness = 10,
             MinThickness = 5, MaxUsageCount = 50, Status = SampleStatus.Normal,
         });
 
-        var form = MakeSctForm(SampleType.Control, "HC-01", alloy: "6063");
+        var form = MakeSctForm(SampleType.Control, "HC-01", alloy: "变形铝-6063");
         form.RackPosition = "B-02";
         form.RegisterAsTypeStdTwin = true;
 
@@ -350,11 +373,14 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 检查样不兼任_填合金仍被拒且不建孪生()
+    public async Task 检查样不兼任_可正常写入牌号且不建孪生()
     {
-        var error = await Create().RegisterAsync(MakeSctForm(SampleType.Control, "HC-01", alloy: "6063"));
+        var error = await Create().RegisterAsync(MakeSctForm(SampleType.Control, "HC-01", alloy: "变形铝-6063"));
 
-        Assert.Equal("仅类型标准化样/生产样可关联合金，控样/检查样请留空合金", error);
-        Assert.Empty(_samples.Store);
+        Assert.Null(error);
+        var control = Assert.Single(_samples.Store);
+        Assert.Equal(SampleType.Control, control.SampleType);
+        Assert.Equal("变形铝-6063", control.AlloyType);
+        Assert.Null(control.PairSampleId);
     }
 }

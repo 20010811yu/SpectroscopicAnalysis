@@ -40,22 +40,28 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     [ObservableProperty]
     private string? _analysisMethod;
 
-    /// <summary>合金类型（由铝锭类别 + 牌号下拉自动合成，格式"类别-牌号"如"纯铝-Al99.70"/"铸造铝-ZL104"；选择牌号前为空）。</summary>
+    /// <summary>当前样品类型是否需要关联牌号（生产样/检查样/类型标准化样必选，标准化样无需关联）。</summary>
+    private static bool RequiresAlloyGrade(string sampleType) =>
+        sampleType is Data.Models.SampleType.Production
+            or Data.Models.SampleType.Control
+            or Data.Models.SampleType.TypeStd;
+
+    /// <summary>合金类型（由铝锭类别 + 牌号下拉自动合成，格式"类别-牌号"如"纯铝-Al99.70"/"铸造铝-ZL104-S"；选择牌号前为空）。</summary>
     [ObservableProperty]
     private string? _alloyType;
 
-    /// <summary>铝锭类型下拉选项（生产样专用；判级标准录入情况见 CompositionStandards）。</summary>
+    /// <summary>铝锭类型下拉选项（生产样/检查样/类型标准化样共用；判级标准录入情况见 CompositionStandards）。</summary>
     public IReadOnlyList<string> IngotCategoryOptions { get; } = Correction.CompositionStandards.IngotCategoryOptions;
 
     /// <summary>牌号下拉选项（随铝锭类别联动：纯铝→GB/T 1196 牌号；铸造铝→合金代号；变形铝→常见牌号清单）。</summary>
     public IReadOnlyList<Correction.CompositionStandards.AlloyOption> GradeOptions =>
         Correction.CompositionStandards.GradeChoicesFor(SelectedIngotCategory);
 
-    /// <summary>牌号（生产样必选；选定后 AlloyType 合成"类别-牌号"）。</summary>
+    /// <summary>牌号（生产样/检查样/类型标准化样必选；选定后 AlloyType 合成"类别-牌号"）。</summary>
     [ObservableProperty]
     private string? _selectedGrade;
 
-    /// <summary>铝锭类型（生产样必选；启动默认纯铝，待选定牌号后合成 AlloyType）。</summary>
+    /// <summary>铝锭类型（生产样/检查样/类型标准化样必选；启动默认纯铝，待选定牌号后合成 AlloyType）。</summary>
     [ObservableProperty]
     private string _selectedIngotCategory = Correction.CompositionStandards.RawAluminumAlloyPrefix;
 
@@ -73,12 +79,12 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
         AlloyTypeError = null;
         if (!string.IsNullOrEmpty(value))
         {
-            // 选定牌号即合成 AlloyType（判级按"类别-牌号"前缀匹配已录入标准）
+            // 选定牌号即合成 AlloyType（生产样判级与检查样/类型标准化样按"类别-牌号"精确匹配）
             AlloyType = $"{SelectedIngotCategory}-{value}";
         }
     }
 
-    /// <summary>检查样兼任类型标准化样（勾选后同事务创建 TypeStd 孪生档案，编号 -T 后缀、同架位；合金必填）。</summary>
+    /// <summary>检查样兼任类型标准化样（勾选后同事务创建 TypeStd 孪生档案，编号 -T 后缀、同架位、同牌号）。</summary>
     [ObservableProperty]
     private bool _registerAsTypeStdTwin;
 
@@ -116,10 +122,21 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
         {
             RackPosition = null;
         }
-        // 非生产样：铝锭类别+牌号合成的合金值不适用（SCT 样合金为手填关联），清空待手填/缺合金校验生效
-        if (value != Data.Models.SampleType.Production)
+        // 离开检查样时复位兼任孪生开关，避免误带入其他类型
+        if (value != Data.Models.SampleType.Control)
         {
+            RegisterAsTypeStdTwin = false;
+        }
+        AlloyTypeError = null;
+        // 标准化样不关联牌号：清空已选牌号与合成值；生产样/检查样/类型标准化样复用同一牌号选择并保持合成值同步
+        if (!RequiresAlloyGrade(value))
+        {
+            SelectedGrade = null;
             AlloyType = null;
+        }
+        else if (!string.IsNullOrEmpty(SelectedGrade))
+        {
+            AlloyType = $"{SelectedIngotCategory}-{SelectedGrade}";
         }
     }
 
@@ -295,16 +312,10 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
             valid = false;
         }
 
-        if (SampleType == Data.Models.SampleType.TypeStd && string.IsNullOrWhiteSpace(AlloyType))
+        // 检查样/类型标准化样复用生产样「铝锭类型 + 牌号」下拉，注册必选牌号（标准化样无需关联）
+        if (RequiresAlloyGrade(SampleType) && string.IsNullOrEmpty(SelectedGrade))
         {
-            AlloyTypeError = "类型标准化样必须关联合金";
-            valid = false;
-        }
-
-        // 检查样兼任类型标准化样：孪生档案需合金（服务端同规则）
-        if (SampleType == Data.Models.SampleType.Control && RegisterAsTypeStdTwin && string.IsNullOrWhiteSpace(AlloyType))
-        {
-            AlloyTypeError = "兼任类型标准化样必须填写合金";
+            AlloyTypeError = "请选择牌号";
             valid = false;
         }
 

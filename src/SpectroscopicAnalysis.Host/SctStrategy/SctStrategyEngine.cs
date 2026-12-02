@@ -303,7 +303,8 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         return taskType switch
         {
             SctTaskType.Standardize => SelectStandardSample(policy.SettingSampleSelectionMode)?.SampleId,
-            SctTaskType.ControlCheck => SelectControlSample(policy)?.SampleId,
+            // 检查样按牌号匹配调度：未指定牌号时回退当前合金（可能为 null，按全局轮换兜底）
+            SctTaskType.ControlCheck => SelectControlSample(alloyType ?? _currentAlloy, policy)?.SampleId,
             SctTaskType.TypeStandardize => SelectTypeStdSample(alloyType, policy)?.SampleId,
             _ => null,    // 测高/生产/归档任务无 SCT 选样语义
         };
@@ -433,7 +434,8 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
                     if (_productionSinceControl >= policy.ControlInsertCount)
                     {
                         _productionSinceControl = 0;
-                        EnqueueWithSelection(SctTaskType.ControlCheck, "按分析数量插入");
+                        // 按当前牌号匹配检查样（生产样档案未入 SCT 表时回退引擎记录的当前合金）
+                        EnqueueWithSelection(SctTaskType.ControlCheck, "按分析数量插入", sample?.AlloyType ?? _currentAlloy);
                     }
                 }
 
@@ -645,11 +647,11 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
                 EnqueueStandardize("定时标准化");
             }
 
-            // 按时间间隔插入检查样
+            // 按时间间隔插入检查样（按当前牌号匹配）
             if (policy.ControlInsertMode == ControlInsertMode.ByTime &&
                 (_lastControlCheckTime is null || now - _lastControlCheckTime >= TimeSpan.FromMinutes(policy.ControlInsertMinutes)))
             {
-                EnqueueWithSelection(SctTaskType.ControlCheck, "按时间间隔插入");
+                EnqueueWithSelection(SctTaskType.ControlCheck, "按时间间隔插入", _currentAlloy);
             }
 
             // 类型标准化期限届满（当前合金未知——首个生产任务尚未确定牌号——时顺延不触发：
@@ -687,7 +689,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         if (reached)
         {
             _productionSinceControl = 0;
-            EnqueueWithSelection(SctTaskType.ControlCheck, "按分析数量插入");
+            EnqueueWithSelection(SctTaskType.ControlCheck, "按分析数量插入", _currentAlloy);
         }
         else
         {
@@ -772,16 +774,20 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         SubmitTask(SctTaskType.Standardize, candidate.SampleId, reason);
     }
 
-    /// <summary>入队控制检查/类型标准化任务：带合金匹配与无可用报警（5103）。</summary>
+    /// <summary>入队控制检查/类型标准化任务：带牌号匹配与无可用报警（检查样 5101 / 类型标准化样 5103）。</summary>
     private void EnqueueWithSelection(string taskType, string reason, string? alloyType = null)
     {
         if (taskType == SctTaskType.ControlCheck)
         {
             var controlPolicy = _policyStore.Load();
-            var control = SelectControlSample(controlPolicy);
+            var control = SelectControlSample(alloyType, controlPolicy);
             if (control is null)
             {
-                _errors.Collect(ErrorCodes.SctSettingSampleUnavailable, "无可用检查样（须 Control/Normal/启用），暂停分析", null);
+                _errors.Collect(ErrorCodes.SctSettingSampleUnavailable,
+                    alloyType is null
+                        ? "无可用检查样（须 Control/Normal/启用），暂停分析"
+                        : $"牌号 {alloyType} 无匹配的检查样（须 Control/Normal/启用），暂停分析",
+                    null);
                 WriteLog(taskType, null, reason, resultStatus: "Fail", isPass: null);
                 return;
             }
@@ -830,46 +836,56 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
     }
 
     /// <summary>
-    /// 控样选择（任务清单第 5 节③）：Control/Normal/IsActive；
-    /// 轮换 = 上次使用时间最早（多块轮换）。检查样不关联合金，不做合金过滤。
-    /// 混用勾选（ControlTypeStdMixed）时并入 TypeStd 候选：使用次数最少优先，次数并列时本类型（Control）优先。
+    /// 检查样选择（任务清单第 5 节③）：Control/Normal/IsActive 且牌号精确匹配（牌号未知时全局轮换兜底）；
+    /// 轮换 = 上次使用时间最早（未用过的优先）。混用勾选（ControlTypeStdMixed）时并入同牌号 TypeStd 候选：
+    /// 使用次数最少优先，次数并列时本类型（Control）优先。
     /// </summary>
-    private SctSample? SelectControlSample(SctPolicyOptions policy)
+    private SctSample? SelectControlSample(string? alloyType, SctPolicyOptions policy)
     {
         // 需测高样兜底候选语义同 SelectStandardSample（执行前由编排器强制前置测高）
-        var candidates = _samples.GetAll()
+        IEnumerable<SctSample> candidates = _samples.GetAll()
             .Where(s => (s.Status == SampleStatus.Normal && s.IsActive) || s.Status == SampleStatus.NeedMeasure)
             .Where(s => s.SampleType == SampleType.Control
-                        || (policy.ControlTypeStdMixed && s.SampleType == SampleType.TypeStd))
-            .ToList();
-        if (candidates.Count == 0)
+                        || (policy.ControlTypeStdMixed && s.SampleType == SampleType.TypeStd));
+        // 牌号已知时精确匹配（Trim 后比较，与编排器合金切换检测同口径）；牌号未知（首个生产任务未确定）按全局轮换兜底
+        if (!string.IsNullOrWhiteSpace(alloyType))
+        {
+            var target = alloyType.Trim();
+            candidates = candidates.Where(s => string.Equals(s.AlloyType?.Trim(), target, StringComparison.Ordinal));
+        }
+
+        var list = candidates.ToList();
+        if (list.Count == 0)
         {
             return null;
         }
 
         // Normal 优先、NeedMeasure 兜底；混用：使用次数最少优先，次数并列本类型（Control）优先，再按轮换；非混用保持轮换语义
         IOrderedEnumerable<SctSample> ordered = policy.ControlTypeStdMixed
-            ? candidates
+            ? list
                 .OrderBy(s => s.Status == SampleStatus.Normal ? 0 : 1)
                 .ThenBy(s => s.UsageCount)
                 .ThenBy(s => s.SampleType == SampleType.Control ? 0 : 1)
                 .ThenBy(s => s.LastUseTime ?? DateTime.MinValue)
-            : candidates
+            : list
                 .OrderBy(s => s.Status == SampleStatus.Normal ? 0 : 1)
                 .ThenBy(s => s.LastUseTime ?? DateTime.MinValue);
         return ordered.First();
     }
 
-    /// <summary>类型标准化样选择（任务清单第 5 节⑤）：TypeStd/Normal/IsActive 且合金精确匹配；
-    /// 混用勾选时并入 Control 样回退（检查样不关联合金，按使用次数最少、次数并列本类型优先参与选取）。
+    /// <summary>类型标准化样选择（任务清单第 5 节⑤）：TypeStd/Normal/IsActive 且牌号精确匹配；
+    /// 混用勾选时并入同牌号 Control 样回退（按使用次数最少、次数并列本类型优先参与选取）。
     /// 未混用时排除控制样孪生（兼任类型标准化的检查样孪生档案按控制样对待，类型互斥）。</summary>
     private SctSample? SelectTypeStdSample(string? alloyType, SctPolicyOptions policy)
     {
         // 需测高样兜底候选语义同 SelectStandardSample（执行前由编排器强制前置测高）
+        var target = string.IsNullOrWhiteSpace(alloyType) ? null : alloyType.Trim();
         return _samples.GetAll()
             .Where(s => (s.Status == SampleStatus.Normal && s.IsActive) || s.Status == SampleStatus.NeedMeasure)
-            .Where(s => (s.SampleType == SampleType.TypeStd && (alloyType is null || s.AlloyType == alloyType))
+            .Where(s => s.SampleType == SampleType.TypeStd
                         || (policy.ControlTypeStdMixed && s.SampleType == SampleType.Control))
+            // 类型标准化样与混用并入的检查样统一按牌号精确匹配（牌号未知时放行兜底）
+            .Where(s => target is null || string.Equals(s.AlloyType?.Trim(), target, StringComparison.Ordinal))
             .Where(s => policy.ControlTypeStdMixed || s.SampleType != SampleType.TypeStd || !IsControlTwin(s.SampleId))
             .OrderBy(s => s.Status == SampleStatus.Normal ? 0 : 1)      // Normal 优先，NeedMeasure 兜底
             .ThenBy(s => s.UsageCount)

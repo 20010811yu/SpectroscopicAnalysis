@@ -168,23 +168,26 @@ public sealed class DbInitializer
             SELECT RAISE(ABORT, '校正系数来源样品仅允许控样/类型标准化样（SettingUp/TypeStd）');
         END;
         """,
-        // SCT 样品合金仅类型标准化样可关联（控样/检查样不关联合金；生产样 Production_Sample 不受限）
+        // 存量库升级：删除旧版"仅 TypeStd 允许合金"触发器，改为放行检查样与类型标准化样（标准化样 SettingUp 仍禁止）
+        "DROP TRIGGER IF EXISTS trg_SCT_Sample_AlloyType_TypeStdOnly;",
+        "DROP TRIGGER IF EXISTS trg_SCT_Sample_AlloyType_TypeStdOnly_Update;",
+        // SCT 样品牌号仅检查样/类型标准化样可关联（标准化样 SettingUp 不关联牌号；生产样 Production_Sample 不受限）
         """
-        CREATE TRIGGER IF NOT EXISTS trg_SCT_Sample_AlloyType_TypeStdOnly
+        CREATE TRIGGER IF NOT EXISTS trg_SCT_Sample_AlloyType_Allowed
         BEFORE INSERT ON SCT_Sample
         FOR EACH ROW
-        WHEN NEW.AlloyType IS NOT NULL AND NEW.SampleType != 'TypeStd'
+        WHEN NEW.AlloyType IS NOT NULL AND NEW.SampleType NOT IN ('TypeStd', 'Control')
         BEGIN
-            SELECT RAISE(ABORT, '合金仅允许关联类型标准化样（SampleType=TypeStd）');
+            SELECT RAISE(ABORT, '牌号仅允许关联检查样或类型标准化样（SampleType=Control/TypeStd）');
         END;
         """,
         """
-        CREATE TRIGGER IF NOT EXISTS trg_SCT_Sample_AlloyType_TypeStdOnly_Update
+        CREATE TRIGGER IF NOT EXISTS trg_SCT_Sample_AlloyType_Allowed_Update
         BEFORE UPDATE OF AlloyType ON SCT_Sample
         FOR EACH ROW
-        WHEN NEW.AlloyType IS NOT NULL AND NEW.SampleType != 'TypeStd'
+        WHEN NEW.AlloyType IS NOT NULL AND NEW.SampleType NOT IN ('TypeStd', 'Control')
         BEGIN
-            SELECT RAISE(ABORT, '合金仅允许关联类型标准化样（SampleType=TypeStd）');
+            SELECT RAISE(ABORT, '牌号仅允许关联检查样或类型标准化样（SampleType=Control/TypeStd）');
         END;
         """,
     };
@@ -240,11 +243,11 @@ public sealed class DbInitializer
                 """;
             cleanCoeff.ExecuteNonQuery();
         }
-        // SCT 样品合金仅类型标准化样：清理存量库中控样/检查样上的合金值（幂等）
+        // SCT 样品牌号仅检查样/类型标准化样：清理存量库中标准化样（SettingUp）上的牌号值（幂等）
         using (var cleanAlloy = conn.CreateCommand())
         {
             cleanAlloy.Transaction = tx;
-            cleanAlloy.CommandText = "UPDATE SCT_Sample SET AlloyType = NULL WHERE SampleType != 'TypeStd' AND AlloyType IS NOT NULL";
+            cleanAlloy.CommandText = "UPDATE SCT_Sample SET AlloyType = NULL WHERE SampleType NOT IN ('TypeStd', 'Control') AND AlloyType IS NOT NULL";
             cleanAlloy.ExecuteNonQuery();
         }
         // 过薄自动禁用兜底（幂等）：运行时各写厚度路径（测高回喂/手动测高登记/阈值调整）均已判定，

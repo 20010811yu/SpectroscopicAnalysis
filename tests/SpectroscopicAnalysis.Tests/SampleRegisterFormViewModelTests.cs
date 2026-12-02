@@ -82,14 +82,53 @@ public sealed class SampleRegisterFormViewModelTests
         var vm = CreateVm();
         vm.SampleType = SampleType.TypeStd;
         vm.SampleId = "T-1";
-                vm.RackPosition = "A-03";
+        vm.RackPosition = "A-03";
         vm.InitialThickness = "8";
         vm.MinThickness = "5";
         vm.MaxUsageCount = "3";
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
-        Assert.Equal("类型标准化样必须关联合金", vm.AlloyTypeError);
+        Assert.Equal("请选择牌号", vm.AlloyTypeError);
+    }
+
+    [Fact]
+    public async Task Confirm_Control缺牌号_就地提示且不提交()
+    {
+        var vm = CreateVm();
+        vm.SampleType = SampleType.Control;
+        vm.SampleId = "C-1";
+        vm.RackPosition = "B-01";
+        vm.InitialThickness = "10";
+        vm.MinThickness = "5";
+        vm.MaxUsageCount = "20";
+
+        await vm.ConfirmCommand.ExecuteAsync(null);
+
+        Assert.Equal("请选择牌号", vm.AlloyTypeError);
+    }
+
+    [Fact]
+    public void 检查样与类型标准化样_复用铝锭类型与牌号下拉合成AlloyType()
+    {
+        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+
+        // 检查样复用铝锭类型 + 牌号联动下拉
+        vm.SampleType = SampleType.Control;
+        vm.SelectedIngotCategory = Correction.CompositionStandards.CastingAlloyPrefix;
+        vm.SelectedGrade = "ZL101-S";
+        Assert.Equal("铸造铝-ZL101-S", vm.AlloyType);
+        vm.RegisterAsTypeStdTwin = true;
+
+        // 切到类型标准化样：保留已选牌号并自动复位兼任孪生开关
+        vm.SampleType = SampleType.TypeStd;
+        Assert.False(vm.RegisterAsTypeStdTwin);
+        Assert.Equal("铸造铝-ZL101-S", vm.AlloyType);
+
+        // 切到标准化样（SettingUp）：清空牌号选择与合成值
+        vm.SampleType = SampleType.SettingUp;
+        Assert.Null(vm.SelectedGrade);
+        Assert.Null(vm.AlloyType);
     }
 
     [Fact]

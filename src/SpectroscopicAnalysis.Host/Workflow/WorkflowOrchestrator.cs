@@ -538,14 +538,16 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             return false;    // 同合金：直接生产
         }
 
-        // 合金切换（或基准未知）：选本次合金匹配的类型标准化样（TypeStd/Normal/启用，使用次数最少优先——与引擎选样规则一致）；
-        // 未混用时排除控制样孪生（兼任类型标准化的检查样孪生档案按控制样对待，类型互斥，与引擎选样/校验同规则）
+        // 合金切换（或基准未知）：选本次牌号匹配的类型标准化样（TypeStd/Normal/启用，使用次数最少优先——与引擎选样规则一致）；
+        // 混用勾选时同步纳入同牌号检查样（次数并列 TypeStd 优先）；未混用时排除控制样孪生（类型互斥，与引擎选样/校验同规则）
         var mixed = _policyStore?.Load().ControlTypeStdMixed == true;
         var typeStd = _samples.GetAll()
-            .Where(s => s.SampleType == SampleType.TypeStd && s.Status == SampleStatus.Normal && s.IsActive)
+            .Where(s => (s.SampleType == SampleType.TypeStd || (mixed && s.SampleType == SampleType.Control))
+                        && s.Status == SampleStatus.Normal && s.IsActive)
             .Where(s => mixed || !IsControlTwin(s.SampleId))
             .Where(s => string.Equals(s.AlloyType?.Trim(), currentAlloy.Trim(), StringComparison.Ordinal))
             .OrderBy(s => s.UsageCount)
+            .ThenBy(s => s.SampleType == SampleType.TypeStd ? 0 : 1)
             .FirstOrDefault();
 
         if (typeStd is null)

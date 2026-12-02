@@ -347,7 +347,7 @@ public sealed class SeedBulkTests
     }
 
     [Fact]
-    public void SctSample_AlloyType_仅类型标准化样可关联()
+    public void SctSample_AlloyType_仅检查样与类型标准化样可关联()
     {
         var path = Path.Combine(Path.GetTempPath(), $"seedtest_{Guid.NewGuid():N}.db");
         try
@@ -358,16 +358,19 @@ public sealed class SeedBulkTests
             seed.SeedDemo();
             using var conn = db.Open();
 
-            // 种子合规：非 TypeStd 行的 AlloyType 全为 NULL
-            long badCount;
+            // 种子合规：标准化样（SettingUp）的 AlloyType 全为 NULL，检查样与类型标准化样均有牌号
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = "SELECT COUNT(*) FROM SCT_Sample WHERE SampleType != 'TypeStd' AND AlloyType IS NOT NULL";
-                badCount = (long)cmd.ExecuteScalar()!;
+                cmd.CommandText = "SELECT COUNT(*) FROM SCT_Sample WHERE SampleType NOT IN ('TypeStd', 'Control') AND AlloyType IS NOT NULL";
+                Assert.Equal(0L, (long)cmd.ExecuteScalar()!);
             }
-            Assert.Equal(0L, badCount);
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT COUNT(*) FROM SCT_Sample WHERE SampleType IN ('TypeStd', 'Control') AND AlloyType IS NULL";
+                Assert.Equal(0L, (long)cmd.ExecuteScalar()!);
+            }
 
-            // 铺底：SettingUp / Control / TypeStd 各一条（无合金）
+            // 铺底：SettingUp / Control / TypeStd 各一条（无牌号）
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = """
@@ -379,33 +382,55 @@ public sealed class SeedBulkTests
                 cmd.ExecuteNonQuery();
             }
 
-            void SetAlloy(string sampleId)
+            void SetAlloy(string sampleId, string alloy = "变形铝-6061")
             {
                 using var cmd = conn.CreateCommand();
-                cmd.CommandText = "UPDATE SCT_Sample SET AlloyType = '6061' WHERE SampleID = $id";
+                cmd.CommandText = "UPDATE SCT_Sample SET AlloyType = $alloy WHERE SampleID = $id";
                 cmd.Parameters.AddWithValue("$id", sampleId);
+                cmd.Parameters.AddWithValue("$alloy", alloy);
                 cmd.ExecuteNonQuery();
             }
 
             SetAlloy("TS-T3-01");       // 类型标准化样 → 成功
+            SetAlloy("CTL-T3");         // 检查样 → 成功
 
+            // 标准化样（SettingUp）→ 触发器拦截
             Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => SetAlloy("SUS-T3"));
-            Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => SetAlloy("CTL-T3"));
 
-            // 存量清理：DROP 触发器模拟旧库，给检查样挂合金 → EnsureCreated 后被清空
+            // 存量升级：模拟旧库（挂旧版 TypeStdOnly 触发器 + 给标准化样强写牌号）→ EnsureCreated 替换触发器、清标准化样、保留检查样
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = "DROP TRIGGER trg_SCT_Sample_AlloyType_TypeStdOnly; DROP TRIGGER trg_SCT_Sample_AlloyType_TypeStdOnly_Update";
-                cmd.ExecuteNonQuery();
-                cmd.CommandText = "UPDATE SCT_Sample SET AlloyType = '9xxx' WHERE SampleID = 'CTL-T3'";
+                cmd.CommandText = """
+                    DROP TRIGGER trg_SCT_Sample_AlloyType_Allowed;
+                    DROP TRIGGER trg_SCT_Sample_AlloyType_Allowed_Update;
+                    CREATE TRIGGER trg_SCT_Sample_AlloyType_TypeStdOnly
+                    BEFORE INSERT ON SCT_Sample FOR EACH ROW
+                    WHEN NEW.AlloyType IS NOT NULL AND NEW.SampleType != 'TypeStd'
+                    BEGIN SELECT RAISE(ABORT, 'old'); END;
+                    UPDATE SCT_Sample SET AlloyType = '9xxx' WHERE SampleID = 'SUS-T3';
+                    """;
                 cmd.ExecuteNonQuery();
             }
             new DbInitializer(db).EnsureCreated();
 
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = "SELECT AlloyType FROM SCT_Sample WHERE SampleID = 'CTL-T3'";
+                cmd.CommandText = "SELECT AlloyType FROM SCT_Sample WHERE SampleID = 'SUS-T3'";
                 Assert.Equal(DBNull.Value, cmd.ExecuteScalar());
+            }
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT AlloyType FROM SCT_Sample WHERE SampleID = 'CTL-T3'";
+                Assert.Equal("变形铝-6061", cmd.ExecuteScalar());
+            }
+            // 旧触发器已移除：升级后仍可正常插入带牌号的检查样
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = """
+                    INSERT INTO SCT_Sample (SampleID, SampleType, AlloyType, InitialThickness, CurrentThickness, MinThickness, UsageCount, MaxUsageCount, Status)
+                    VALUES ('CTL-T4', 'Control', '纯铝-Al99.70', 10.0, 10.0, 6.0, 0, 60, 'Normal')
+                    """;
+                cmd.ExecuteNonQuery();
             }
         }
         finally

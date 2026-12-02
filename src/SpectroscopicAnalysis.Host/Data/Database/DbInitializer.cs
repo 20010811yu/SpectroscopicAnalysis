@@ -193,6 +193,8 @@ public sealed class DbInitializer
     public void EnsureCreated()
     {
         using var conn = _db.Open();
+        // 修复历史迁移中断遗留的悬空外键（子表 DDL 引用已删除的 X_old 表；事务外：换位重建含 RENAME）
+        RepairStaleForeignKeyReferences(conn);
         // 一次性重建旧结构系数表（缺版本唯一索引即旧表）：来源必填（控样/类型标准化样）+ 版本唯一约束，
         // 重建后由 SeedData.SeedCoefficientsIfEmpty 重填；新结构表不重复重建。
         DropLegacyCoefficientTableIfAny(conn);
@@ -483,6 +485,9 @@ public sealed class DbInitializer
 
             var columnList = string.Join(", ", columns);
 
+            // 清理上次中断迁移残留的 _new/_old 表（换位式重建非事务执行，中断后可能遗留，直接重建会报 already exists）
+            DropRebuildLeftovers(conn, table);
+
             // 换位式重建：建 _new → 迁移数据 → 旧表改名 _old → _new 顶替原名 → 删 _old。
             // RENAME 期间临时开启 legacy_alter_table（RENAME 不改写触发器/视图里对表名的引用），
             // 使引用本表的触发器（如 trg_ControlLimit_ControlOnly）在换位后仍指向原名即新表，全程不悬空。
@@ -582,7 +587,18 @@ public sealed class DbInitializer
             .SelectMany(e => new[] { $"Measured_{e} REAL,", $"Corrected_{e} REAL," }));
         newDdl = newDdl.Replace("CoeffVersion", elementDdl + "\n            CoeffVersion", StringComparison.Ordinal);
 
+        // 旧表 DDL 里的外键可能仍指向历史迁移已删除的 X_old 表（DDL 文本不随 DROP 更新），
+        // 基表 X 存在时把引用重定向到 X，否则 INSERT 在 foreign_keys=ON 下因父表缺失失败
+        newDdl = System.Text.RegularExpressions.Regex.Replace(newDdl, "\"(\\w+)_old\"", match =>
+        {
+            var baseTable = match.Groups[1].Value;
+            return TableExists(conn, baseTable) ? $"\"{baseTable}\"" : match.Value;
+        });
+
         var sharedList = string.Join(", ", keptColumns);
+
+        // 清理上次中断迁移残留的 _new/_old 表（换位式重建非事务执行，中断后可能遗留，直接重建会报 already exists）
+        DropRebuildLeftovers(conn, "Analysis_Result");
 
         // 换位式重建：建 _new → 迁移数据 → 旧表改名 _old → _new 顶替原名 → 删 _old。
         // RENAME 期间临时开启 legacy_alter_table（RENAME 不改写触发器/视图里对表名的引用），
@@ -604,6 +620,116 @@ public sealed class DbInitializer
             cmd.CommandText = sql;
             cmd.ExecuteNonQuery();
         }
+    }
+
+    /// <summary>
+    /// 删除换位式重建迁移中断残留的 {table}_new / {table}_old 表（幂等）。
+    /// 换位式重建各语句独立执行、不在事务内（见错误库 3.6 legacy_alter_table 说明），
+    /// 进程中断会遗留半成品表；残留 _new 会让下一次重建 CREATE 报 already exists 崩溃，
+    /// 残留 _old 则占用旧表名导致 RENAME 失败，重建前一律清掉（旧数据仍以 Analysis_Result 本表为准）。
+    /// </summary>
+    private static void DropRebuildLeftovers(DbConnection conn, string table)
+    {
+        foreach (var leftover in new[] { $"{table}_new", $"{table}_old" })
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"DROP TABLE IF EXISTS {leftover};";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// 修复历史迁移中断遗留的悬空外键（幂等）：换位式重建非事务执行，进程中断可能使子表 DDL
+    /// 仍引用已删除的 X_old 表（DDL 文本不随 DROP TABLE 更新），后续任何 FK 校验/触发器执行都会
+    /// 报 no such table。基表 X 存在时按原列序换位重建（仅重定向外键引用到 X，数据原样迁移），
+    /// 重建后按原 DDL 恢复随表删除的索引。
+    /// </summary>
+    private static void RepairStaleForeignKeyReferences(DbConnection conn)
+    {
+        // 判定走 sqlite_master（避开 WAL 池化连接上 PRAGMA table_info 不可靠问题）
+        var tables = new List<(string Name, string Ddl)>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND sql IS NOT NULL;";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                tables.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+
+        foreach (var (table, ddl) in tables)
+        {
+            // 存在指向 X_old 的外键且 X_old 已删、基表 X 在 → 需要修复
+            var staleRefs = System.Text.RegularExpressions.Regex.Matches(ddl, "\"(\\w+)_old\"")
+                .Select(m => m.Groups[1].Value)
+                .Where(baseTable => TableExists(conn, baseTable) && !TableExists(conn, $"{baseTable}_old"))
+                .Distinct()
+                .ToList();
+            if (staleRefs.Count == 0)
+            {
+                continue;
+            }
+
+            // 重定向全部失效 _old 引用（基表存在的才改写，保留异常数据可辨性）
+            var newDdl = System.Text.RegularExpressions.Regex.Replace(ddl, "\"(\\w+)_old\"", match =>
+            {
+                var baseTable = match.Groups[1].Value;
+                return TableExists(conn, baseTable) ? $"\"{baseTable}\"" : match.Value;
+            });
+
+            // 收集随表删除的索引 DDL，换位后按原样重建
+            var indexDdls = new List<string>();
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText =
+                    "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = $table AND sql IS NOT NULL;";
+                var p = cmd.CreateParameter();
+                p.ParameterName = "$table";
+                p.Value = table;
+                cmd.Parameters.Add(p);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    indexDdls.Add(reader.GetString(0));
+                }
+            }
+
+            // 列序与原表完全一致（仅改引用文本），可整行 SELECT * 迁移；foreign_keys 临时关闭以防
+            // 迁移过程触发对悬空父表的校验，RENAME 期间 legacy_alter_table=ON 使触发器引用保持指向原名
+            var statements = new List<string>
+            {
+                "PRAGMA foreign_keys=OFF;",
+                "PRAGMA legacy_alter_table=ON;",
+                newDdl.Replace($"CREATE TABLE {table}", $"CREATE TABLE {table}_new", StringComparison.Ordinal)
+                      .Replace($"CREATE TABLE \"{table}\"", $"CREATE TABLE \"{table}_new\"", StringComparison.Ordinal),
+                $"INSERT INTO \"{table}_new\" SELECT * FROM \"{table}\";",
+                $"ALTER TABLE \"{table}\" RENAME TO \"{table}_old\";",
+                $"ALTER TABLE \"{table}_new\" RENAME TO \"{table}\";",
+                $"DROP TABLE \"{table}_old\";",
+                "PRAGMA legacy_alter_table=OFF;",
+            };
+            statements.AddRange(indexDdls);
+            statements.Add("PRAGMA foreign_keys=ON;");
+            foreach (var sql in statements)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = sql;
+                cmd.ExecuteNonQuery();
+            }
+        }
+    }
+
+    /// <summary>检查表是否存在于 sqlite_master（与列解析同源，避开 WAL 池化连接上 PRAGMA 不可靠问题）。</summary>
+    private static bool TableExists(DbConnection conn, string table)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $table;";
+        var p = cmd.CreateParameter();
+        p.ParameterName = "$table";
+        p.Value = table;
+        cmd.Parameters.Add(p);
+        return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
     }
 
     /// <summary>列不存在时 ALTER TABLE 补列（幂等；SQLite 仅支持 ADD COLUMN）。</summary>

@@ -318,10 +318,12 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
         }
 
         // 只显示等待（排队中）与进行中（执行中）的任务，已完成/失败/已取消不进队列（历史看板归日志页）；
-        // 排序与引擎出队一致：优先级档位 → 手动置顶键/入队时间（手动调整只影响同档位次序）
+        // 执行中任务恒置顶显示（其已出队不受置顶影响，混排会误导为"置顶插到执行中前面"）；
+        // 其余排序与引擎出队一致：优先级档位 → 手动置顶键/入队时间（手动调整只影响同档位次序）
         var items = _engine.GetRecentTasks()
             .Where(t => t.Status is SctTaskStatus.Queued or SctTaskStatus.Running)
-            .OrderBy(t => t.Priority)
+            .OrderByDescending(t => t.Status == SctTaskStatus.Running)
+            .ThenBy(t => t.Priority)
             .ThenBy(t => t.ManualSortKey ?? t.EnqueueTime)
             .Select(t => new QueueTaskItem
         {

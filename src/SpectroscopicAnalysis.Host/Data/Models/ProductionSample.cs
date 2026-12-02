@@ -37,8 +37,9 @@ public sealed class AnalysisResult
     public long ResultId { get; set; }
     public string SampleId { get; set; } = string.Empty;
     public string? RawIntensity { get; set; }
-    public double? MeasuredConc { get; set; }
-    public double? CorrectedConc { get; set; }
+    /// <summary>元素实测/校正值（键=元素名 Si/Fe/Cu/Mg/Zn/Mn/Ti/V/Ga/Al；缺失元素无键或 null）。</summary>
+    public Dictionary<string, double?> MeasuredElements { get; set; } = new();
+    public Dictionary<string, double?> CorrectedElements { get; set; } = new();
     public int? CoeffVersion { get; set; }
     public bool IsPass { get; set; } = true;
     public string ResultStatus { get; set; } = AnalysisResultStatus.Success;

@@ -391,15 +391,40 @@ public sealed class SeedData
                 var isPass = resultStatus == AnalysisResultStatus.Success;
                 using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
-                cmd.CommandText = """
-                    INSERT INTO Analysis_Result (SampleID, RawIntensity, MeasuredConc, CorrectedConc,
+                // 元素值确定性生成：Si/Fe 给实测+校正值（牌号相关演示浓度），Cu/Mg 低浓度轮转，其余元素留空（NULL）
+                var measuredSi = 0.05 + seq % 60 / 100.0;
+                var measuredFe = 0.10 + seq % 40 / 100.0;
+                var correctedSi = measuredSi * (1.0 + (seq % 15 - 7) / 200.0);
+                var correctedFe = measuredFe * (1.0 + (seq % 12 - 5) / 200.0);
+                var hasCu = seq % 3 == 0;
+                var hasMg = seq % 4 == 0;
+                var elementCols = "Measured_Si, Corrected_Si, Measured_Fe, Corrected_Fe, " +
+                    (hasCu ? "Measured_Cu, Corrected_Cu, " : "") + (hasMg ? "Measured_Mg, Corrected_Mg, " : "");
+                var elementVals = $"$msi, $csi, $mfe, $cfe, " + (hasCu ? "$mcu, $ccu, " : "") + (hasMg ? "$mmg, $cmg, " : "");
+                cmd.CommandText = $"""
+                    INSERT INTO Analysis_Result (SampleID, RawIntensity,
+                        {elementCols}
                         CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime)
-                    VALUES ($id, $raw, $measured, $corrected, $coeff, $pass, $status, $archive, $time)
+                    VALUES ($id, $raw,
+                        {elementVals}
+                        $coeff, $pass, $status, $archive, $time)
                     """;
                 cmd.Parameters.AddWithValue("$id", $"PRD-G{seq:000}");
                 cmd.Parameters.AddWithValue("$raw", $"{{\"Si\":{1000 + seq % 500}.5,\"Fe\":{200 + seq % 90}.2}}");
-                cmd.Parameters.AddWithValue("$measured", measured);
-                cmd.Parameters.AddWithValue("$corrected", corrected);
+                cmd.Parameters.AddWithValue("$msi", measuredSi);
+                cmd.Parameters.AddWithValue("$csi", correctedSi);
+                cmd.Parameters.AddWithValue("$mfe", measuredFe);
+                cmd.Parameters.AddWithValue("$cfe", correctedFe);
+                if (hasCu)
+                {
+                    cmd.Parameters.AddWithValue("$mcu", 0.001 + seq % 5 / 100.0);
+                    cmd.Parameters.AddWithValue("$ccu", 0.001 + seq % 4 / 100.0);
+                }
+                if (hasMg)
+                {
+                    cmd.Parameters.AddWithValue("$mmg", 0.002 + seq % 6 / 100.0);
+                    cmd.Parameters.AddWithValue("$cmg", 0.002 + seq % 5 / 100.0);
+                }
                 cmd.Parameters.AddWithValue("$coeff", seq % 125 + 1);
                 cmd.Parameters.AddWithValue("$pass", isPass ? 1 : 0);
                 cmd.Parameters.AddWithValue("$status", resultStatus);

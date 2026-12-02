@@ -71,8 +71,26 @@ public sealed class AnalysisResultRowItem : ILocateHighlightRow
 {
     public required string ResultIdText { get; init; }
     public required string SampleId { get; init; }
-    public required string MeasuredText { get; init; }
-    public required string CorrectedText { get; init; }
+    public required string SiCell { get; init; }
+    public required bool SiExceeded { get; init; }
+    public required string FeCell { get; init; }
+    public required bool FeExceeded { get; init; }
+    public required string CuCell { get; init; }
+    public required bool CuExceeded { get; init; }
+    public required string MgCell { get; init; }
+    public required bool MgExceeded { get; init; }
+    public required string ZnCell { get; init; }
+    public required bool ZnExceeded { get; init; }
+    public required string MnCell { get; init; }
+    public required bool MnExceeded { get; init; }
+    public required string TiCell { get; init; }
+    public required bool TiExceeded { get; init; }
+    public required string VCell { get; init; }
+    public required bool VExceeded { get; init; }
+    public required string GaCell { get; init; }
+    public required bool GaExceeded { get; init; }
+    public required string AlCell { get; init; }
+    public required bool AlExceeded { get; init; }
     public required string CoeffVersionText { get; init; }
     public required string PassText { get; init; }
     public required string ResultStatusText { get; init; }
@@ -732,7 +750,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 }).ToList())
                 : new List<CertifiedValueRowItem>();
             var results = kind == "Production"
-                ? await Task.Run(() => _production.GetResults(sampleId).Select(r => MapAnalysisRow(r)).ToList())
+                ? await Task.Run(() => _production.GetResults(sampleId).Select(r => MapAnalysisRow(r, Detail?.AlloyTypeText == "—" ? null : Detail?.AlloyTypeText)).ToList())
                 : new List<AnalysisResultRowItem>();
             var logs = kind == "Sct"
                 ? await Task.Run(() => _logRepo.GetAllBySampleId(sampleId).Select(l => new DetailLogRowItem
@@ -1155,8 +1173,10 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     {
         var rows = await Task.Run(() =>
         {
+            // 牌号按 SampleID 关联生产样档案（一次后台查询内完成，避免逐行查库）；限值经牌号解析
+            var alloys = _production.GetAll().ToDictionary(p => p.SampleId, p => p.AlloyType);
             return _production.GetAllResults()
-                .Select(MapAnalysisRow)
+                .Select(r => MapAnalysisRow(r, alloys.GetValueOrDefault(r.SampleId)))
                 .ToList();
         });
         _ui.Invoke(() =>
@@ -1182,13 +1202,67 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         RawCreated = p.CreatedTime,
     };
 
+    /// <summary>
+    /// 元素单元格文本（"实测/限值"；实测缺失或牌号限值未录入 → "—"）与红标判定：
+    /// 限值经 StandardGradeLookup 数值解析——上限（修约比较 MeetsLimit）、区间（越界）、Al 最小含量（低于下限）判超。
+    /// </summary>
+    private static string BuildCell(AnalysisResult r, string element, string? alloyType, out bool exceeded)
+    {
+        exceeded = false;
+        var measured = r.MeasuredElements.GetValueOrDefault(element);
+        if (measured is null || !Correction.StandardGradeLookup.TryGetElementLimit(alloyType, element, out var limit))
+        {
+            return "—";
+        }
+
+        var limitText = limit.IsMinAl
+            ? $">={limit.Min?.ToString($"0.{new string('0', limit.Decimals)}")}%"
+            : limit.Max is not null && limit.Min is not null
+                ? $"{limit.Min?.ToString($"0.{new string('0', limit.Decimals)}")}~{limit.Max?.ToString($"0.{new string('0', limit.Decimals)}")}%"
+                : $"<={limit.Max?.ToString($"0.{new string('0', limit.Decimals)}")}%";
+
+        if (limit.IsMinAl)
+        {
+            exceeded = measured < limit.Min;
+        }
+        else if (limit.Min is not null && limit.Max is not null)
+        {
+            var rounded = Correction.CompositionStandards.RoundHalfEven(measured.Value, limit.Decimals);
+            exceeded = rounded < limit.Min || rounded > limit.Max;
+        }
+        else if (limit.Max is not null)
+        {
+            exceeded = !Correction.CompositionStandards.MeetsLimit(measured.Value, new Correction.CompositionStandards.LimitItem(limit.Max.Value, limit.Decimals));
+        }
+
+        return $"{measured.Value.ToString($"0.{new string('0', limit.Decimals)}")}/{limitText}";
+    }
+
     /// <summary>分析结果行映射。</summary>
-    private static AnalysisResultRowItem MapAnalysisRow(AnalysisResult r) => new()
+    private static AnalysisResultRowItem MapAnalysisRow(AnalysisResult r, string? alloyType) => new()
     {
         ResultIdText = $"#{r.ResultId}",
         SampleId = r.SampleId,
-        MeasuredText = r.MeasuredConc?.ToString("0.####") ?? "—",
-        CorrectedText = r.CorrectedConc?.ToString("0.####") ?? "—",
+        SiCell = BuildCell(r, "Si", alloyType, out var siExceeded),
+        SiExceeded = siExceeded,
+        FeCell = BuildCell(r, "Fe", alloyType, out var feExceeded),
+        FeExceeded = feExceeded,
+        CuCell = BuildCell(r, "Cu", alloyType, out var cuExceeded),
+        CuExceeded = cuExceeded,
+        MgCell = BuildCell(r, "Mg", alloyType, out var mgExceeded),
+        MgExceeded = mgExceeded,
+        ZnCell = BuildCell(r, "Zn", alloyType, out var znExceeded),
+        ZnExceeded = znExceeded,
+        MnCell = BuildCell(r, "Mn", alloyType, out var mnExceeded),
+        MnExceeded = mnExceeded,
+        TiCell = BuildCell(r, "Ti", alloyType, out var tiExceeded),
+        TiExceeded = tiExceeded,
+        VCell = BuildCell(r, "V", alloyType, out var vExceeded),
+        VExceeded = vExceeded,
+        GaCell = BuildCell(r, "Ga", alloyType, out var gaExceeded),
+        GaExceeded = gaExceeded,
+        AlCell = BuildCell(r, "Al", alloyType, out var alExceeded),
+        AlExceeded = alExceeded,
         CoeffVersionText = r.CoeffVersion is { } v ? $"v{v}" : "—",
         PassText = r.IsPass ? "✓ 合格" : "✖ 不合格",
         ResultStatusText = r.ResultStatus switch

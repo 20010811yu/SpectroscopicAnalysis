@@ -77,4 +77,37 @@ public sealed class StandardGradeLookupTests
     {
         Assert.Null(StandardGradeLookup.GetGradeStandard(alloy));
     }
+
+    [Fact]
+    public void 元素数值限值_纯铝上限与Al下限()
+    {
+        Assert.True(StandardGradeLookup.TryGetElementLimit("纯铝-Al99.70", "Si", out var si));
+        Assert.Null(si.Min);
+        Assert.Equal(0.10, si.Max);
+        Assert.Equal(2, si.Decimals);
+        Assert.False(si.IsMinAl);
+
+        Assert.True(StandardGradeLookup.TryGetElementLimit("纯铝-Al99.70", "Al", out var al));
+        Assert.Equal(99.70, al.Min);
+        Assert.True(al.IsMinAl);
+    }
+
+    [Fact]
+    public void 元素数值限值_铸造铝主区间与杂质上限()
+    {
+        Assert.True(StandardGradeLookup.TryGetElementLimit("铸造铝-ZL104-S", "Si", out var si));
+        Assert.Equal(8.00, si.Min);
+        Assert.Equal(10.50, si.Max);
+
+        Assert.True(StandardGradeLookup.TryGetElementLimit("铸造铝-ZL104-S", "Fe", out var fe));
+        Assert.Null(fe.Min);
+        Assert.Equal(0.6, fe.Max);
+    }
+
+    [Fact]
+    public void 元素数值限值_变形铝与未知返回false()
+    {
+        Assert.False(StandardGradeLookup.TryGetElementLimit("变形铝-1060", "Si", out _));
+        Assert.False(StandardGradeLookup.TryGetElementLimit("纯铝-Al99.99", "Si", out _));
+    }
 }

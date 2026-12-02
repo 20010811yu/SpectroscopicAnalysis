@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using System.IO;
 using SpectroscopicAnalysis.Host.Data.Database;
 using SpectroscopicAnalysis.Host.Data.Models;
@@ -71,8 +72,8 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
         {
             SampleId = "P-001",
             RawIntensity = "{\"Si\":1234.5}",
-            MeasuredConc = 0.12,
-            CorrectedConc = 0.119,
+            MeasuredElements = new() { ["Si"] = 0.12 },
+            CorrectedElements = new() { ["Si"] = 0.119 },
             CoeffVersion = 7,
             IsPass = true,
             ResultStatus = AnalysisResultStatus.Success,
@@ -82,8 +83,8 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
         _repo.InsertResult(new AnalysisResult
         {
             SampleId = "P-001",
-            MeasuredConc = 0.13,
-            CorrectedConc = 0.128,
+            MeasuredElements = new() { ["Si"] = 0.13 },
+            CorrectedElements = new() { ["Si"] = 0.128 },
             ResultStatus = AnalysisResultStatus.Warning,
             IsPass = false,
             OperationTime = now.AddMinutes(9),
@@ -95,7 +96,7 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
         Assert.False(results[0].IsPass);
         Assert.Null(results[0].ArchivePosition);
         Assert.Equal("{\"Si\":1234.5}", results[1].RawIntensity);
-        Assert.Equal(0.119, results[1].CorrectedConc!.Value, 3);
+        Assert.Equal(0.119, results[1].CorrectedElements["Si"]!.Value, 3);
         Assert.Equal(7, results[1].CoeffVersion);
         Assert.Empty(_repo.GetResults("P-404"));                 // 无结果样品返回空
     }
@@ -115,6 +116,83 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
         catch (IOException)
         {
             // 清理失败不影响测试结论
+        }
+    }
+
+    [Fact]
+    public void 存量库迁移_AnalysisResult单浓度列重建为元素列且数据保留()
+    {
+        // 模拟旧库：手工建含 MeasuredConc/CorrectedConc 的旧结构 Analysis_Result（无元素双存列）
+        var dbPath = Path.Combine(Path.GetTempPath(), "prod_repo_test", $"{Guid.NewGuid():N}.db");
+        try
+        {
+            var legacyDb = new Db(dbPath);
+            using (var conn = legacyDb.Open())
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE Production_Sample (
+                        SampleID TEXT PRIMARY KEY, SampleType TEXT NOT NULL DEFAULT 'Production',
+                        AlloyType TEXT, RackPosition TEXT, AssociatedMethod TEXT,
+                        Status TEXT NOT NULL DEFAULT 'PendingAnalysis', CreatedTime TEXT NOT NULL,
+                        Remark TEXT, FailureReason TEXT);
+                    INSERT INTO Production_Sample (SampleID, CreatedTime) VALUES ('PRD-MIG1', '2026-01-01 08:00:00');
+                    CREATE TABLE Analysis_Result (
+                        ResultID INTEGER PRIMARY KEY AUTOINCREMENT,
+                        SampleID TEXT NOT NULL REFERENCES Production_Sample(SampleID) ON DELETE CASCADE,
+                        RawIntensity TEXT, MeasuredConc REAL, CorrectedConc REAL, CoeffVersion INTEGER,
+                        IsPass INTEGER NOT NULL DEFAULT 1, ResultStatus TEXT NOT NULL DEFAULT 'Success',
+                        ArchivePosition TEXT, OperationTime TEXT NOT NULL);
+                    INSERT INTO Analysis_Result (SampleID, MeasuredConc, CorrectedConc, IsPass, OperationTime)
+                        VALUES ('PRD-MIG1', 0.12, 0.119, 1, '2026-01-01 08:05:00');
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+
+            new DbInitializer(legacyDb).EnsureCreated();
+
+            // 迁移后列结构校验：元素双存列存在、旧单浓度列已删除
+            var migratedCols = new List<string>();
+            SqliteConnection.ClearAllPools();
+            using (var mc = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWrite }.ToString()))
+            {
+                mc.Open();
+                using var mc2 = mc.CreateCommand();
+                mc2.CommandText = "PRAGMA table_info(Analysis_Result);";
+                using var r2 = mc2.ExecuteReader();
+                while (r2.Read()) { migratedCols.Add(r2.GetString(1)); }
+            }
+            Assert.Contains("Measured_Al", migratedCols);
+            Assert.Contains("Corrected_Si", migratedCols);
+            Assert.DoesNotContain("MeasuredConc", migratedCols);
+
+            var repo = new ProductionSampleRepository(legacyDb);
+            var results = repo.GetAllResults();
+            var row = Assert.Single(results);
+            Assert.Equal("PRD-MIG1", row.SampleId);           // 旧数据公共列保留
+            Assert.Null(row.MeasuredElements.GetValueOrDefault("Si"));   // 旧单浓度值无法对应元素口径 → 留空
+            Assert.True(row.IsPass);
+
+            // 新结构可正常写入元素值并读回
+            repo.InsertResult(new AnalysisResult
+            {
+                SampleId = "PRD-MIG1",
+                MeasuredElements = new() { ["Si"] = 0.05 },
+                CorrectedElements = new() { ["Si"] = 0.049 },
+                OperationTime = DateTime.Now,
+            });
+            var after = repo.GetResults("PRD-MIG1");
+            Assert.Equal(2, after.Count);
+            Assert.Equal(0.05, after[0].MeasuredElements["Si"]);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            var dir = Path.GetDirectoryName(dbPath)!;
+            if (File.Exists(dbPath))
+            {
+                File.Delete(dbPath);
+            }
         }
     }
 }

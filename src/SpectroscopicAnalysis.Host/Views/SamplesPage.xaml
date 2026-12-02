@@ -537,7 +537,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <!-- 分析结果表（Analysis_Result）：原始/校正后浓度双存 + 系数版本可追溯 -->
+                    <!-- 分析结果表（Analysis_Result）：元素级双存列，展示"实测/限值"并超限红标（限值经牌号解析） -->
                     <DataGrid Grid.Row="1" ItemsSource="{Binding AnalysisResultRows}" AutoGenerateColumns="False"
                               IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
                               ScrollViewer.CanContentScroll="True"
@@ -560,8 +560,187 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="结果ID" Binding="{Binding ResultIdText}" FontFamily="Consolas" Width="0.8*" MinWidth="55" ElementStyle="{StaticResource GridCellText}" />
                             <DataGridTextColumn Header="SampleID" Binding="{Binding SampleId}" FontFamily="Consolas" Width="1.2*" MinWidth="70" ElementStyle="{StaticResource GridCellText}" />
-                            <DataGridTextColumn Header="原始浓度" Binding="{Binding MeasuredText}" FontFamily="Consolas" Width="1*" MinWidth="60" ElementStyle="{StaticResource GridCellText}" />
-                            <DataGridTextColumn Header="校正后浓度" Binding="{Binding CorrectedText}" FontFamily="Consolas" Width="1*" MinWidth="65" ElementStyle="{StaticResource GridCellText}" />
+                            <!-- 元素列（实测/限值，超限红字加粗；限值经牌号 StandardGradeLookup 解析） -->
+                            <DataGridTemplateColumn Header="Si" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding SiCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SiExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Fe" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding FeCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding FeExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Cu" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding CuCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CuExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Mg" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding MgCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding MgExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Zn" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding ZnCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ZnExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Mn" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding MnCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding MnExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Ti" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding TiCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TiExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="V" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding VCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding VExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Ga" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding GaCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GaExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Al" Width="0.9*" MinWidth="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding AlCell}" FontFamily="Consolas" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource GridCellText}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding AlExceeded}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="系数版本" Binding="{Binding CoeffVersionText}" FontFamily="Consolas" Width="0.8*" MinWidth="55" ElementStyle="{StaticResource GridCellText}" />
                             <DataGridTextColumn Header="合格判定" Binding="{Binding PassText}" Width="1*" MinWidth="60" ElementStyle="{StaticResource GridCellText}" />
                             <DataGridTextColumn Header="结果状态" Binding="{Binding ResultStatusText}" Width="1*" MinWidth="60" ElementStyle="{StaticResource GridCellText}" />
@@ -984,8 +1163,8 @@
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Grid.Column="0" Text="原始浓度" Style="{StaticResource Table.Header}" Padding="0,4" />
-                                                            <TextBlock Grid.Column="1" Text="校正后浓度" Style="{StaticResource Table.Header}" Padding="0,4" />
+                                                            <TextBlock Grid.Column="0" Text="Si（实测/限值）" Style="{StaticResource Table.Header}" Padding="0,4" />
+                                                            <TextBlock Grid.Column="1" Text="Fe（实测/限值）" Style="{StaticResource Table.Header}" Padding="0,4" />
                                                             <TextBlock Grid.Column="2" Text="判定结果" Style="{StaticResource Table.Header}" Padding="0,4" />
                                                             <TextBlock Grid.Column="3" Text="分析时间" Style="{StaticResource Table.Header}" Padding="0,4" />
                                                         </Grid>
@@ -1011,8 +1190,30 @@
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Grid.Column="0" Text="{Binding MeasuredText}" Style="{StaticResource Text.Base}" Padding="0,4" FontFamily="Consolas" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding CorrectedText}" Style="{StaticResource Text.Base}" Padding="0,4" FontFamily="Consolas" />
+                                                            <TextBlock Grid.Column="0" Text="{Binding SiCell}" Padding="0,4" FontFamily="Consolas">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding SiExceeded}" Value="True">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <TextBlock Grid.Column="1" Text="{Binding FeCell}" Padding="0,4" FontFamily="Consolas">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding FeExceeded}" Value="True">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
                                                             <TextBlock Grid.Column="2" Text="{Binding PassText}" Style="{StaticResource Text.Base}" Padding="0,4" />
                                                             <TextBlock Grid.Column="3" Text="{Binding TimeText}" Style="{StaticResource Text.Base}" Padding="0,4" FontFamily="Consolas" />
                                                         </Grid>

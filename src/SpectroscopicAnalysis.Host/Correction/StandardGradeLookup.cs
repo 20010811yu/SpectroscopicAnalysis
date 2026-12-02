@@ -7,6 +7,60 @@ namespace SpectroscopicAnalysis.Host.Correction;
 /// </summary>
 public static class StandardGradeLookup
 {
+    /// <summary>元素限值（数值口径，供展示层"实测/限值"红标判定）：Min/Max 双 null 表示不限；IsMinAl=Al 最小含量语义。</summary>
+    public sealed record ElementLimit(double? Min, double? Max, int Decimals, bool IsMinAl = false);
+
+    /// <summary>
+    /// 按牌号查询元素的数值限值："纯铝-Al99.70" → 元素上限（Max）或 Al 最小含量（Min）；"铸造铝-ZL104-S" →
+    /// 主元素区间（Min+Max）或杂质上限（Max）；变形铝/未匹配 → false（展示为"—"）。
+    /// </summary>
+    public static bool TryGetElementLimit(string? alloyType, string element, out ElementLimit limit)
+    {
+        limit = new ElementLimit(null, null, 2);
+        if (string.IsNullOrWhiteSpace(alloyType))
+        {
+            return false;
+        }
+
+        if (alloyType.StartsWith(CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+        {
+            var grade = alloyType[CompositionStandards.RawAluminumAlloyPrefix.Length..].TrimStart('-', '－', ' ');
+            var limits = CompositionStandards.RawAluminumGrades.FirstOrDefault(g => g.Grade == grade);
+            if (limits is null)
+            {
+                return false;
+            }
+
+            if (element == "Al")
+            {
+                limit = new ElementLimit(limits.MinAl, null, 2, IsMinAl: true);
+                return true;
+            }
+
+            limit = limits.ElementLimits.TryGetValue(element, out var item)
+                ? new ElementLimit(null, item.Limit, item.Decimals)
+                : new ElementLimit(null, null, 2);   // 标准表"—"不设限，显示但无红标依据
+            return true;
+        }
+
+        if (CompositionStandards.TryParseCastingAlloyCode(alloyType, out var code)
+            && CompositionStandards.CastingAlloys[code] is { } casting)
+        {
+            if (casting.MainRanges.TryGetValue(element, out var range))
+            {
+                limit = new ElementLimit(range.Min, range.Max, range.Decimals);
+                return true;
+            }
+
+            limit = casting.ImpurityLimits.TryGetValue(element, out var imp)
+                ? new ElementLimit(null, imp.Limit, imp.Decimals)
+                : new ElementLimit(null, null, 2);
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>标准限值展示行（项目 / 限值文本 / 备注）。</summary>
     public sealed record StandardLimitRow(string Item, string Limit, string? Note = null);
 

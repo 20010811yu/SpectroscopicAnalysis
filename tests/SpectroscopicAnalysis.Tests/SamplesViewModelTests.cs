@@ -897,4 +897,36 @@ public sealed class SamplesViewModelTests
         vm.SetProductionGradeFilterCommand.Execute(SamplesViewModel.ProductionGradeAll);
         Assert.Equal(4, vm.ProductionRows.Count);   // 历史格式仅在全部可见
     }
+
+    [Fact]
+    public async Task 分析结果表_元素单元格实测限值与超限红标()
+    {
+        var dialogs = new FakeDialogService();
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-EL1", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.InsertResult(new AnalysisResult
+        {
+            SampleId = "PRD-EL1",
+            MeasuredElements = new() { ["Si"] = 0.05, ["Fe"] = 0.30, ["Cu"] = 0.007 },
+            CorrectedElements = new() { ["Si"] = 0.05, ["Fe"] = 0.30 },
+            IsPass = true,
+            ResultStatus = AnalysisResultStatus.Success,
+            OperationTime = DateTime.Today,
+        });
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), dialogs, new FakeErrorCollector());
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableAnalysisResult);
+
+        var row = Assert.Single(vm.AnalysisResultRows);
+        Assert.Equal("0.05/<=0.10%", row.SiCell);   // 文本 = 实测/限值（按表列位数）
+        Assert.False(row.SiExceeded);
+        Assert.Equal("0.30/<=0.20%", row.FeCell);
+        Assert.True(row.FeExceeded);                 // 超 GB/T 1196 上限 → 红标
+        Assert.Equal("0.007/<=0.007%", row.CuCell);  // 修约比较（0.007 不大于 0.007）
+        Assert.False(row.CuExceeded);
+        Assert.Equal("—", row.MgCell);               // 实测缺失 → "—"
+        Assert.False(row.MgExceeded);
+    }
 }

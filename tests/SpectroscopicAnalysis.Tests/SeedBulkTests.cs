@@ -40,9 +40,9 @@ public sealed class SeedBulkTests
             Assert.True(Count("ControlLimit") >= 30, $"ControlLimit={Count("ControlLimit")}");
             Assert.True(Count("CorrectionCoefficient") >= 5000, $"Coeff={Count("CorrectionCoefficient")}");
             Assert.True(Count("SCT_OperationLog") >= 80000, $"Log={Count("SCT_OperationLog")}");
-            Assert.True(Count("Production_Sample") >= 10000, $"Production={Count("Production_Sample")}");
-            // 状态两值化后：仅已完成样(约50%)×1~2 条生成结果；待分析样（含失败回退）不落结果
-            Assert.True(Count("Analysis_Result") >= 5000, $"AnalysisResult={Count("Analysis_Result")}");
+            Assert.Equal(40, Count("Production_Sample"));   // 少量演示数据：全部已完成样
+            // 全部为已完成样（不含待分析/分析失败），每样 1~2 条分析结果
+            Assert.True(Count("Analysis_Result") >= 40, $"AnalysisResult={Count("Analysis_Result")}");
 
             // 标样类型配比与行业标配一致（标准样 2–4 / 控制样 3–6 低中高覆盖 / 控样 5–10）
             Assert.Equal(3, CountWhere("SCT_Sample", "SampleType = 'SettingUp'"));
@@ -61,11 +61,11 @@ public sealed class SeedBulkTests
             }
             Assert.Equal(0L, outOfRack);
 
-            // 全表总数据量超过 10 万行
+            // 全表总数据量达标（生产样演示数据已收敛为少量，总量以 SCT 操作日志 8 万行为主体）
             var total = Count("SCT_Sample") + Count("SCT_CertifiedValue") + Count("ControlLimit")
                 + Count("CorrectionCoefficient") + Count("SCT_OperationLog") + Count("Production_Sample")
                 + Count("Analysis_Result");
-            Assert.True(total > 100_000, $"全表总量={total}");
+            Assert.True(total > 85_000, $"全表总量={total}");
             Assert.Equal(0L, CountWhere("Production_Sample", "Status NOT IN ('PendingAnalysis','Completed')"));
             Assert.Equal(0, CountWhere("SCT_Sample", "SampleType = 'Production'"));
 
@@ -150,7 +150,7 @@ public sealed class SeedBulkTests
             var production = new ProductionSampleRepository(db);
             var alloys = production.GetAll().ToDictionary(p => p.SampleId, p => p.AlloyType);
             var checkedCount = 0;
-            foreach (var result in production.GetAllResults().Where(r => checkedCount < 400))
+            foreach (var result in production.GetAllResults())
             {
                 var alloy = alloys.GetValueOrDefault(result.SampleId);
                 if (alloy is null || (!alloy.StartsWith("纯铝") && !alloy.StartsWith("铸造铝")))
@@ -176,12 +176,20 @@ public sealed class SeedBulkTests
                 checkedCount++;
             }
 
-            Assert.True(checkedCount >= 100, $"抽查判定一致性样本数={checkedCount}");
+            Assert.True(checkedCount >= 40, $"抽查判定一致性样本数={checkedCount}");
 
             // 场景覆盖：纯铝定级合格样与不合格样均存在
             var gradedCount = CountWhereLike(conn, "GradedAlloy LIKE '纯铝-%'");
             Assert.True(gradedCount > 0, "应存在纯铝自动定级合格样");
             Assert.True(CountWhereLike(conn, "IsPass = 0") > 0, "应存在判不合格样");
+
+            // 新形态约束：不含待分析/分析失败样，牌号仅纯铝与铸造铝两类，全部带分析结果
+            Assert.Equal(0L, CountWhereProd(conn, "Status != 'Completed'"));
+            Assert.Equal(0L, CountWhereProd(conn, "FailureReason IS NOT NULL"));
+            Assert.Equal(0L, CountWhereProd(conn, "AlloyType LIKE '变形铝-%'"));
+            Assert.Equal(0L, CountWhereProd(conn, "AlloyType IS NULL OR AlloyType = ''"));
+            Assert.Equal(0L, CountWhereLike(conn,
+                "SampleID NOT IN (SELECT DISTINCT SampleID FROM Analysis_Result)"));
         }
         finally
         {
@@ -198,6 +206,14 @@ public sealed class SeedBulkTests
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"SELECT COUNT(*) FROM Analysis_Result WHERE {where}";
+        return (long)cmd.ExecuteScalar()!;
+    }
+
+    /// <summary>生产样表带条件的行数统计（测试辅助）。</summary>
+    private static long CountWhereProd(Microsoft.Data.Sqlite.SqliteConnection conn, string where)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT COUNT(*) FROM Production_Sample WHERE {where}";
         return (long)cmd.ExecuteScalar()!;
     }
 

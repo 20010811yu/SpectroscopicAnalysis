@@ -44,8 +44,8 @@ public sealed class SeedData
     /// <summary>操作日志种子行数（无外键表，承担大部分数据量；标样收敛到 17 块标配后由本表保住全表总量 > 10 万行）。</summary>
     private const int LogSeedCount = 80000;
 
-    /// <summary>生产样种子条数（配套扩容；每 Completed 样再带 1~2 条分析结果）。</summary>
-    private const int ProductionSeedTargetCount = 10000;
+    /// <summary>生产样种子条数（少量演示数据；全部为已完成样，每样带 1~2 条分析结果）。</summary>
+    private const int ProductionSeedTargetCount = 40;
 
     /// <summary>
     /// 注入演示样品与各子表数据（INSERT OR IGNORE 幂等，单事务）。
@@ -349,11 +349,10 @@ public sealed class SeedData
     /// </summary>
     private static void SeedProductionSamples(SqliteConnection conn, SqliteTransaction tx)
     {
-        // 牌号轮转：纯铝/变形铝/铸造铝三大类别混合（"类别-牌号"格式，与注册表单合成格式一致）
+        // 牌号轮转：仅纯铝与铸造铝两类（"类别-牌号"格式，与注册表单合成格式一致；演示数据不含变形铝）
         var alloys = new[]
         {
             "纯铝-Al99.85", "纯铝-Al99.80", "纯铝-Al99.70", "纯铝-Al99.60", "纯铝-Al99.00",
-            "变形铝-1060", "变形铝-3003", "变形铝-5052", "变形铝-6063",
             "铸造铝-ZL101-S", "铸造铝-ZL101-J", "铸造铝-ZL104-S", "铸造铝-ZL104-J",
             "铸造铝-ZL102-S", "铸造铝-ZL105-S", "铸造铝-ZL107-S",
         };
@@ -363,18 +362,10 @@ public sealed class SeedData
 
         for (var seq = 1; seq <= ProductionSeedTargetCount; seq++)
         {
-            // 状态轮转：10 个一组 [待分析×5, 已完成×5]；每组第 10 个为"分析失败回退待分析"样（记录失败原因）
-            var status = seq % 10 <= 5 ? ProductionStatus.Pending : ProductionStatus.Completed;
-            var failureReason = seq % 10 == 0 ? "激发异常，光谱强度不稳定，需重新分析" : null;
+            // 全部为已完成样：演示数据不含待分析/分析失败场景，每样均带分析结果
+            var status = ProductionStatus.Completed;
             var created = baseTime.AddDays(-(seq % 30)).AddSeconds(-(seq % 86400));
-            // 裸"纯铝"注册样（免选具体牌号）：seq % 8 == 3 的纯铝样按生产现场"未知牌号入库"方式注册
             var alloy = alloys[seq % alloys.Length];
-            var isRawRegistered = alloy.StartsWith(CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal) && seq % 8 == 3;
-            if (isRawRegistered)
-            {
-                alloy = CompositionStandards.RawAluminumAlloyPrefix;
-            }
-
             var sampleId = $"PRD-G{seq:000}";
             using (var cmd = conn.CreateCommand())
             {
@@ -390,17 +381,12 @@ public sealed class SeedData
                 cmd.Parameters.AddWithValue("$method", methods[seq % methods.Length]);
                 cmd.Parameters.AddWithValue("$status", status);
                 cmd.Parameters.AddWithValue("$created", created.ToString("yyyy-MM-dd HH:mm:ss"));
-                cmd.Parameters.AddWithValue("$failure", (object?)failureReason ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$failure", DBNull.Value);
                 cmd.Parameters.AddWithValue("$remark", seq % 20 == 0 ? "加急样品" : "常规生产分析");
                 cmd.ExecuteNonQuery();
             }
 
-            // 分析结果：仅已完成样生成（每样 1~2 条）；待分析样无结果——分析失败意味着本次测量未产生有效数据，同样不落结果
-            if (status != ProductionStatus.Completed)
-            {
-                continue;
-            }
-
+            // 分析结果：每样 1~2 条
             var resultCount = seq % 2 + 1;
             for (var r = 0; r < resultCount; r++)
             {

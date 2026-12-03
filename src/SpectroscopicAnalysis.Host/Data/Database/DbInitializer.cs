@@ -663,7 +663,7 @@ public sealed class DbInitializer
         var statements = new List<string>
         {
             "PRAGMA legacy_alter_table=ON;",
-            newDdl.Replace("CREATE TABLE Analysis_Result", "CREATE TABLE Analysis_Result_new", StringComparison.Ordinal),
+            NormalizeCreateNew(newDdl),
             $"INSERT INTO Analysis_Result_new ({sharedList}) SELECT {sharedList} FROM Analysis_Result;",
             "ALTER TABLE Analysis_Result RENAME TO Analysis_Result_old;",
             "ALTER TABLE Analysis_Result_new RENAME TO Analysis_Result;",
@@ -694,7 +694,7 @@ public sealed class DbInitializer
         }
 
         // 新建库/旧单浓度结构库（由 RebuildAnalysisResultIfLegacy 直接重建为新结构）不含 Measured_ 列，跳过
-        if (string.IsNullOrEmpty(ddl) || !ddl.Contains("Measured_Al", StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(ddl) || !ddl.Contains("Measured_", StringComparison.Ordinal))
         {
             return;
         }
@@ -755,7 +755,7 @@ public sealed class DbInitializer
         var statements = new List<string>
         {
             "PRAGMA legacy_alter_table=ON;",
-            newDdl.Replace("CREATE TABLE Analysis_Result", "CREATE TABLE Analysis_Result_new", StringComparison.Ordinal),
+            NormalizeCreateNew(newDdl),
             $"INSERT INTO Analysis_Result_new ({sharedList}) SELECT {sharedList} FROM Analysis_Result;",
             "ALTER TABLE Analysis_Result RENAME TO Analysis_Result_old;",
             "ALTER TABLE Analysis_Result_new RENAME TO Analysis_Result;",
@@ -777,6 +777,18 @@ public sealed class DbInitializer
     /// 进程中断会遗留半成品表；残留 _new 会让下一次重建 CREATE 报 already exists 崩溃，
     /// 残留 _old 则占用旧表名导致 RENAME 失败，重建前一律清掉（旧数据仍以 Analysis_Result 本表为准）。
     /// </summary>
+    /// <summary>
+    /// 把换位重建用的建表 DDL 改写到 _new 表：sqlite_master 存量的 DDL 文本形态不唯一——
+    /// 建表脚本原样保留 "IF NOT EXISTS"，历史换位重建经 ALTER RENAME 后表名带双引号
+    /// （如 CREATE TABLE "Analysis_Result"）。统一用正则改写表名，任何形态未命中都会
+    /// 导致 _new 替换失效、重建语句因目标表已存在而崩溃。
+    /// </summary>
+    private static string NormalizeCreateNew(string ddl) => System.Text.RegularExpressions.Regex.Replace(
+        ddl,
+        @"CREATE TABLE (IF NOT EXISTS )?""?Analysis_Result""?",
+        "CREATE TABLE Analysis_Result_new",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     private static void DropRebuildLeftovers(DbConnection conn, string table)
     {
         foreach (var leftover in new[] { $"{table}_new", $"{table}_old" })

@@ -118,6 +118,68 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void 存量库迁移_元素双存表删除Measured列且Corrected数据保留()
+    {
+        // 复刻真实库存量形态：sqlite_master 中的 DDL 可能保留 "IF NOT EXISTS" 前缀
+        // （建表脚本原样保留）或带双引号表名（历史换位重建 ALTER RENAME 后），
+        // 回归：换位重建未改写任一形态时，重建语句会因目标表已存在而崩溃
+        var dbPath = Path.Combine(Path.GetTempPath(), "ar_migration_dbl_" + Guid.NewGuid().ToString("N"), "t.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+        var legacyDb = new Db(dbPath);
+        try
+        {
+            using (var conn = legacyDb.Open())
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE Production_Sample (
+                        SampleID TEXT PRIMARY KEY, SampleType TEXT NOT NULL DEFAULT 'Production',
+                        AlloyType TEXT, RackPosition TEXT, AssociatedMethod TEXT,
+                        Status TEXT NOT NULL DEFAULT 'PendingAnalysis', CreatedTime TEXT NOT NULL,
+                        Remark TEXT, FailureReason TEXT);
+                    INSERT INTO Production_Sample (SampleID, CreatedTime) VALUES ('PRD-DBL1', '2026-01-01 08:00:00');
+                    CREATE TABLE "Analysis_Result" (
+                        ResultID INTEGER PRIMARY KEY AUTOINCREMENT,
+                        SampleID TEXT NOT NULL REFERENCES "Production_Sample"(SampleID) ON DELETE CASCADE,
+                        RawIntensity TEXT, Measured_Si REAL, Corrected_Si REAL,
+                        CoeffVersion INTEGER, IsPass INTEGER NOT NULL DEFAULT 1,
+                        ResultStatus TEXT NOT NULL DEFAULT 'Success',
+                        ArchivePosition TEXT, OperationTime TEXT NOT NULL);
+                    INSERT INTO Analysis_Result (SampleID, Measured_Si, Corrected_Si, IsPass, OperationTime)
+                        VALUES ('PRD-DBL1', 0.12, 0.119, 1, '2026-01-01 08:05:00');
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+
+            new DbInitializer(legacyDb).EnsureCreated();
+
+            SqliteConnection.ClearAllPools();
+            using var mc = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWrite }.ToString());
+            mc.Open();
+            using var check = mc.CreateCommand();
+            check.CommandText = "SELECT Corrected_Si FROM Analysis_Result WHERE SampleID = 'PRD-DBL1'";
+            Assert.Equal(0.119, Convert.ToDouble(check.ExecuteScalar()));   // Corrected 数据保留
+            using var cols = mc.CreateCommand();
+            cols.CommandText = "PRAGMA table_info(Analysis_Result);";
+            var names = new List<string>();
+            using (var r = cols.ExecuteReader())
+            {
+                while (r.Read()) { names.Add(r.GetString(1)); }
+            }
+            Assert.DoesNotContain("Measured_Si", names);   // Measured 列已删除
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            var dir = Path.GetDirectoryName(dbPath)!;
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void 存量库迁移_AnalysisResult单浓度列重建为元素列且数据保留()
     {
         // 模拟旧库：手工建含 MeasuredConc/CorrectedConc 的旧结构 Analysis_Result（无元素双存列）

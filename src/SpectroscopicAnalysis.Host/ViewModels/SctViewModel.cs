@@ -1152,7 +1152,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
     }
 
     /// <summary>手动触发类型标准化（提交 TypeStandardize 任务，显式携带选中样品——区别于自动触发的合金选样；
-    /// 检查样/控样均可，须先选中行。未勾选混用时控制样孪生视同检查样，引擎将拒绝并提示）。</summary>
+    /// 检查样/控样均可，须先选中行。未勾选混用时检查样孪生视同检查样，引擎将拒绝并提示）。</summary>
     [RelayCommand(CanExecute = nameof(CanTriggerAnalysis))]
     private void TriggerTypeStandardize()
     {
@@ -1185,7 +1185,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
         _ui.Invoke(() =>
         {
             PolicySavedMessage = taskId == 0
-                ? $"✗ 任务被拒：任务类型与样品类型不匹配（未启用混用，控制样孪生视同检查样）（{row.SampleId}）"
+                ? $"✗ 任务被拒：任务类型与样品类型不匹配（未启用混用，检查样孪生视同检查样）（{row.SampleId}）"
                 : $"✓ 类型标准化任务已提交队列（{row.SampleId}）";
             ScheduleSavedMessageHide(PolicySavedMessage);
         });

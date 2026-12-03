@@ -88,7 +88,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
         _policyStore = policyStore;
     }
 
-    /// <summary>样品是否为控制样孪生（自身 TypeStd 且 PairSampleId 指向 Control 样）——与引擎 IsControlTwin 同规则。</summary>
+    /// <summary>样品是否为检查样孪生（自身 TypeStd 且 PairSampleId 指向 Control 样）——与引擎 IsControlTwin 同规则。</summary>
     private bool IsControlTwin(string? sampleId)
     {
         if (string.IsNullOrEmpty(sampleId))
@@ -567,7 +567,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
         }
 
         // 合金切换（或基准未知）：选本次牌号匹配的控样（TypeStd/Normal/启用，使用次数最少优先——与引擎选样规则一致）；
-        // 混用勾选时同步纳入同牌号检查样（次数并列 TypeStd 优先）；未混用时排除控制样孪生（类型互斥，与引擎选样/校验同规则）
+        // 混用勾选时同步纳入同牌号检查样（次数并列 TypeStd 优先）；未混用时排除检查样孪生（类型互斥，与引擎选样/校验同规则）
         var mixed = _policyStore?.Load().ControlTypeStdMixed == true;
         var typeStd = _samples.GetAll()
             .Where(s => (s.SampleType == SampleType.TypeStd || (mixed && s.SampleType == SampleType.Control))

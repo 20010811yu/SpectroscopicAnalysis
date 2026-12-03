@@ -875,7 +875,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
 
     /// <summary>控样选择（任务清单第 5 节⑤）：TypeStd/Normal/IsActive 且牌号精确匹配；
     /// 混用勾选时并入同牌号 Control 样回退（按使用次数最少、次数并列本类型优先参与选取）。
-    /// 未混用时排除控制样孪生（兼任类型标准化的检查样孪生档案按控制样对待，类型互斥）。</summary>
+    /// 未混用时排除检查样孪生（兼任类型标准化的检查样孪生档案按控制样对待，类型互斥）。</summary>
     private SctSample? SelectTypeStdSample(string? alloyType, SctPolicyOptions policy)
     {
         // 需测高样兜底候选语义同 SelectStandardSample（执行前由编排器强制前置测高）
@@ -893,7 +893,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
             .FirstOrDefault();
     }
 
-    /// <summary>样品是否为控制样孪生（兼任类型标准化的检查样孪生档案：自身 TypeStd 且 PairSampleId 指向 Control 样）。
+    /// <summary>样品是否为检查样孪生（兼任类型标准化的检查样孪生档案：自身 TypeStd 且 PairSampleId 指向 Control 样）。
     /// 未混用（类型互斥）时按控制样对待——不得承担类型标准化任务。</summary>
     private bool IsControlTwin(string? sampleId)
     {
@@ -913,7 +913,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
     }
 
     /// <summary>任务类型 ↔ 样品类型互斥校验：混用未勾选时 ControlCheck 须 Control 样、TypeStandardize 须 TypeStd 样
-    /// （控制样孪生虽档案为 TypeStd，未混用时按控制样对待，不得承担类型标准化）；
+    /// （检查样孪生虽档案为 TypeStd，未混用时按控制样对待，不得承担类型标准化）；
     /// 勾选混用或样品档案查不到（生产样任务/自动选样的空目标）时放行。</summary>
     private bool IsTaskSampleTypeAllowed(string taskType, string? sampleId)
     {
@@ -937,7 +937,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         }
         return taskType == SctTaskType.ControlCheck
             ? sample.SampleType == SampleType.Control
-            : sample.SampleType == SampleType.TypeStd && !IsControlTwin(sampleId);   // 未混用时控制样孪生按控制样对待
+            : sample.SampleType == SampleType.TypeStd && !IsControlTwin(sampleId);   // 未混用时检查样孪生按控制样对待
     }
 
     /// <summary>

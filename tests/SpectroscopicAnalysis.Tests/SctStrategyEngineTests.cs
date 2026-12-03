@@ -819,9 +819,9 @@ public sealed class SctStrategyEngineTests
     }
 
     [Fact]
-    public void 未混用_控制样孪生不入类型标准化选样且手动提交被拒()
+    public void 未混用_检查样孪生不入类型标准化选样且手动提交被拒()
     {
-        // 控制样孪生（档案 TypeStd、PairSampleId 指向 Control 样）未混用时按控制样对待：自动选样与显式提交均拦截
+        // 检查样孪生（档案 TypeStd、PairSampleId 指向 Control 样）未混用时按控制样对待：自动选样与显式提交均拦截
         _samples.Store.Add(MakeSample("HC-110", SampleType.Control));
         var twin = MakeSample("HC-110-T", SampleType.TypeStd, alloy: "4000");
         twin.PairSampleId = "HC-110";
@@ -838,7 +838,7 @@ public sealed class SctStrategyEngineTests
     }
 
     [Fact]
-    public void 混用_控制样孪生恢复类型标准化候选()
+    public void 混用_检查样孪生恢复类型标准化候选()
     {
         _policy.Current.ControlTypeStdMixed = true;
         _samples.Store.Add(MakeSample("HC-110", SampleType.Control));

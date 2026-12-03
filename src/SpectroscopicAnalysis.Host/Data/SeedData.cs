@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SpectroscopicAnalysis.Host.Correction;
 using SpectroscopicAnalysis.Host.Data.Database;
 using SpectroscopicAnalysis.Host.Data.Models;
 using SpectroscopicAnalysis.Host.Data.Repositories;
@@ -337,27 +338,44 @@ public sealed class SeedData
     }
 
     /// <summary>
-    /// 生产样演示数据（确定性）：10000 条生产样（入库时间近 30 天内多日期分布；架位落生产样独立编号空间 P01–P25，
-    /// 不占 SCT 货架 A01–E05；与标样占用互不冲突）
-    /// + 每样 1~2 条分析结果（共约 7500 条，原始/校正后双存、系数版本可追溯）。
+    /// 生产样演示数据（确定性，按序号播种的 Random）：10000 条生产样（入库时间近 30 天内多日期分布；
+    /// 架位落生产样独立编号空间 P01–P25，不占 SCT 货架 A01–E05；与标样占用互不冲突）
+    /// + 每已完成样 1~2 条分析结果（原始/校正后双存、系数版本可追溯）。
+    /// 成分按 CompositionStandards 快照（Grading_Standard）限值生成：纯铝按目标牌号杂质限值取比例值，
+    /// 铸造铝按主元素区间/杂质上限取值，变形铝按典型成分取值；Al 均按 100% − 杂质总和推算。
+    /// 合格判定与纯铝定级经 CompositionStandardEvaluator（与运行时判级任务同源）计算：
+    /// 纯铝定级合格回写 GradedAlloy 并同步 Production_Sample.AlloyType（复刻 UpdateLatestResultGrading 语义）；
+    /// 含少量全不达标纯铝样与单元素超标铸造铝样（判不合格），以及裸"纯铝"注册的待定级/已定级样。
     /// </summary>
     private static void SeedProductionSamples(SqliteConnection conn, SqliteTransaction tx)
     {
-        // 牌号轮转：与控样 8 个系列一致（"类别-牌号"格式，纯铝/变形铝/铸造铝），保证合金切换类型标准化可匹配
+        // 牌号轮转：纯铝/变形铝/铸造铝三大类别混合（"类别-牌号"格式，与注册表单合成格式一致）
         var alloys = new[]
         {
-            "纯铝-Al99.85", "纯铝-Al99.70", "变形铝-1060", "变形铝-3003",
-            "变形铝-5052", "变形铝-6063", "铸造铝-ZL101-S", "铸造铝-ZL104-S",
+            "纯铝-Al99.85", "纯铝-Al99.80", "纯铝-Al99.70", "纯铝-Al99.60", "纯铝-Al99.00",
+            "变形铝-1060", "变形铝-3003", "变形铝-5052", "变形铝-6063",
+            "铸造铝-ZL101-S", "铸造铝-ZL101-J", "铸造铝-ZL104-S", "铸造铝-ZL104-J",
+            "铸造铝-ZL102-S", "铸造铝-ZL105-S", "铸造铝-ZL107-S",
         };
         var methods = new[] { "GB/T 7999-A", "ASTM E1251-A" };
-        var baseTime = DateTime.Parse("2026-11-10 08:00");
+        // 近 30 天多日期分布（以当前时间回推，演示数据始终"新鲜"；元素值仅由 seq 决定，与时间无关保持确定性）
+        var baseTime = DateTime.Now;
 
         for (var seq = 1; seq <= ProductionSeedTargetCount; seq++)
         {
             // 状态轮转：10 个一组 [待分析×5, 已完成×5]；每组第 10 个为"分析失败回退待分析"样（记录失败原因）
             var status = seq % 10 <= 5 ? ProductionStatus.Pending : ProductionStatus.Completed;
             var failureReason = seq % 10 == 0 ? "激发异常，光谱强度不稳定，需重新分析" : null;
-            var created = baseTime.AddDays(-(seq % 30)).AddMinutes(seq % 1440); // 近 30 天多日期分布
+            var created = baseTime.AddDays(-(seq % 30)).AddSeconds(-(seq % 86400));
+            // 裸"纯铝"注册样（免选具体牌号）：seq % 8 == 3 的纯铝样按生产现场"未知牌号入库"方式注册
+            var alloy = alloys[seq % alloys.Length];
+            var isRawRegistered = alloy.StartsWith(CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal) && seq % 8 == 3;
+            if (isRawRegistered)
+            {
+                alloy = CompositionStandards.RawAluminumAlloyPrefix;
+            }
+
+            var sampleId = $"PRD-G{seq:000}";
             using (var cmd = conn.CreateCommand())
             {
                 cmd.Transaction = tx;
@@ -366,8 +384,8 @@ public sealed class SeedData
                         RackPosition, AssociatedMethod, Status, CreatedTime, Remark, FailureReason)
                     VALUES ($id, 'Production', $alloy, $rack, $method, $status, $created, $remark, $failure)
                     """;
-                cmd.Parameters.AddWithValue("$id", $"PRD-G{seq:000}");
-                cmd.Parameters.AddWithValue("$alloy", alloys[seq % alloys.Length]);
+                cmd.Parameters.AddWithValue("$id", sampleId);
+                cmd.Parameters.AddWithValue("$alloy", alloy);
                 cmd.Parameters.AddWithValue("$rack", $"P{seq % 25 + 1:00}");   // 生产样独立编号空间 P01–P25 循环复用
                 cmd.Parameters.AddWithValue("$method", methods[seq % methods.Length]);
                 cmd.Parameters.AddWithValue("$status", status);
@@ -382,56 +400,210 @@ public sealed class SeedData
             {
                 continue;
             }
+
             var resultCount = seq % 2 + 1;
             for (var r = 0; r < resultCount; r++)
             {
-                var measured = 0.10 + seq % 80 / 100.0 + r * 0.01;
-                var corrected = measured * (1.0 + (seq % 15 - 7) / 200.0);
+                // 成分生成与判定（与运行时判级任务同源）；首条结果允许注入不合格场景（超标/全不达标），第二条保持正常
+                var rnd = new Random(seq * 31 + r * 7 + 17);
+                var injectFail = r == 0 && seq % 25 == 7;
+                var composition = GenerateComposition(alloy, rnd, injectFail);
+                var (isPass, gradedAlloy) = EvaluateComposition(alloy, composition);
+
                 var resultStatus = seq % 9 == 0 ? AnalysisResultStatus.Warning : AnalysisResultStatus.Success;
-                var isPass = resultStatus == AnalysisResultStatus.Success;
                 using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
-                // 元素值确定性生成：Si/Fe 给实测+校正值（牌号相关演示浓度），Cu/Mg 低浓度轮转，其余元素留空（NULL）
-                var measuredSi = 0.05 + seq % 60 / 100.0;
-                var measuredFe = 0.10 + seq % 40 / 100.0;
-                var correctedSi = measuredSi * (1.0 + (seq % 15 - 7) / 200.0);
-                var correctedFe = measuredFe * (1.0 + (seq % 12 - 5) / 200.0);
-                var hasCu = seq % 3 == 0;
-                var hasMg = seq % 4 == 0;
-                var elementCols = "Measured_Si, Corrected_Si, Measured_Fe, Corrected_Fe, " +
-                    (hasCu ? "Measured_Cu, Corrected_Cu, " : "") + (hasMg ? "Measured_Mg, Corrected_Mg, " : "");
-                var elementVals = $"$msi, $csi, $mfe, $cfe, " + (hasCu ? "$mcu, $ccu, " : "") + (hasMg ? "$mmg, $cmg, " : "");
-                cmd.CommandText = $"""
+                cmd.CommandText = """
                     INSERT INTO Analysis_Result (SampleID, RawIntensity,
-                        {elementCols}
-                        CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime)
+                        Measured_Al, Corrected_Al, Measured_Si, Corrected_Si, Measured_Fe, Corrected_Fe,
+                        Measured_Cu, Corrected_Cu, Measured_Mg, Corrected_Mg, Measured_Zn, Corrected_Zn,
+                        Measured_Mn, Corrected_Mn, Measured_Ti, Corrected_Ti, Measured_V, Corrected_V,
+                        Measured_Ga, Corrected_Ga,
+                        CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime, GradedAlloy)
                     VALUES ($id, $raw,
-                        {elementVals}
-                        $coeff, $pass, $status, $archive, $time)
+                        $mal, $cal, $msi, $csi, $mfe, $cfe, $mcu, $ccu, $mmg, $cmg, $mzn, $czn,
+                        $mmn, $cmn, $mti, $cti, $mv, $cv, $mga, $cga,
+                        $coeff, $pass, $status, $archive, $time, $graded)
                     """;
-                cmd.Parameters.AddWithValue("$id", $"PRD-G{seq:000}");
+                cmd.Parameters.AddWithValue("$id", sampleId);
                 cmd.Parameters.AddWithValue("$raw", $"{{\"Si\":{1000 + seq % 500}.5,\"Fe\":{200 + seq % 90}.2}}");
-                cmd.Parameters.AddWithValue("$msi", measuredSi);
-                cmd.Parameters.AddWithValue("$csi", correctedSi);
-                cmd.Parameters.AddWithValue("$mfe", measuredFe);
-                cmd.Parameters.AddWithValue("$cfe", correctedFe);
-                if (hasCu)
-                {
-                    cmd.Parameters.AddWithValue("$mcu", 0.001 + seq % 5 / 100.0);
-                    cmd.Parameters.AddWithValue("$ccu", 0.001 + seq % 4 / 100.0);
-                }
-                if (hasMg)
-                {
-                    cmd.Parameters.AddWithValue("$mmg", 0.002 + seq % 6 / 100.0);
-                    cmd.Parameters.AddWithValue("$cmg", 0.002 + seq % 5 / 100.0);
-                }
+                AddElementParameters(cmd, composition, correctedOffset: 1 + (seq % 5 - 2) / 200.0);
                 cmd.Parameters.AddWithValue("$coeff", seq % 125 + 1);
                 cmd.Parameters.AddWithValue("$pass", isPass ? 1 : 0);
                 cmd.Parameters.AddWithValue("$status", resultStatus);
                 cmd.Parameters.AddWithValue("$archive", $"A-{seq % 40:00}-{r + 1}");
                 cmd.Parameters.AddWithValue("$time", created.AddMinutes(5 + r).ToString("yyyy-MM-dd HH:mm:ss"));
+                cmd.Parameters.AddWithValue("$graded", (object?)gradedAlloy ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
+
+                // 纯铝自动定级回写（复刻 UpdateLatestResultGrading 语义）：定级合格同步更新生产样 AlloyType 为具体牌号
+                // （逐条回写，后一条结果时间更晚自然覆盖，与"最新一条为准"的运行时语义一致）
+                if (isPass && gradedAlloy is not null
+                    && alloy.StartsWith(CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+                {
+                    using var updateSample = conn.CreateCommand();
+                    updateSample.Transaction = tx;
+                    updateSample.CommandText = "UPDATE Production_Sample SET AlloyType = $alloy WHERE SampleID = $id";
+                    updateSample.Parameters.AddWithValue("$id", sampleId);
+                    updateSample.Parameters.AddWithValue("$alloy", gradedAlloy);
+                    updateSample.ExecuteNonQuery();
+                }
             }
+        }
+    }
+
+    /// <summary>
+    /// 清空并重建生产样与分析结果演示数据（单事务）：先删子表 Analysis_Result 再删主表 Production_Sample
+    /// （与仓储 DeleteWithResults 级联同序），随后按最新种子逻辑重新生成；SCT 样/操作日志/系数等其他表不受影响。
+    /// </summary>
+    public void RebuildProductionDemoData()
+    {
+        using var conn = _db.Open();
+        using var tx = conn.BeginTransaction();
+        foreach (var table in new[] { "Analysis_Result", "Production_Sample" })
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = $"DELETE FROM {table}";
+            cmd.ExecuteNonQuery();
+        }
+
+        SeedProductionSamples(conn, tx);
+        tx.Commit();
+    }
+
+    // ==================== 生产样成分生成与判定（演示数据专用，与运行时判定同源） ====================
+
+    /// <summary>纯铝/铸造铝不合格注入样比例分母（约 4% 已完成样判不合格，兼顾界面红标展示与整体合格率）。</summary>
+    private const int InjectFailModulo = 25;
+
+    /// <summary>
+    /// 按牌号类别生成完整 10 元素成分（%）：
+    /// 纯铝按目标牌号各杂质限值取 25%~85% 比例值；铸造铝主元素取区间内值、杂质取限值比例值；
+    /// 变形铝按典型成分表取值；未列元素按其他单个上限取小值；Al 统一按 100% − 杂质总和推算。
+    /// injectFail=true 时注入单元素超标（纯铝抬 Fe/Si 破坏全部牌号达标，铸造铝抬 Fe 超上限），用于不合格场景演示。
+    /// </summary>
+    private static Dictionary<string, double> GenerateComposition(string alloy, Random rnd, bool injectFail)
+    {
+        var composition = new Dictionary<string, double>();
+
+        if (alloy.StartsWith(CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal)
+            && CompositionStandards.RawAluminumGrades.Count > 0)
+        {
+            // 目标牌号限值（裸"纯铝"按最宽松档 Al99.00 生成，定级自然落档）
+            var gradeName = alloy.Length > CompositionStandards.RawAluminumAlloyPrefix.Length
+                ? alloy[(CompositionStandards.RawAluminumAlloyPrefix.Length + 1)..]
+                : null;
+            var grade = CompositionStandards.RawAluminumGrades.FirstOrDefault(g => g.Grade == gradeName)
+                ?? CompositionStandards.GetWidestRawAluminumGrade()
+                ?? CompositionStandards.RawAluminumGrades[0];
+            foreach (var (element, limit) in grade.ElementLimits)
+            {
+                var value = Math.Round(limit.Limit * (0.25 + 0.6 * rnd.NextDouble()), limit.Decimals);
+                if (injectFail && element is "Fe" or "Si")
+                {
+                    // 抬到全部纯铝牌号上限之上（Al99.00 的 Si 0.42/Fe 0.50 也超），保证判不合格
+                    value = element == "Fe" ? 0.55 : 0.45;
+                }
+
+                composition[element] = value;
+            }
+
+            // 未列元素（如 E 系牌号的 Mn/V 等）按其他单个上限取小值
+            foreach (var element in AllElements.Except(composition.Keys))
+            {
+                composition[element] = Math.Round(grade.OtherSingleLimit.Limit * 0.2 * rnd.NextDouble(), 3);
+            }
+        }
+        else if (alloy.StartsWith(CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)
+                 && CompositionStandards.TryParseCastingAlloyCode(alloy, out var code)
+                 && CompositionStandards.CastingAlloys.TryGetValue(code, out var limits))
+        {
+            // 主元素区间内取值（偏下限 30%~85%），杂质取上限 15%~70%
+            foreach (var (element, range) in limits.MainRanges)
+            {
+                composition[element] = Math.Round(range.Min + (range.Max - range.Min) * (0.3 + 0.55 * rnd.NextDouble()), range.Decimals);
+            }
+
+            foreach (var (element, limit) in limits.ImpurityLimits)
+            {
+                var value = Math.Round(limit.Limit * (0.15 + 0.55 * rnd.NextDouble()), limit.Decimals);
+                if (injectFail && element == "Fe")
+                {
+                    value = Math.Round(limit.Limit * 1.5, limit.Decimals);   // 抬 Fe 超 1.5 倍上限
+                }
+
+                composition[element] = value;
+            }
+
+            foreach (var element in AllElements.Except(composition.Keys))
+            {
+                composition[element] = Math.Round(limits.OtherSingleLimit.Limit * 0.3 * rnd.NextDouble(), 3);
+            }
+        }
+        else
+        {
+            // 变形铝暂无限值表（Grading_Standard 未建变形铝行）：按牌号典型成分生成，判级默认合格
+            var typical = alloy switch
+            {
+                "变形铝-1060" => new[] { 0.18, 0.25, 0.02, 0.02, 0.03, 0.02, 0.02, 0.01, 0.01 },
+                "变形铝-3003" => new[] { 0.50, 0.60, 0.10, 0.05, 0.05, 1.20, 0.03, 0.01, 0.01 },
+                "变形铝-5052" => new[] { 0.20, 0.30, 0.05, 2.50, 0.05, 0.05, 0.03, 0.01, 0.01 },
+                _ => new[] { 0.45, 0.25, 0.05, 0.75, 0.05, 0.05, 0.05, 0.01, 0.01 },   // 6063 等
+            };
+            for (var i = 0; i < ImpurityElements.Length; i++)
+            {
+                composition[ImpurityElements[i]] = Math.Round(typical[i] * (0.85 + 0.3 * rnd.NextDouble()), 3);
+            }
+        }
+
+        // Al = 100% − 杂质总和（修约两位，与判定器表注 a 口径一致）
+        composition["Al"] = Math.Round(100.0 - composition.Where(kv => kv.Key != "Al").Sum(kv => kv.Value), 2);
+        return composition;
+    }
+
+    /// <summary>
+    /// 与运行时判级任务同源判定：纯铝经 EvaluateRawAluminum 自动定级（合格回写"纯铝-牌号"）；
+    /// 铸造铝经 EvaluateCastingAlloy 按合金代号判定；变形铝/其他类别暂无限值表默认合格（IsPass=true）。
+    /// </summary>
+    private static (bool IsPass, string? GradedAlloy) EvaluateComposition(string alloy, IReadOnlyDictionary<string, double> composition)
+    {
+        if (alloy.StartsWith(CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+        {
+            var evaluation = CompositionStandardEvaluator.EvaluateRawAluminum(composition);
+            return (evaluation.IsPass, evaluation.IsPass && !string.IsNullOrWhiteSpace(evaluation.Grade)
+                ? $"{CompositionStandards.RawAluminumAlloyPrefix}-{evaluation.Grade}"
+                : null);
+        }
+
+        if (alloy.StartsWith(CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)
+            && CompositionStandards.TryParseCastingAlloyCode(alloy, out var code))
+        {
+            // 铸造铝判定不含 Al 键（Al 为余量，非"其它杂质分量"；与编排器传入的激发浓度口径一致）
+            var withoutAl = composition.Where(kv => kv.Key != "Al").ToDictionary(kv => kv.Key, kv => kv.Value);
+            return (CompositionStandardEvaluator.EvaluateCastingAlloy(code, withoutAl).IsPass, null);
+        }
+
+        return (true, null);
+    }
+
+    /// <summary>杂质元素固定顺序（不含 Al；成分生成与落库参数化共用）。</summary>
+    private static readonly string[] ImpurityElements = ["Si", "Fe", "Cu", "Mg", "Zn", "Mn", "Ti", "V", "Ga"];
+
+    /// <summary>Analysis_Result 全部 10 元素列（Al 在首）。</summary>
+    private static readonly string[] AllElements = ["Al", .. ImpurityElements];
+
+    /// <summary>
+    /// 把成分字典参数化绑定为 Measured_*/Corrected_* 全部 20 列参数
+    /// （校正值 = 实测 × correctedOffset，模拟系数校正的微小偏移；缺失元素绑定 0）。
+    /// </summary>
+    private static void AddElementParameters(SqliteCommand cmd, IReadOnlyDictionary<string, double> composition, double correctedOffset)
+    {
+        foreach (var element in AllElements)
+        {
+            var measured = composition.GetValueOrDefault(element);
+            cmd.Parameters.AddWithValue($"$m{element.ToLowerInvariant()}", measured);
+            cmd.Parameters.AddWithValue($"$c{element.ToLowerInvariant()}", Math.Round(measured * correctedOffset, 4));
         }
     }
 }

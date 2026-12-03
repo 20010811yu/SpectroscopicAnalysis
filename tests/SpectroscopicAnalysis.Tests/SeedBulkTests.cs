@@ -84,6 +84,126 @@ public sealed class SeedBulkTests
     }
 
     [Fact]
+    public void RebuildProductionDemoData_重建两表且不影响其他表_判定与成分同源一致()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"seedtest_{Guid.NewGuid():N}.db");
+        try
+        {
+            var db = new Db(path);
+            new DbInitializer(db).EnsureCreated();
+            var seed = new SeedData(db, new SctSampleRepository(db));
+            seed.SeedDemo();
+
+            using var conn = db.Open();
+            long Count(string table)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = $"SELECT COUNT(*) FROM {table}";
+                return (long)cmd.ExecuteScalar()!;
+            }
+
+            var sctSampleCount = Count("SCT_Sample");
+            var logCount = Count("SCT_OperationLog");
+            var productionBefore = Count("Production_Sample");
+            var resultBefore = Count("Analysis_Result");
+
+            // 重建：仅清空并重生成生产样与分析结果两表，其他表行数不变；同一种子确定性 → 两表行数不变
+            seed.RebuildProductionDemoData();
+            Assert.Equal(sctSampleCount, Count("SCT_Sample"));
+            Assert.Equal(logCount, Count("SCT_OperationLog"));
+            Assert.Equal(productionBefore, Count("Production_Sample"));
+            Assert.Equal(resultBefore, Count("Analysis_Result"));
+
+            // 完整 10 元素双存：所有结果行的 Measured_*/Corrected_* 全部非空
+            using (var cmd = conn.CreateCommand())
+            {
+                var nullChecks = string.Join(" OR ", Enumerable.Range(0, 2)
+                    .SelectMany(_ => new[] { "Al", "Si", "Fe", "Cu", "Mg", "Zn", "Mn", "Ti", "V", "Ga" })
+                    .Select(e => $"{{0}}_{e} IS NULL"));
+                cmd.CommandText = "SELECT COUNT(*) FROM Analysis_Result WHERE " +
+                    string.Format(nullChecks, "Measured") + " OR " + string.Format(nullChecks, "Corrected");
+                Assert.Equal(0L, (long)cmd.ExecuteScalar()!);
+            }
+
+            // 判级回写一致性：定级合格（GradedAlloy 非空）的生产样 AlloyType 已同步为具体牌号
+            // （多结果样以最新一条非空 GradedAlloy 为准，与 UpdateLatestResultGrading 的"最新一条为准"语义一致）
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = """
+                    SELECT COUNT(*) FROM Production_Sample p
+                    WHERE EXISTS (SELECT 1 FROM Analysis_Result r WHERE r.SampleID = p.SampleID AND r.GradedAlloy IS NOT NULL)
+                      AND p.AlloyType != (
+                          SELECT r.GradedAlloy FROM Analysis_Result r
+                          WHERE r.SampleID = p.SampleID AND r.GradedAlloy IS NOT NULL
+                          ORDER BY datetime(r.OperationTime) DESC, r.ResultID DESC LIMIT 1)
+                    """;
+                Assert.Equal(0L, (long)cmd.ExecuteScalar()!);
+            }
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = """
+                    SELECT COUNT(*) FROM Production_Sample p WHERE p.AlloyType = '纯铝'
+                      AND EXISTS (SELECT 1 FROM Analysis_Result r WHERE r.SampleID = p.SampleID AND r.IsPass = 1)
+                    """;
+                Assert.Equal(0L, (long)cmd.ExecuteScalar()!);
+            }
+
+            // 判定与运行时判定器同源：按库存成分重新评估，IsPass 应逐一吻合（抽查纯铝与铸造铝各一批）
+            var production = new ProductionSampleRepository(db);
+            var alloys = production.GetAll().ToDictionary(p => p.SampleId, p => p.AlloyType);
+            var checkedCount = 0;
+            foreach (var result in production.GetAllResults().Where(r => checkedCount < 400))
+            {
+                var alloy = alloys.GetValueOrDefault(result.SampleId);
+                if (alloy is null || (!alloy.StartsWith("纯铝") && !alloy.StartsWith("铸造铝")))
+                {
+                    continue;
+                }
+
+                // 判定器入参为非空浓度表：剔除可能为 null 的元素（种子数据 10 元素齐全，此处为类型兜底）
+                var concentrations = result.MeasuredElements
+                    .Where(kv => kv.Value is { }).ToDictionary(kv => kv.Key, kv => kv.Value!.Value);
+                // 铸造铝判定不含 Al 键（Al 为余量，非"其它杂质分量"，与编排器激发浓度口径一致）
+                if (!alloy.StartsWith("纯铝"))
+                {
+                    concentrations.Remove("Al");
+                }
+
+                var expected = alloy.StartsWith("纯铝")
+                    ? SpectroscopicAnalysis.Host.Correction.CompositionStandardEvaluator
+                        .EvaluateRawAluminum(concentrations).IsPass
+                    : SpectroscopicAnalysis.Host.Correction.CompositionStandardEvaluator
+                        .EvaluateCastingAlloy(alloy["铸造铝-".Length..], concentrations).IsPass;
+                Assert.Equal(expected, result.IsPass);
+                checkedCount++;
+            }
+
+            Assert.True(checkedCount >= 100, $"抽查判定一致性样本数={checkedCount}");
+
+            // 场景覆盖：纯铝定级合格样与不合格样均存在
+            var gradedCount = CountWhereLike(conn, "GradedAlloy LIKE '纯铝-%'");
+            Assert.True(gradedCount > 0, "应存在纯铝自动定级合格样");
+            Assert.True(CountWhereLike(conn, "IsPass = 0") > 0, "应存在判不合格样");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>带 LIKE 条件的行数统计（测试辅助）。</summary>
+    private static long CountWhereLike(Microsoft.Data.Sqlite.SqliteConnection conn, string where)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT COUNT(*) FROM Analysis_Result WHERE {where}";
+        return (long)cmd.ExecuteScalar()!;
+    }
+
+    [Fact]
     public void SeedIfEmpty_空库播种_非空库删除后不再恢复()
     {
         var path = Path.Combine(Path.GetTempPath(), $"seedtest_{Guid.NewGuid():N}.db");

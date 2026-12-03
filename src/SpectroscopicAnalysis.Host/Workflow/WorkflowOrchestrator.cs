@@ -407,7 +407,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
                     // 则不追加控制检查，下一同牌号生产样（控制检查未到期时）直接进入生产样分析。
                     if (!string.IsNullOrWhiteSpace(_pendingPreControlAlloy)
                         && !string.IsNullOrWhiteSpace(stdAlloy)
-                        && string.Equals(_pendingPreControlAlloy, stdAlloy.Trim(), StringComparison.Ordinal))
+                        && Correction.CompositionStandards.IsAlloyScheduleMatch(stdAlloy, _pendingPreControlAlloy))
                     {
                         var targetAlloy = _pendingPreControlAlloy;
                         _pendingPreControlAlloy = null;
@@ -552,28 +552,28 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             }
         }
 
-        // 已为该合金入队前置标准化（P3 排在队首生产任务之前），等待其执行即可，避免重复入队
-        if (_pendingPreStdAlloy == currentAlloy.Trim())
+        // 已为该合金（或同纯铝大类）入队前置标准化（P3 排在队首生产任务之前），等待其执行即可，避免重复入队
+        if (Correction.CompositionStandards.IsAlloyScheduleMatch(_pendingPreStdAlloy, currentAlloy))
         {
             return false;
         }
 
-        // 基准合金未知（日志无生产历史 / 上次生产样已删除或合金为空）同样需要前置类型标准化：
-        // 系数对当前合金是否有效无法确认，按"类型不匹配"处理，先做本次合金的类型标准化再生产
+        // 基准合金未知（日志无生产历史 / 上次生产样已删除或合金为空）同样需要前置类型标准化；
+        // 纯铝按大类匹配（连续分析多块原铝不重复触发切换），铸造铝/变形铝按精确牌号匹配
         if (!string.IsNullOrWhiteSpace(_lastTypeStdAlloy) &&
-            string.Equals(_lastTypeStdAlloy.Trim(), currentAlloy.Trim(), StringComparison.Ordinal))
+            Correction.CompositionStandards.IsAlloyScheduleMatch(_lastTypeStdAlloy, currentAlloy))
         {
-            return false;    // 同合金：直接生产
+            return false;    // 同合金（或同纯铝大类）：直接生产
         }
 
-        // 合金切换（或基准未知）：选本次牌号匹配的控样（TypeStd/Normal/启用，使用次数最少优先——与引擎选样规则一致）；
-        // 混用勾选时同步纳入同牌号检查样（次数并列 TypeStd 优先）；未混用时排除检查样孪生（类型互斥，与引擎选样/校验同规则）
+        // 合金切换（或基准未知）：选本次匹配的控样（纯铝匹配任意可用纯铝控样，其余精确匹配牌号；使用次数最少优先）；
+        // 混用勾选时同步纳入匹配检查样（次数并列 TypeStd 优先）；未混用时排除检查样孪生（类型互斥，与引擎选样/校验同规则）
         var mixed = _policyStore?.Load().ControlTypeStdMixed == true;
         var typeStd = _samples.GetAll()
             .Where(s => (s.SampleType == SampleType.TypeStd || (mixed && s.SampleType == SampleType.Control))
                         && s.Status == SampleStatus.Normal && s.IsActive)
             .Where(s => mixed || !IsControlTwin(s.SampleId))
-            .Where(s => string.Equals(s.AlloyType?.Trim(), currentAlloy.Trim(), StringComparison.Ordinal))
+            .Where(s => Correction.CompositionStandards.IsAlloyScheduleMatch(s.AlloyType, currentAlloy))
             .OrderBy(s => s.UsageCount)
             .ThenBy(s => s.SampleType == SampleType.TypeStd ? 0 : 1)
             .FirstOrDefault();
@@ -850,11 +850,23 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             return Task.CompletedTask;
         }
 
-        var evaluation = Correction.CompositionStandardEvaluator.EvaluateRawAluminum(concentrations);
-        _production.UpdateLatestResultGrading(sampleId, evaluation.IsPass);
-        _systemLog.Log(LogCategoryOf(SctTaskType.Grading), evaluation.IsPass
-            ? $"纯铝自动定级：{evaluation.Grade}（GB/T 1196-2023，样品 {sampleId}）"
-            : $"纯铝判定不合格（GB/T 1196）：{string.Join("；", evaluation.FailedItems)}（样品 {sampleId}）");
+        if (Correction.CompositionStandards.IsRawAluminumAlloy(alloy))
+        {
+            var evaluation = Correction.CompositionStandardEvaluator.EvaluateRawAluminum(concentrations);
+            var gradedAlloy = evaluation.IsPass && !string.IsNullOrWhiteSpace(evaluation.Grade)
+                ? $"{Correction.CompositionStandards.RawAluminumAlloyPrefix}-{evaluation.Grade}"
+                : null;
+            // 定级成功：同事务回写 Analysis_Result.IsPass/GradedAlloy 与 Production_Sample.AlloyType；
+            // 全不达标：回写 IsPass=false，生产样保持 "纯铝" 待核查
+            _production.UpdateLatestResultGrading(sampleId, evaluation.IsPass, gradedAlloy);
+            _systemLog.Log(LogCategoryOf(SctTaskType.Grading), evaluation.IsPass
+                ? $"纯铝自动定级：{evaluation.Grade}（已回写牌号 {gradedAlloy}，GB/T 1196-2023，样品 {sampleId}）"
+                : $"纯铝判定不合格（GB/T 1196）：{string.Join("；", evaluation.FailedItems)}（样品 {sampleId}）");
+            return Task.CompletedTask;
+        }
+
+        _systemLog.Log(LogCategoryOf(SctTaskType.Grading),
+            $"样品 {sampleId} 类别暂不支持自动判级（AlloyType：{alloy ?? "未指定"}），跳过判定");
         return Task.CompletedTask;
     }
 

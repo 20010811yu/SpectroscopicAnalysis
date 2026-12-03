@@ -197,7 +197,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
             {
                 return "请选择分析方法";
             }
-            var alloyError = ValidateAlloyGrade(form.AlloyType);
+            var alloyError = ValidateAlloyGrade(form.AlloyType, requireSpecificRawGrade: false);
             if (alloyError is not null)
             {
                 return alloyError;
@@ -235,7 +235,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         // 牌号约束：检查样与控样复用生产样牌号体系（必填，数据库触发器放行 Control/TypeStd）；标准样不关联牌号
         if (form.SampleType is SampleType.Control or SampleType.TypeStd)
         {
-            var alloyError = ValidateAlloyGrade(form.AlloyType);
+            var alloyError = ValidateAlloyGrade(form.AlloyType, requireSpecificRawGrade: true);
             if (alloyError is not null)
             {
                 return alloyError;
@@ -310,15 +310,21 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         return null;
     }
 
-    /// <summary>牌号必填与铸造铝代号防御校验（生产样/检查样/控样共用）。</summary>
-    private static string? ValidateAlloyGrade(string? alloyType)
+    /// <summary>牌号必填与代号防御校验（纯铝生产样允许未知牌号 "纯铝"；检查样/控样须填写具体纯铝牌号）。</summary>
+    private static string? ValidateAlloyGrade(string? alloyType, bool requireSpecificRawGrade)
     {
         if (string.IsNullOrWhiteSpace(alloyType))
         {
             return "请选择牌号";
         }
-        if (alloyType.TrimStart().StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)
-            && !Correction.CompositionStandards.TryParseCastingAlloyCode(alloyType.TrimStart(), out _))
+        var trimmed = alloyType.Trim();
+        if (requireSpecificRawGrade
+            && string.Equals(trimmed, Correction.CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+        {
+            return "纯铝检查样/控样请选择具体牌号";
+        }
+        if (trimmed.StartsWith(Correction.CompositionStandards.CastingAlloyPrefix, StringComparison.Ordinal)
+            && !Correction.CompositionStandards.TryParseCastingAlloyCode(trimmed, out _))
         {
             return "铸造铝合金代号无法识别，请从下拉列表选择已录入的牌号";
         }

@@ -153,4 +153,28 @@ public sealed class StandardGradeLookupTests
         Assert.Contains(exceeded, e => e.Element == "Si" && e.Summary.Contains("8.00~10.50%"));
         Assert.Contains(exceeded, e => e.Element == "Fe" && e.Summary.Contains("≤0.6%"));
     }
+
+    [Fact]
+    public void 裸纯铝待定级_标准详情返回最低档基准_超标判定按Al9900标红()
+    {
+        var info = StandardGradeLookup.GetGradeStandard("纯铝");
+        Assert.NotNull(info);
+        Assert.Equal("GB/T 1196-2023", info!.StandardName);
+        Assert.Contains("待分析定级", info.NotEnteredHint);
+        Assert.Contains(info.Rows, r => r.Item.Contains("Al99.00") && r.Limit == ">=99.00%");
+
+        var failResult = new Host.Data.Models.AnalysisResult
+        {
+            MeasuredElements = new Dictionary<string, double?>
+            {
+                ["Al"] = 98.85,  // 低于 99.00%
+                ["Fe"] = 0.65,   // 高于 Al99.00 上限 0.50%
+                ["Si"] = 0.20,   // 低于 Al99.00 上限 0.30%
+            },
+        };
+        var exceeded = StandardGradeLookup.EvaluateExceededElements(failResult, "纯铝");
+        Assert.Contains(exceeded, e => e.Element == "Al");
+        Assert.Contains(exceeded, e => e.Element == "Fe");
+        Assert.DoesNotContain(exceeded, e => e.Element == "Si");
+    }
 }

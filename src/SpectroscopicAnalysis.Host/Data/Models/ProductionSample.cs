@@ -45,4 +45,6 @@ public sealed class AnalysisResult
     public string ResultStatus { get; set; } = AnalysisResultStatus.Success;
     public string? ArchivePosition { get; set; }
     public DateTime? OperationTime { get; set; }
+    /// <summary>本次分析自动定级得出的牌号（如原铝定级 "纯铝-Al99.70"；未定级/非原铝/定级失败为 null）。</summary>
+    public string? GradedAlloy { get; set; }
 }

@@ -78,13 +78,27 @@ internal sealed class FakeProductionSampleRepository : IProductionSampleReposito
 
     public void InsertResult(AnalysisResult result) => Results.Add(result);
 
-    /// <summary>判级回写：镜像真实仓储语义——更新该样最新一条结果（按时间倒序取首行）；无结果静默忽略。</summary>
-    public void UpdateLatestResultGrading(string sampleId, bool isPass)
+    /// <summary>判级回写：镜像真实仓储语义——单事务更新该样最新一条结果的 IsPass 与 GradedAlloy；
+    /// 定级合格且 gradedAlloy 非空时同步回写 Production_Sample.AlloyType（纯铝自动定级落牌号）。</summary>
+    public void UpdateLatestResultGrading(string sampleId, bool isPass, string? gradedAlloy = null)
     {
         var latest = GetResults(sampleId).FirstOrDefault();
         if (latest is not null)
         {
             latest.IsPass = isPass;
+            if (!string.IsNullOrWhiteSpace(gradedAlloy))
+            {
+                latest.GradedAlloy = gradedAlloy;
+            }
+        }
+
+        if (isPass && !string.IsNullOrWhiteSpace(gradedAlloy))
+        {
+            var sample = Store.FirstOrDefault(s => s.SampleId == sampleId);
+            if (sample is not null)
+            {
+                sample.AlloyType = gradedAlloy;
+            }
         }
     }
 

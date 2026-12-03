@@ -847,11 +847,11 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
             .Where(s => (s.Status == SampleStatus.Normal && s.IsActive) || s.Status == SampleStatus.NeedMeasure)
             .Where(s => s.SampleType == SampleType.Control
                         || (policy.ControlTypeStdMixed && s.SampleType == SampleType.TypeStd));
-        // 牌号已知时精确匹配（Trim 后比较，与编排器合金切换检测同口径）；牌号未知（首个生产任务未确定）按全局轮换兜底
+        // 牌号匹配：纯铝按大类匹配任意可用纯铝检查样（无需精确到具体纯铝牌号）；其余合金精确匹配；牌号未知按全局轮换兜底
         if (!string.IsNullOrWhiteSpace(alloyType))
         {
             var target = alloyType.Trim();
-            candidates = candidates.Where(s => string.Equals(s.AlloyType?.Trim(), target, StringComparison.Ordinal));
+            candidates = candidates.Where(s => Correction.CompositionStandards.IsAlloyScheduleMatch(s.AlloyType, target));
         }
 
         var list = candidates.ToList();
@@ -884,8 +884,8 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
             .Where(s => (s.Status == SampleStatus.Normal && s.IsActive) || s.Status == SampleStatus.NeedMeasure)
             .Where(s => s.SampleType == SampleType.TypeStd
                         || (policy.ControlTypeStdMixed && s.SampleType == SampleType.Control))
-            // 控样与混用并入的检查样统一按牌号精确匹配（牌号未知时放行兜底）
-            .Where(s => target is null || string.Equals(s.AlloyType?.Trim(), target, StringComparison.Ordinal))
+            // 控样与混用并入的检查样：纯铝按大类匹配（无需精确到具体纯铝牌号），其余合金精确匹配；牌号未知时放行兜底
+            .Where(s => target is null || Correction.CompositionStandards.IsAlloyScheduleMatch(s.AlloyType, target))
             .Where(s => policy.ControlTypeStdMixed || s.SampleType != SampleType.TypeStd || !IsControlTwin(s.SampleId))
             .OrderBy(s => s.Status == SampleStatus.Normal ? 0 : 1)      // Normal 优先，NeedMeasure 兜底
             .ThenBy(s => s.UsageCount)

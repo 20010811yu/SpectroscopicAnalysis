@@ -70,6 +70,48 @@ public static class CompositionStandards
     /// <summary>纯铝限值表（按 SortOrder 升序；定级按此序从高纯度到低纯度）。</summary>
     internal static IReadOnlyList<GradeLimits> RawAluminumGrades => _snapshot.RawAluminumGrades;
 
+    /// <summary>判断合金字符串是否属于纯铝（未知牌号 "纯铝" 或已定级/标样 "纯铝-Al99.xx"）。</summary>
+    public static bool IsRawAluminumAlloy(string? alloyType)
+    {
+        var trimmed = alloyType?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return false;
+        }
+
+        return string.Equals(trimmed, RawAluminumAlloyPrefix, StringComparison.Ordinal)
+            || trimmed.StartsWith($"{RawAluminumAlloyPrefix}-", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SCT 类型标准化与控制检查的合金匹配规则：
+    /// 纯铝按大类匹配（未知牌号 "纯铝" 与任意具体纯铝牌号 "纯铝-Al99.xx" 互通，无需精确到具体牌号）；
+    /// 铸造铝/变形铝等其余合金严格按精确字符串相等匹配。
+    /// </summary>
+    public static bool IsAlloyScheduleMatch(string? candidateAlloy, string? targetAlloy)
+    {
+        var candidate = candidateAlloy?.Trim();
+        var target = targetAlloy?.Trim();
+        if (string.IsNullOrEmpty(candidate) || string.IsNullOrEmpty(target))
+        {
+            return false;
+        }
+
+        if (IsRawAluminumAlloy(candidate) && IsRawAluminumAlloy(target))
+        {
+            return true;
+        }
+
+        return string.Equals(candidate, target, StringComparison.Ordinal);
+    }
+
+    /// <summary>返回当前标准快照中最宽松的纯铝档位（按 MinAl 最小、杂质总和上限最大选取，即 Al99.00；空表返回 null）。</summary>
+    internal static GradeLimits? GetWidestRawAluminumGrade() =>
+        RawAluminumGrades
+            .OrderBy(g => g.MinAl)
+            .ThenByDescending(g => g.TotalImpurityLimit.Limit)
+            .FirstOrDefault();
+
     /// <summary>铸造铝合金限值表（键含规范代号与可选别名）。</summary>
     internal static IReadOnlyDictionary<string, CastingAlloyLimits> CastingAlloys => _snapshot.CastingAlloys;
 
@@ -554,6 +596,11 @@ public static class CompositionStandardEvaluator
     /// </summary>
     public static RawAluminumEvaluation EvaluateRawAluminum(IReadOnlyDictionary<string, double> concentrations)
     {
+        if (OrderedGrades.Count == 0)
+        {
+            return new RawAluminumEvaluation(false, null, new[] { "未配置纯铝判定标准，无法定级" }, TotalImpurity(concentrations));
+        }
+
         foreach (var grade in OrderedGrades)
         {
             var failed = EvaluateGrade(concentrations, grade);
@@ -563,8 +610,8 @@ public static class CompositionStandardEvaluator
             }
         }
 
-        // 全部牌号不达标：按最宽松牌号（列表末位）口径给出超限项，便于定位原因
-        var widest = OrderedGrades[^1];
+        // 全部牌号不达标：按最宽松牌号（Al99.00，而非列表末位的 E 系牌号）口径给出超限项，便于定位原因
+        var widest = CompositionStandards.GetWidestRawAluminumGrade() ?? OrderedGrades[^1];
         return new RawAluminumEvaluation(false, null, EvaluateGrade(concentrations, widest), TotalImpurity(concentrations));
     }
 

@@ -871,11 +871,23 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
             && candidates.Count > 0)
         {
             var matched = MatchAnalysisResult(candidates, time);
+            var effectiveAlloy = string.IsNullOrWhiteSpace(matched.GradedAlloy) ? alloy : matched.GradedAlloy;
             if (matched.IsPass)
             {
                 gradingStatus = OperationLogRowItem.GradingPass;
-                gradingText = "✓ 合格";
-                gradingToolTip = "全部检测元素符合牌号标准限值";
+                if (!string.IsNullOrWhiteSpace(matched.GradedAlloy))
+                {
+                    var shortGrade = matched.GradedAlloy.StartsWith($"{Correction.CompositionStandards.RawAluminumAlloyPrefix}-", StringComparison.Ordinal)
+                        ? matched.GradedAlloy[(Correction.CompositionStandards.RawAluminumAlloyPrefix.Length + 1)..]
+                        : matched.GradedAlloy;
+                    gradingText = $"✓ {shortGrade}";
+                    gradingToolTip = $"纯铝自动定级为 {shortGrade}（GB/T 1196-2023）";
+                }
+                else
+                {
+                    gradingText = "✓ 合格";
+                    gradingToolTip = "全部检测元素符合牌号标准限值";
+                }
             }
             else
             {
@@ -883,7 +895,7 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
                 gradingText = "✖ 不合格";
                 if (!exceededCache.TryGetValue(matched.ResultId, out var exceeded))
                 {
-                    exceeded = Correction.StandardGradeLookup.EvaluateExceededElements(matched, alloy);
+                    exceeded = Correction.StandardGradeLookup.EvaluateExceededElements(matched, effectiveAlloy);
                     exceededCache[matched.ResultId] = exceeded;
                 }
 

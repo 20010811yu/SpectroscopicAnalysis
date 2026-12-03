@@ -4,7 +4,7 @@
 
 ## 一、样品注册（`src/SpectroscopicAnalysis.Host/SampleManager/SampleRegistrationService.cs`）
 
-- **牌号复用（生产样/检查样/控样）**：注册表单（`RegisterSampleDialogWindow.xaml` / `SampleRegisterFormViewModel.cs`）三类样品共用「铝锭类型（纯铝/铸造铝/变形铝）+ 牌号」二级联动下拉（数据源 `CompositionStandards.GradeChoicesFor`），必选并自动合成 `"类别-牌号"` 写入 `AlloyType`；服务端 `ValidateForm` 统一校验必填与铸造铝代号合法性；标准样（`SettingUp`）不关联牌号（数据库触发器 `trg_SCT_Sample_AlloyType_Allowed` / `_Update` 强制拦截，存量升级自动移除旧版 `TypeStdOnly` 触发器）。
+- **牌号复用（生产样/检查样/控样）**：注册表单（`RegisterSampleDialogWindow.xaml` / `SampleRegisterFormViewModel.cs`）三类样品共用「铝锭类型（纯铝/铸造铝/变形铝）+ 牌号」二级联动下拉（数据源 `CompositionStandards.GradeChoicesFor`），必选并自动合成 `"类别-牌号"` 写入 `AlloyType`；**例外——纯铝（原铝）生产样分析前牌号未知**：`SampleRegisterFormViewModel.IsRawAluminumProduction == true` 时牌号下拉替换为只读提示「原铝未知牌号，分析测得元素含量后对照判定标准表自动定级」，`AlloyType` 自动置裸 `"纯铝"` 免选牌号；服务端 `ValidateForm` 统一校验（纯铝生产样 `requireSpecificRawGrade: false` 放行裸 `"纯铝"`，检查样/控样 `requireSpecificRawGrade: true` 仍必填具体牌号）与铸造铝代号合法性；标准样（`SettingUp`）不关联牌号（数据库触发器 `trg_SCT_Sample_AlloyType_Allowed` / `_Update` 强制拦截，存量升级自动移除旧版 `TypeStdOnly` 触发器）。
 - **初始厚度非必填**：填了须 >0 且 > 最小厚度；留空合法。SCT 样必填架位、最小厚度、最大使用次数。
 - **已填初始厚度** → `CurrentThickness = InitialThickness`，状态 `Normal`、激活。
 - **未填初始厚度** → 存 **0 哨兵**（展示显示 "—"），状态置 `NeedMeasure`、不激活，并**自动入队 HeightMeasure 测高任务**（reason 用专用前缀 `ReasonRegistrationMeasure`，定义于 `SctStrategy/SctTask.cs:28`）。
@@ -36,7 +36,7 @@
 ## 五、任务队列与串联
 
 - **固定优先级**（`SctStrategyEngine.cs`）：Standardize(1) > ControlCheck(2) > TypeStandardize(3) > **HeightMeasure(4)** > Production(5) > **Grading(6，判级)** > Archive(7)，同档 FIFO + 手动置顶（MoveToTop）；同时仅一个任务 Running，失败不自动重试。
-- **判级任务**（生产样专用，独立可调度）：生产样分析归档后，纯铝样（AlloyType 以"纯铝"开头）且元素浓度就绪时自动入队 Grading 任务（浓度随任务上下文 `SctTask.ElementConcentrations` 内存传递）；编排器 `RunGradingAsync` 调 Correction 判定模块按 GB/T 1196-2023 自动定级并回写该样最新一条 Analysis_Result 的 IsPass；浓度缺失（GNR 未接入）时任务完成但跳过判定。铸造铝合金（GB/T 1173 表3/表4）：AlloyType 约定"铸造铝-牌号"（如"铸造铝-ZL101-S"，支持 ZL101A 别名），主元素按区间判定，ZL101/ZL104 拆分 -S（砂型）/-J（金属型）档别后缀、按所选档别单档 Fe 上限判定，旧无后缀牌号不再识别（判级跳过）。
+- **判级任务**（生产样专用，独立可调度）：生产样分析归档后，纯铝样（`CompositionStandards.IsRawAluminumAlloy`：裸 `"纯铝"` 或 `"纯铝-*"`）且元素浓度就绪时自动入队 Grading 任务（浓度随任务上下文 `SctTask.ElementConcentrations` 内存传递）；编排器 `RunGradingAsync` 调 Correction 判定模块按 GB/T 1196-2023 自动定级：**定级成功（如 `Al99.70`）经 `ProductionSampleRepository.UpdateLatestResultGrading(sampleId, true, "纯铝-Al99.70")` 单事务同表回写 `Analysis_Result.IsPass/GradedAlloy` 与 `Production_Sample.AlloyType`**（`Analysis_Result.GradedAlloy` 列由 `DbInitializer` 对存量库幂等加列迁移）；**全不达标**回写 `IsPass=false` 并保留裸 `"纯铝"`，超标明细按最宽松档 `Al99.00`（`CompositionStandards.GetWidestRawAluminumGrade()`，修复原实现误取列表末位 E 系牌号的问题）核查展示。铸造铝合金（GB/T 1173 表3/表4）：AlloyType 约定"铸造铝-牌号"（如"铸造铝-ZL101-S"，支持 ZL101A 别名），主元素按区间判定，ZL101/ZL104 拆分 -S（砂型）/-J（金属型）档别后缀、按所选档别单档 Fe 上限判定，旧无后缀牌号不再识别（判级跳过）；其他类别（变形铝/未知）判级跳过并记日志。
 - **测高→分析闭环**：注册测高合格后，编排器（WorkflowOrchestrator.cs:360-378）按样品类型补入后续分析任务：SettingUp→Standardize、Control→ControlCheck、TypeStd→TypeStandardize（reason "测高合格，注册分析任务自动入队"）。
 
 ## 六、状态枚举
@@ -86,8 +86,8 @@ MeasuringHeight 仅测高链经过，UpdatingCoeff 仅标准化链；主任务�
 | `ControlInsertMinutes`（默认 60） | 按时间：每 N 分钟插入一次 | 与时间间隔匹配 |
 | `ControlRotationEnabled`（默认开） | **多块轮换**：同牌号多块检查样按"上次使用时间最早优先"轮流上岗 | 磨损均匀分摊、延长整体寿命；关闭则固定用一块直到不可用才换下一块 |
 
-- **按牌号匹配**：当前生产牌号已知时，`SelectControlSample` 仅选取 `AlloyType` 精确匹配的检查样（混用时同步筛选同牌号 `TypeStd`）；无匹配牌号检查样时仅上报告警 `5101`（`SctStrategyEngine.EnqueueWithSelection`，不再向 `SCT_OperationLog` 写入无样品 ID/无牌号的空失败行，避免污染生产日志与 SCT 执行记录）；牌号未知（首个生产任务尚未确定）时兜底全局轮换。前置测高不合格换样（`SelectSampleForTask`）亦透传牌号，确保同牌号替换。
-- **号牌切换联动控制检查**（`WorkflowOrchestrator.cs`：`CheckAlloySwitchBeforeDequeue` + `ExecuteTaskAsync` + `EnqueuePostTypeStdControlCheck`）：生产样切换牌号时，编排器先入队新牌号前置类型标准化（P3）并置位 `_pendingPreControlAlloy`；待该前置类型标准化完成后，紧跟入队同牌号控制检查（P2 优先于 P5 生产），从而保证执行顺序严格为 **类型标准化 → 控制检查 → 生产样分析**（无匹配检查样时仅报 `5101`、不写空日志行并继续生产）。若类型标准化是因**期限届满**或手动触发（未置位 `_pendingPreControlAlloy`），且下一待分析生产样牌号未变、控制检查亦未到期，则执行完类型标准化后**不追加控制检查**，直接进入生产样分析。
+- **按牌号匹配**：`CompositionStandards.IsAlloyScheduleMatch`（`Correction/CompositionStandards.cs`）统一匹配规则——**纯铝按大类匹配**（未知牌号 `"纯铝"` 与任意具体纯铝牌号 `"纯铝-Al99.xx"` 互通，支撑原铝未知牌号生产的 SCT 标样调度），铸造铝/变形铝严格按精确字符串相等匹配。`SelectControlSample` 仅选取匹配的检查样（混用时同步筛选匹配 `TypeStd`）；无匹配检查样时仅上报告警 `5101`（`SctStrategyEngine.EnqueueWithSelection`，不再向 `SCT_OperationLog` 写入无样品 ID/无牌号的空失败行，避免污染生产日志与 SCT 执行记录）；牌号未知（首个生产任务尚未确定）时兜底全局轮换。前置测高不合格换样（`SelectSampleForTask`）亦透传牌号，确保同类替换。
+- **号牌切换联动控制检查**（`WorkflowOrchestrator.cs`：`CheckAlloySwitchBeforeDequeue` + `ExecuteTaskAsync` + `EnqueuePostTypeStdControlCheck`）：生产样切换牌号（纯铝按大类比较，连续多块原铝不重复切换；铸造铝/变形铝按精确牌号）时，编排器先入队匹配的前置类型标准化（P3）并置位 `_pendingPreControlAlloy`；待该前置类型标准化完成后（`IsAlloyScheduleMatch(stdAlloy, _pendingPreControlAlloy)` 判同类），紧跟入队匹配的控制检查（P2 优先于 P5 生产），从而保证执行顺序严格为 **类型标准化 → 控制检查 → 生产样分析**（无匹配检查样时仅报 `5101`、不写空日志行并继续生产）。若类型标准化是因**期限届满**或手动触发（未置位 `_pendingPreControlAlloy`），且下一待分析生产样同大类（纯铝）或同牌号、控制检查亦未到期，则执行完类型标准化后**不追加控制检查**，直接进入生产样分析。
 
 ### 检查样超差判定与闭环
 

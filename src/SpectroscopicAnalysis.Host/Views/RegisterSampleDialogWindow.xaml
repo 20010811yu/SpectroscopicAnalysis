@@ -147,19 +147,38 @@
                                   SelectedItem="{Binding SelectedIngotCategory}" />
                     </Grid>
                 </StackPanel>
-                <!-- 生产样/检查样/控样：牌号（随铝锭类别联动；选定后 AlloyType 合成"类别-牌号"，判级与标样调度精确匹配） -->
+                <!-- 生产样/检查样/控样：牌号（纯铝生产样分析前牌号未知，展示自动定级提示；检查样/控样与非纯铝生产样必选具体牌号） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource AlloyRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="牌号*" Style="{StaticResource Text.Caption}" Width="110" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="0" Width="110" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                    <Setter Property="Text" Value="牌号*" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRawAluminumProduction}" Value="True">
+                                            <Setter Property="Text" Value="牌号" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <StackPanel Grid.Column="1" Margin="8,0,0,0">
                             <ComboBox ItemsSource="{Binding GradeOptions}"
                                       SelectedValue="{Binding SelectedGrade}"
                                       SelectedValuePath="Code"
-                                      DisplayMemberPath="Display" />
+                                      DisplayMemberPath="Display"
+                                      Visibility="{Binding IsRawAluminumProduction, Converter={StaticResource BoolToVisibility.Inverse}}" />
+                            <Border Background="{DynamicResource Brush.Badge.Info.Bg}" CornerRadius="4" Padding="8,6"
+                                    Visibility="{Binding IsRawAluminumProduction, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="原铝未知牌号，分析测得元素含量后对照判定标准表自动定级"
+                                           Style="{StaticResource Text.Caption}"
+                                           Foreground="{DynamicResource Brush.Badge.Info.Fg}"
+                                           TextWrapping="Wrap" />
+                            </Border>
                             <TextBlock Text="{Binding AlloyTypeError}" Style="{StaticResource FieldError}" />
                         </StackPanel>
                     </Grid>

@@ -372,14 +372,16 @@ public sealed class WorkflowOrchestratorTests
         await orchestrator.StopAsync(CancellationToken.None);
 
         Assert.False(_production.GetResults("P-201").Single().IsPass);
+        Assert.Null(_production.GetResults("P-201").Single().GradedAlloy);
+        Assert.Equal("纯铝", _production.Store.Single(s => s.SampleId == "P-201").AlloyType);
     }
 
     [Fact]
-    public async Task 判级任务_达标浓度IsPass保持合格()
+    public async Task 判级任务_达标浓度IsPass保持合格且回写定级牌号()
     {
         SeedRawAluminumWithResult();
         var (engine, orchestrator) = Create();
-        // 全元素达标（杂质总和 0.096 ≤ 0.15）→ 定级 Al99.85，IsPass 保持 true
+        // 全元素达标（杂质总和 0.096 ≤ 0.15）→ 定级 Al99.85，同时回写 Analysis_Result.GradedAlloy 与 Production_Sample.AlloyType
         engine.SubmitTask(SctTaskType.Grading, "P-201", SctTaskType.ReasonProductionGrading,
             new Dictionary<string, double>
             {
@@ -391,7 +393,10 @@ public sealed class WorkflowOrchestratorTests
         await WaitUntilAsync(() => engine.GetRecentTasks().Any(t => t.TaskType == SctTaskType.Grading && t.Status == SctTaskStatus.Completed));
         await orchestrator.StopAsync(CancellationToken.None);
 
-        Assert.True(_production.GetResults("P-201").Single().IsPass);
+        var result = _production.GetResults("P-201").Single();
+        Assert.True(result.IsPass);
+        Assert.Equal("纯铝-Al99.85", result.GradedAlloy);
+        Assert.Equal("纯铝-Al99.85", _production.Store.Single(s => s.SampleId == "P-201").AlloyType);
     }
 
     [Fact]
@@ -789,5 +794,101 @@ public sealed class WorkflowOrchestratorTests
         Assert.Equal(("TYP-3003", 2), cycles[0]);
         Assert.Equal(("P-3003-NEXT", 1), cycles[1]);
         Assert.DoesNotContain(_gateway.SentCycles, c => c.IdCycle == 3);
+    }
+
+    [Fact]
+    public async Task 原铝未知牌号生产样_按纯铝大类匹配控样与检查样_连续两块纯铝不重复切换()
+    {
+        _policy.Current.TypeStandardizeOnAlloySwitch = true;
+        _policy.Current.StandardizeOnAutoMode = false;
+        _policy.Current.ControlInsertMode = ControlInsertMode.ByCount;
+        _policy.Current.ControlInsertCount = 50;
+
+        // 标样库注册具体牌号的纯铝控样（Al99.70）与纯铝检查样（Al99.80）
+        _samples.Store.Add(new SctSample
+        {
+            SampleId = "TS-RAW-70", SampleType = SampleType.TypeStd, AlloyType = "纯铝-Al99.70",
+            RackPosition = "B01", InitialThickness = 15, CurrentThickness = 15, MinThickness = 5, MaxUsageCount = 50,
+            Status = SampleStatus.Normal, IsActive = true,
+        });
+        _samples.Store.Add(new SctSample
+        {
+            SampleId = "CTL-RAW-80", SampleType = SampleType.Control, AlloyType = "纯铝-Al99.80",
+            RackPosition = "B02", InitialThickness = 15, CurrentThickness = 15, MinThickness = 5, MaxUsageCount = 50,
+            Status = SampleStatus.Normal, IsActive = true,
+        });
+
+        // 连续两块未知牌号原铝生产样（AlloyType = "纯铝"）
+        _production.Store.Add(new ProductionSample
+        {
+            SampleId = "P-RAW-1", SampleType = "Production", AlloyType = "纯铝",
+            AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
+        });
+        _production.Store.Add(new ProductionSample
+        {
+            SampleId = "P-RAW-2", SampleType = "Production", AlloyType = "纯铝",
+            AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now.AddSeconds(1),
+        });
+
+        var engine = new SctStrategyEngine(_policy, _samples, _logs, _errors);
+        engine.SubmitTask(SctTaskType.Production, "P-RAW-1", "样品注册自动入队");
+        engine.SubmitTask(SctTaskType.Production, "P-RAW-2", "样品注册自动入队");
+
+        var orchestrator = new WorkflowOrchestrator(
+            engine, _gateway, _gateway, _gateway, _gateway, _logs, _samples, _production, _errors, new SystemLogCollector(),
+            new SampleDataChangeNotifier(), FastOptions(), _policy);
+
+        await orchestrator.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => _production.GetResults("P-RAW-2").Any());
+        await orchestrator.StopAsync(CancellationToken.None);
+
+        // 严格顺序：纯铝控样(类型标准化) → 纯铝检查样(控制检查) → P-RAW-1 → P-RAW-2（不重复触发类型标准化）
+        var cycles = _gateway.SentCycles.Select(c => (c.SampleId, c.IdCycle)).ToList();
+        Assert.Equal(4, cycles.Count);
+        Assert.Equal(("TS-RAW-70", 2), cycles[0]);
+        Assert.Equal(("CTL-RAW-80", 3), cycles[1]);
+        Assert.Equal(("P-RAW-1", 1), cycles[2]);
+        Assert.Equal(("P-RAW-2", 1), cycles[3]);
+    }
+
+    [Fact]
+    public void SQLite集成_UpdateLatestResultGrading单事务回写GradedAlloy与ProductionSample牌号()
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"rawgrade_{Guid.NewGuid():N}.db");
+        try
+        {
+            var db = new Host.Data.Database.Db(path);
+            new Host.Data.Database.DbInitializer(db).EnsureCreated();
+            var repo = new Host.Data.Repositories.ProductionSampleRepository(db);
+
+            repo.Insert(new ProductionSample
+            {
+                SampleId = "P-SQL-1", SampleType = SampleType.Production, AlloyType = "纯铝",
+                RackPosition = "P01", AssociatedMethod = "GB/T 7999-A", Status = ProductionStatus.Completed,
+                CreatedTime = DateTime.Now,
+            });
+            repo.InsertResult(new AnalysisResult
+            {
+                SampleId = "P-SQL-1", IsPass = true, ResultStatus = AnalysisResultStatus.Success,
+                MeasuredElements = new() { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
+                OperationTime = DateTime.Now,
+            });
+
+            repo.UpdateLatestResultGrading("P-SQL-1", isPass: true, gradedAlloy: "纯铝-Al99.70");
+
+            var updatedSample = repo.GetAll().Single(s => s.SampleId == "P-SQL-1");
+            var updatedResult = repo.GetResults("P-SQL-1").Single();
+            Assert.Equal("纯铝-Al99.70", updatedSample.AlloyType);
+            Assert.True(updatedResult.IsPass);
+            Assert.Equal("纯铝-Al99.70", updatedResult.GradedAlloy);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (System.IO.File.Exists(path))
+            {
+                System.IO.File.Delete(path);
+            }
+        }
     }
 }

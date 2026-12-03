@@ -520,6 +520,44 @@ public sealed class ProductionMonitorViewModelTests
         Assert.Null(secondRun.ExceededElementsText);
     }
 
+    [Fact]
+    public async Task 生产样日志_原铝自动定级展示牌号_全不达标按Al9900展示超标元素()
+    {
+        var today = DateTime.Today.ToString("yyyy-MM-dd");
+        var prod = new FakeProductionSampleRepository();
+        prod.Store.Add(new ProductionSample { SampleId = "P-RAW-OK", AlloyType = "纯铝-Al99.80", Status = ProductionStatus.Completed });
+        prod.Store.Add(new ProductionSample { SampleId = "P-RAW-NG", AlloyType = "纯铝", Status = ProductionStatus.Completed });
+        prod.Results.Add(new AnalysisResult
+        {
+            ResultId = 31, SampleId = "P-RAW-OK", IsPass = true, GradedAlloy = "纯铝-Al99.80",
+            ResultStatus = AnalysisResultStatus.Success, OperationTime = DateTime.Today.AddHours(10),
+            MeasuredElements = new Dictionary<string, double?> { ["Al"] = 99.82, ["Si"] = 0.06, ["Fe"] = 0.10 },
+        });
+        prod.Results.Add(new AnalysisResult
+        {
+            ResultId = 32, SampleId = "P-RAW-NG", IsPass = false, GradedAlloy = null,
+            ResultStatus = AnalysisResultStatus.Success, OperationTime = DateTime.Today.AddHours(11),
+            MeasuredElements = new Dictionary<string, double?> { ["Al"] = 98.80, ["Si"] = 0.45, ["Fe"] = 0.65 },
+        });
+
+        var logs = new FakeSctOperationLogRepository();
+        logs.Store.Add(new SctOperationLog { LogId = 1, SampleId = "P-RAW-OK", OperationType = SctTaskType.Production, OperationTime = $"{today} 10:00:05", ResultStatus = AnalysisResultStatus.Success });
+        logs.Store.Add(new SctOperationLog { LogId = 2, SampleId = "P-RAW-NG", OperationType = SctTaskType.Production, OperationTime = $"{today} 11:00:05", ResultStatus = AnalysisResultStatus.Success });
+
+        var vm = CreateVm(logs: logs, production: prod);
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        var okRow = vm.LogRows.Single(r => r.SampleIdText == "P-RAW-OK");
+        Assert.Equal("✓ Al99.80", okRow.GradingText);
+        Assert.Contains("Al99.80", okRow.GradingToolTipText);
+
+        var ngRow = vm.LogRows.Single(r => r.SampleIdText == "P-RAW-NG");
+        Assert.Equal("✖ 不合格", ngRow.GradingText);
+        Assert.Contains("Al", ngRow.ExceededElementsText);
+        Assert.Contains("Si", ngRow.ExceededElementsText);
+        Assert.Contains("Fe", ngRow.ExceededElementsText);
+    }
+
     private static SctOperationLog MakeLog(int seq, string? date = null)
     {
         // 同一天内按分钟区分时间（倒序断言确定性）；date 为空默认今天，默认归属生产样日志分表

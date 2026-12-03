@@ -164,6 +164,34 @@ public class CastingAlloyEvaluatorTests
     }
 
     [Fact]
+    public void 纯铝全不达标_按最宽松Al9900给出超限而非Al996E()
+    {
+        // Si=0.55 超 Al99.00 上限(0.5%)，Fe=0.60 超 Al99.00 上限(0.5%)，Al=99.05 ≥ 99.00
+        var result = CompositionStandardEvaluator.EvaluateRawAluminum(new Dictionary<string, double>
+        {
+            ["Al"] = 99.05, ["Si"] = 0.55, ["Fe"] = 0.60,
+        });
+
+        Assert.False(result.IsPass);
+        Assert.Null(result.Grade);
+        // 若误用 Al99.6E（AlMin=99.60）会出现 Al 超限；正确用 Al99.00 则仅按 Al99.00 报 Si/Fe
+        Assert.DoesNotContain(result.FailedItems, f => f.StartsWith("Al"));
+        Assert.Contains(result.FailedItems, f => f.StartsWith("Si") && f.Contains("Al99.00"));
+        Assert.Contains(result.FailedItems, f => f.StartsWith("Fe") && f.Contains("Al99.00"));
+    }
+
+    [Fact]
+    public void SCT调度合金匹配_纯铝大类互通且非纯铝严格精确匹配()
+    {
+        Assert.True(CompositionStandards.IsAlloyScheduleMatch("纯铝-Al99.70", "纯铝"));
+        Assert.True(CompositionStandards.IsAlloyScheduleMatch("纯铝-Al99.85", "纯铝-Al99.70"));
+        Assert.True(CompositionStandards.IsAlloyScheduleMatch("纯铝", "纯铝-Al99.00"));
+        Assert.False(CompositionStandards.IsAlloyScheduleMatch("纯铝-Al99.70", "铸造铝-ZL101-S"));
+        Assert.False(CompositionStandards.IsAlloyScheduleMatch("铸造铝-ZL101-S", "铸造铝-ZL101-J"));
+        Assert.True(CompositionStandards.IsAlloyScheduleMatch("铸造铝-ZL101-S", "铸造铝-ZL101-S"));
+    }
+
+    [Fact]
     public void ZL101_Fe按所选档别单档上限判定()
     {
         // Fe 0.55：ZL101-S（砂型 ≤0.5）超限不合格；ZL101-J（金属型 ≤0.9）合格——档别由注册选定，不自动分档

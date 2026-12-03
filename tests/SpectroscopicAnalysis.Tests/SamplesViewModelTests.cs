@@ -1075,4 +1075,41 @@ public sealed class SamplesViewModelTests
         }
         Assert.False(vm.HasDetailResults);
     }
+
+    [Fact]
+    public async Task 纯铝裸牌号_一级分类筛选可见且分析结果表保留实测值并展示定级牌号()
+    {
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-RAW-PENDING", AlloyType = "纯铝", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-RAW-GRADED", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.InsertResult(new AnalysisResult
+        {
+            SampleId = "PRD-RAW-PENDING",
+            MeasuredElements = new() { ["Si"] = 0.08, ["Fe"] = 0.14 },
+            IsPass = true, ResultStatus = AnalysisResultStatus.Success, OperationTime = DateTime.Today,
+        });
+        production.InsertResult(new AnalysisResult
+        {
+            SampleId = "PRD-RAW-GRADED",
+            MeasuredElements = new() { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
+            GradedAlloy = "纯铝-Al99.70",
+            IsPass = true, ResultStatus = AnalysisResultStatus.Success, OperationTime = DateTime.Today,
+        });
+
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector());
+        await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableProductionSample);
+
+        // 一级分类筛选「纯铝」须同时命中裸 "纯铝" 与已定级 "纯铝-Al99.70"
+        vm.SetProductionGradeFilterCommand.Execute("纯铝");
+        Assert.Equal(2, vm.ProductionRows.Count);
+
+        // 分析结果表：待定级原铝保留实测值（非 "—"），已定级原铝展示定级牌号
+        await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableAnalysisResult);
+        var pendingRow = vm.AnalysisResultRows.Single(r => r.SampleId == "PRD-RAW-PENDING");
+        Assert.Equal("0.08", pendingRow.SiCell);
+        var gradedRow = vm.AnalysisResultRows.Single(r => r.SampleId == "PRD-RAW-GRADED");
+        Assert.Equal("✓ 合格（Al99.70）", gradedRow.PassText);
+    }
 }

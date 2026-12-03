@@ -139,7 +139,8 @@ public sealed class DbInitializer
             IsPass          INTEGER NOT NULL DEFAULT 1,
             ResultStatus    TEXT NOT NULL DEFAULT 'Success' CHECK (ResultStatus IN ('Success','Fail','Warning')),
             ArchivePosition TEXT,
-            OperationTime   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+            OperationTime   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+            GradedAlloy     TEXT
         );
         """,
         // 判定标准表（各具体牌号的化学成分标准限值；一行对应一个具体牌号，元素口径与 Analysis_Result 一致）
@@ -276,6 +277,8 @@ public sealed class DbInitializer
         AddColumnIfMissing(conn, tx, "SCT_Sample", "PairSampleId", "TEXT");
         // 操作日志补开始时间列（生产样=注册提交时刻，SCT 样=指令下发时刻；存量行为 NULL）
         AddColumnIfMissing(conn, tx, "SCT_OperationLog", "StartTime", "TEXT");
+        // 分析结果补自动定级牌号列（原铝自动定级留痕，如 "纯铝-Al99.70"；存量行为 NULL）
+        AddColumnIfMissing(conn, tx, "Analysis_Result", "GradedAlloy", "TEXT");
         // 生产样状态机改版（Normal/Analyzing/Failed → PendingAnalysis，失败改记 FailureReason）：
         // 旧表 Status 带 4 值 CHECK 约束无法直接改，需重建表迁移（幂等：仅旧约束存在时执行）
         MigrateProductionStatusCheck(conn, tx);

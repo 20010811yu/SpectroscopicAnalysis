@@ -1385,9 +1385,15 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     {
         exceeded = false;
         var measured = r.MeasuredElements.GetValueOrDefault(element);
-        if (measured is null || !Correction.StandardGradeLookup.TryGetElementLimit(alloyType, element, out var limit))
+        if (measured is null)
         {
             return "—";
+        }
+        // 有实测但无限值依据（待定级原铝 / 不设限元素）：直接展示实测值，不再退化为 "—" 或畸形文本
+        if (!Correction.StandardGradeLookup.TryGetElementLimit(alloyType, element, out var limit)
+            || (limit.Min is null && limit.Max is null))
+        {
+            return measured.Value.ToString("0.####");
         }
 
         var limitText = limit.IsMinAl
@@ -1477,9 +1483,10 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         return list;
     }
 
-    /// <summary>分析结果行映射。</summary>
+    /// <summary>分析结果行映射（限值查询与超标判定优先使用自动定级牌号 GradedAlloy，其次档案 AlloyType）。</summary>
     private static AnalysisResultRowItem MapAnalysisRow(AnalysisResult r, string? alloyType)
     {
+        var effectiveAlloy = string.IsNullOrWhiteSpace(r.GradedAlloy) ? alloyType : r.GradedAlloy;
         var coeffText = r.CoeffVersion is { } v ? $"v{v}" : "—";
         var metaParts = new List<string>();
         if (r.CoeffVersion is { } cv)
@@ -1494,42 +1501,52 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         string? exceededSummary = null;
         if (!r.IsPass)
         {
-            var exceeded = Correction.StandardGradeLookup.EvaluateExceededElements(r, alloyType);
+            var exceeded = Correction.StandardGradeLookup.EvaluateExceededElements(r, effectiveAlloy);
             exceededSummary = exceeded.Count > 0
                 ? $"超标：{string.Join("、", exceeded.Select(e => e.Element))}"
                 : "判定不合格（详见限值标准）";
         }
 
+        var limitAlloy = Correction.StandardGradeLookup.ResolveLimitAlloy(effectiveAlloy, fallbackWidestRaw: !r.IsPass);
+        var shortGraded = string.IsNullOrWhiteSpace(r.GradedAlloy)
+            ? null
+            : r.GradedAlloy.StartsWith($"{Correction.CompositionStandards.RawAluminumAlloyPrefix}-", StringComparison.Ordinal)
+                ? r.GradedAlloy[(Correction.CompositionStandards.RawAluminumAlloyPrefix.Length + 1)..]
+                : r.GradedAlloy;
+        var passText = r.IsPass
+            ? (string.IsNullOrWhiteSpace(shortGraded) ? "✓ 合格" : $"✓ 合格（{shortGraded}）")
+            : "✖ 不合格";
+
         return new AnalysisResultRowItem
         {
             ResultIdText = $"#{r.ResultId}",
             SampleId = r.SampleId,
-            SiCell = BuildCell(r, "Si", alloyType, out var siExceeded),
+            SiCell = BuildCell(r, "Si", limitAlloy, out var siExceeded),
             SiExceeded = siExceeded,
-            FeCell = BuildCell(r, "Fe", alloyType, out var feExceeded),
+            FeCell = BuildCell(r, "Fe", limitAlloy, out var feExceeded),
             FeExceeded = feExceeded,
-            CuCell = BuildCell(r, "Cu", alloyType, out var cuExceeded),
+            CuCell = BuildCell(r, "Cu", limitAlloy, out var cuExceeded),
             CuExceeded = cuExceeded,
-            MgCell = BuildCell(r, "Mg", alloyType, out var mgExceeded),
+            MgCell = BuildCell(r, "Mg", limitAlloy, out var mgExceeded),
             MgExceeded = mgExceeded,
-            ZnCell = BuildCell(r, "Zn", alloyType, out var znExceeded),
+            ZnCell = BuildCell(r, "Zn", limitAlloy, out var znExceeded),
             ZnExceeded = znExceeded,
-            MnCell = BuildCell(r, "Mn", alloyType, out var mnExceeded),
+            MnCell = BuildCell(r, "Mn", limitAlloy, out var mnExceeded),
             MnExceeded = mnExceeded,
-            TiCell = BuildCell(r, "Ti", alloyType, out var tiExceeded),
+            TiCell = BuildCell(r, "Ti", limitAlloy, out var tiExceeded),
             TiExceeded = tiExceeded,
-            VCell = BuildCell(r, "V", alloyType, out var vExceeded),
+            VCell = BuildCell(r, "V", limitAlloy, out var vExceeded),
             VExceeded = vExceeded,
-            GaCell = BuildCell(r, "Ga", alloyType, out var gaExceeded),
+            GaCell = BuildCell(r, "Ga", limitAlloy, out var gaExceeded),
             GaExceeded = gaExceeded,
-            AlCell = BuildCell(r, "Al", alloyType, out var alExceeded),
+            AlCell = BuildCell(r, "Al", limitAlloy, out var alExceeded),
             AlExceeded = alExceeded,
             CoeffVersionText = coeffText,
-            PassText = r.IsPass ? "✓ 合格" : "✖ 不合格",
+            PassText = passText,
             IsPass = r.IsPass,
             ExceededSummaryText = exceededSummary,
             MetaText = metaParts.Count > 0 ? string.Join(" · ", metaParts) : "—",
-            ElementRows = BuildDetailElementRows(r, alloyType),
+            ElementRows = BuildDetailElementRows(r, limitAlloy),
             ResultStatusText = r.ResultStatus switch
             {
                 AnalysisResultStatus.Success => "● 成功",
@@ -2006,8 +2023,13 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 IEnumerable<ProductionRowItem> productionQuery = _allProduction;
                 if (ProductionGradeFilterKey != ProductionGradeAll)
                 {
-                    // 严格"类别-"前缀匹配：历史遗留格式（无前缀/旧类别）不落入三类，仅在"全部"可见
-                    productionQuery = productionQuery.Where(r => (r.AlloyType ?? string.Empty).StartsWith($"{ProductionGradeFilterKey}-", StringComparison.Ordinal));
+                    // 类别匹配：命中裸类别（如纯铝待定级 "纯铝"）或 "类别-" 前缀（定级后 "纯铝-Al99.70"）；历史遗留格式仅"全部"可见
+                    productionQuery = productionQuery.Where(r =>
+                    {
+                        var alloy = r.AlloyType ?? string.Empty;
+                        return string.Equals(alloy, ProductionGradeFilterKey, StringComparison.Ordinal)
+                            || alloy.StartsWith($"{ProductionGradeFilterKey}-", StringComparison.Ordinal);
+                    });
                 }
                 if (!string.IsNullOrEmpty(ProductionStatusFilter?.Key))
                 {

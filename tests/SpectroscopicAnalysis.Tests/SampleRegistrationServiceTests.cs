@@ -522,4 +522,24 @@ public sealed class SampleRegistrationServiceTests
         Assert.Empty(_samples.Store);
         Assert.Empty(_certifiedValues.Store);
     }
+
+    [Fact]
+    public async Task 纯铝检查样与控样未填具体牌号_服务端拦截()
+    {
+        var ctlForm = new SampleRegisterForm
+        {
+            SampleType = SampleType.Control,
+            SampleId = "CTL-RAW-NO-GRADE",
+            AlloyType = "纯铝",
+            RackPosition = "A01",
+            InitialThickness = "12",
+            MinThickness = "5",
+            MaxUsageCount = "50",
+        };
+
+        var error = await Create().RegisterAsync(ctlForm);
+
+        Assert.Equal("纯铝检查样/控样请选择具体牌号", error);
+        Assert.Empty(_samples.Store);
+    }
 }

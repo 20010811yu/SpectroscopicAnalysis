@@ -27,8 +27,11 @@ public interface IProductionSampleRepository
     /// <summary>插入分析结果。</summary>
     void InsertResult(AnalysisResult result);
 
-    /// <summary>判级回写：更新该样最新一条分析结果的 IsPass（判级 Grading 任务专用；无结果时静默忽略）。</summary>
-    void UpdateLatestResultGrading(string sampleId, bool isPass);
+    /// <summary>
+    /// 判级回写（单事务）：更新该样最新一条分析结果的 IsPass 与 GradedAlloy；
+    /// 当 isPass 为真且 gradedAlloy 非空（如纯铝自动定级为 "纯铝-Al99.70"）时，同步回写 Production_Sample.AlloyType。
+    /// </summary>
+    void UpdateLatestResultGrading(string sampleId, bool isPass, string? gradedAlloy = null);
 
     /// <summary>按样品查询分析结果（时间倒序）。</summary>
     IReadOnlyList<AnalysisResult> GetResults(string sampleId);

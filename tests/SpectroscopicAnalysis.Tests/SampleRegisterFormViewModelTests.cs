@@ -199,13 +199,22 @@ public sealed class SampleRegisterFormViewModelTests
     // ==================== 铝锭类型/合金代号联动 ====================
 
     [Fact]
-    public void 铝锭类型_默认纯铝待选牌号()
+    public void 铝锭类型_默认纯铝生产样未知牌号免选()
     {
         var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
 
         Assert.Equal(Correction.CompositionStandards.RawAluminumAlloyPrefix, vm.SelectedIngotCategory);
-        Assert.Null(vm.AlloyType);   // 待选定牌号后合成
-        Assert.Equal("Al99.85", vm.GradeOptions.First().Code);   // 纯铝牌号选项联动
+        Assert.True(vm.IsRawAluminumProduction);
+        Assert.Equal("纯铝", vm.AlloyType);                     // 原铝生产样未知牌号直接置 "纯铝" 待自动定级
+        Assert.Equal("Al99.85", vm.GradeOptions.First().Code);  // 纯铝牌号选项保留供检查样/控样使用
+
+        // 不选具体牌号即可通过生产样表单校验
+        vm.SampleId = "P-RAW-1";
+        vm.AnalysisMethod = "GB/T 7999-A";
+        vm.RackPosition = "P01";
+        var validate = vm.GetType().GetMethod("ValidateFields", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        Assert.True((bool)validate.Invoke(vm, null)!);
+        Assert.Null(vm.AlloyTypeError);
     }
 
     [Fact]
@@ -243,9 +252,15 @@ public sealed class SampleRegisterFormViewModelTests
     }
 
     [Fact]
-    public void 铝锭类型_纯铝选牌号合成AlloyType()
+    public void 铝锭类型_纯铝检查样与控样仍必填具体牌号并合成AlloyType()
     {
-        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
+        var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null))
+        {
+            SampleType = SpectroscopicAnalysis.Host.Data.Models.SampleType.Control,
+        };
+
+        Assert.False(vm.IsRawAluminumProduction);
+        Assert.Equal(string.Empty, vm.AlloyType);   // 切到检查样后清空 "纯铝"，须显式选具体牌号
 
         vm.SelectedGrade = "Al99.70";
         Assert.Equal("纯铝-Al99.70", vm.AlloyType);

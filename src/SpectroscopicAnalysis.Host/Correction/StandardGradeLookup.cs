@@ -18,15 +18,39 @@ public static class StandardGradeLookup
         { "Al", "Si", "Fe", "Cu", "Mg", "Zn", "Mn", "Ti", "V", "Ga" };
 
     /// <summary>
+    /// 解析用于超标核查的有效牌号：当原铝全不达标仍为裸 "纯铝" 时，自动回落至最宽松纯铝档（Al99.00），
+    /// 以便详情页与生产日志能清晰标红说明为何未达最低合格标准。
+    /// </summary>
+    public static string? ResolveLimitAlloy(string? alloyType, bool fallbackWidestRaw)
+    {
+        if (string.IsNullOrWhiteSpace(alloyType))
+        {
+            return null;
+        }
+
+        var trimmed = alloyType.Trim();
+        if (fallbackWidestRaw
+            && string.Equals(trimmed, CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+        {
+            var widest = CompositionStandards.GetWidestRawAluminumGrade();
+            return widest is null ? trimmed : $"{CompositionStandards.RawAluminumAlloyPrefix}-{widest.Grade}";
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>
     /// 按牌号标准计算某条分析结果的全部超标项（与样品档案分析结果表红标逻辑同源）：
     /// 逐一核对 Al 下限、主元素区间与各元素上限；若单元素均合格且存在杂质总和超限时补充「杂质总和」。
+    /// 若纯铝样为裸 "纯铝"（定级全不达标），自动按最宽松纯铝档（Al99.00）核查超标项。
     /// </summary>
     public static IReadOnlyList<ExceededElementDetail> EvaluateExceededElements(
         Data.Models.AnalysisResult result,
         string? alloyType)
     {
         var exceeded = new List<ExceededElementDetail>();
-        if (string.IsNullOrWhiteSpace(alloyType))
+        var effectiveAlloy = ResolveLimitAlloy(alloyType, fallbackWidestRaw: true);
+        if (string.IsNullOrWhiteSpace(effectiveAlloy))
         {
             return exceeded;
         }
@@ -34,7 +58,7 @@ public static class StandardGradeLookup
         foreach (var element in CheckedElements)
         {
             var measured = result.MeasuredElements.GetValueOrDefault(element);
-            if (measured is null || !TryGetElementLimit(alloyType, element, out var limit))
+            if (measured is null || !TryGetElementLimit(effectiveAlloy, element, out var limit))
             {
                 continue;
             }
@@ -80,7 +104,7 @@ public static class StandardGradeLookup
         }
 
         // 杂质总和兜底核查（纯铝/变形铝；避免各单元素均达标但杂质总和超限时无超标说明）
-        if (TryGetTotalImpurityLimit(alloyType, out var totalLimit))
+        if (TryGetTotalImpurityLimit(effectiveAlloy, out var totalLimit))
         {
             var impuritySum = CheckedElements
                 .Where(e => e != "Al")
@@ -214,10 +238,28 @@ public static class StandardGradeLookup
             return null;
         }
 
-        // 纯铝：前缀剥出牌号（"纯铝-Al99.70"/"纯铝Al99.70"），按限值表精确匹配
+        // 纯铝：裸 "纯铝"（未知牌号待定级）返回最低合格档（Al99.00）基准并附待定级提示；具体牌号精确匹配
         if (alloyType.StartsWith(CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
         {
             var grade = alloyType[CompositionStandards.RawAluminumAlloyPrefix.Length..].TrimStart('-', '－', ' ');
+            if (string.IsNullOrEmpty(grade))
+            {
+                var widest = CompositionStandards.GetWidestRawAluminumGrade();
+                if (widest is null)
+                {
+                    return new StandardGradeInfo(
+                        CompositionStandards.CategoryStandardNames[CompositionStandards.RawAluminumAlloyPrefix],
+                        "纯铝生产样牌号待分析定级（当前未配置纯铝判定标准）",
+                        Array.Empty<StandardLimitRow>());
+                }
+
+                var baseInfo = BuildRawAluminumInfo(widest);
+                return new StandardGradeInfo(
+                    baseInfo.StandardName,
+                    $"纯铝生产样牌号待分析定级（分析后按判定标准表自动定级；下表为最低合格档 {widest.Grade} 基准限值）",
+                    baseInfo.Rows);
+            }
+
             var limits = CompositionStandards.RawAluminumGrades.FirstOrDefault(g => g.Grade == grade);
             return limits is null ? null : BuildRawAluminumInfo(limits);
         }

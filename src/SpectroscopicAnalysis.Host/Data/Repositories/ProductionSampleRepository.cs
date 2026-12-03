@@ -111,7 +111,7 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
                    Measured_Ti, Corrected_Ti,
                    Measured_V, Corrected_V,
                    Measured_Ga, Corrected_Ga,
-                   CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime
+                   CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime, GradedAlloy
             FROM Analysis_Result ORDER BY OperationTime DESC, ResultID DESC
             """;
         using var reader = cmd.ExecuteReader();
@@ -161,11 +161,11 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
         cmd.CommandText = """
             INSERT INTO Analysis_Result (SampleID, RawIntensity,
                 Measured_Al, Corrected_Al, Measured_Si, Corrected_Si, Measured_Fe, Corrected_Fe, Measured_Cu, Corrected_Cu, Measured_Mg, Corrected_Mg, Measured_Zn, Corrected_Zn, Measured_Mn, Corrected_Mn, Measured_Ti, Corrected_Ti, Measured_V, Corrected_V, Measured_Ga, Corrected_Ga,
-                CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime)
+                CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime, GradedAlloy)
             VALUES ($id, $raw,
                 $m_Al, $c_Al, $m_Si, $c_Si, $m_Fe, $c_Fe, $m_Cu, $c_Cu, $m_Mg, $c_Mg, $m_Zn, $c_Zn, $m_Mn, $c_Mn, $m_Ti, $c_Ti, $m_V, $c_V, $m_Ga, $c_Ga,
                 $coeff, $pass, $status,
-                $archive, COALESCE($time, datetime('now','localtime')))
+                $archive, COALESCE($time, datetime('now','localtime')), $gradedAlloy)
             """;
         cmd.Parameters.AddWithValue("$id", result.SampleId);
         cmd.Parameters.AddWithValue("$raw", (object?)result.RawIntensity ?? DBNull.Value);
@@ -194,23 +194,46 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
         cmd.Parameters.AddWithValue("$status", result.ResultStatus);
         cmd.Parameters.AddWithValue("$archive", (object?)result.ArchivePosition ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$time", (object?)FormatTime(result.OperationTime) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$gradedAlloy", (object?)result.GradedAlloy ?? DBNull.Value);
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>判级回写：更新该样最新一条分析结果的 IsPass（判级 Grading 任务专用；无结果时静默忽略）。</summary>
-    public void UpdateLatestResultGrading(string sampleId, bool isPass)
+    /// <summary>
+    /// 判级回写（单事务）：更新该样最新一条分析结果的 IsPass 与 GradedAlloy；
+    /// 当定级合格且 gradedAlloy 非空时，同步回写 Production_Sample.AlloyType（纯铝自动定级落牌号）。
+    /// </summary>
+    public void UpdateLatestResultGrading(string sampleId, bool isPass, string? gradedAlloy = null)
     {
         using var conn = _db.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            UPDATE Analysis_Result SET IsPass = $pass
-            WHERE ResultId = (
-                SELECT ResultId FROM Analysis_Result WHERE SampleID = $id
-                ORDER BY datetime(OperationTime) DESC, ResultId DESC LIMIT 1)
-            """;
-        cmd.Parameters.AddWithValue("$id", sampleId);
-        cmd.Parameters.AddWithValue("$pass", isPass ? 1 : 0);
-        cmd.ExecuteNonQuery();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                UPDATE Analysis_Result
+                SET IsPass = $pass,
+                    GradedAlloy = COALESCE($gradedAlloy, GradedAlloy)
+                WHERE ResultId = (
+                    SELECT ResultId FROM Analysis_Result WHERE SampleID = $id
+                    ORDER BY datetime(OperationTime) DESC, ResultId DESC LIMIT 1)
+                """;
+            cmd.Parameters.AddWithValue("$id", sampleId);
+            cmd.Parameters.AddWithValue("$pass", isPass ? 1 : 0);
+            cmd.Parameters.AddWithValue("$gradedAlloy", (object?)gradedAlloy ?? DBNull.Value);
+            cmd.ExecuteNonQuery();
+        }
+
+        if (isPass && !string.IsNullOrWhiteSpace(gradedAlloy))
+        {
+            using var updateSample = conn.CreateCommand();
+            updateSample.Transaction = tx;
+            updateSample.CommandText = "UPDATE Production_Sample SET AlloyType = $alloy WHERE SampleID = $id";
+            updateSample.Parameters.AddWithValue("$id", sampleId);
+            updateSample.Parameters.AddWithValue("$alloy", gradedAlloy);
+            updateSample.ExecuteNonQuery();
+        }
+
+        tx.Commit();
     }
 
     public IReadOnlyList<AnalysisResult> GetResults(string sampleId)
@@ -230,7 +253,7 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
                    Measured_Ti, Corrected_Ti,
                    Measured_V, Corrected_V,
                    Measured_Ga, Corrected_Ga,
-                   CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime
+                   CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime, GradedAlloy
             FROM Analysis_Result WHERE SampleID = $id ORDER BY OperationTime DESC
             """;
         cmd.Parameters.AddWithValue("$id", sampleId);
@@ -273,6 +296,7 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
             ResultStatus = r.GetString(25),
             ArchivePosition = r.IsDBNull(26) ? null : r.GetString(26),
             OperationTime = ParseTime(r, 27),
+            GradedAlloy = r.IsDBNull(28) ? null : r.GetString(28),
         };
         for (var i = 0; i < ResultElementColumns.Length; i++)
         {

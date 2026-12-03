@@ -72,15 +72,20 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     [ObservableProperty]
     private string? _analysisMethod;
 
-    /// <summary>当前样品类型是否需要关联牌号（生产样/检查样/控样必选，标准样无需关联）。</summary>
+    /// <summary>当前样品类型是否需要关联牌号/铝锭类型（生产样/检查样/控样需要，标准样无需关联）。</summary>
     private static bool RequiresAlloyGrade(string sampleType) =>
         sampleType is Data.Models.SampleType.Production
             or Data.Models.SampleType.Control
             or Data.Models.SampleType.TypeStd;
 
-    /// <summary>合金类型（由铝锭类别 + 牌号下拉自动合成，格式"类别-牌号"如"纯铝-Al99.70"/"铸造铝-ZL104-S"；选择牌号前为空）。</summary>
+    /// <summary>是否为纯铝（原铝）生产样：分析前牌号未知，注册无需选择具体牌号，自动置 AlloyType="纯铝" 待判级定级。</summary>
+    public bool IsRawAluminumProduction =>
+        SampleType == Data.Models.SampleType.Production
+        && SelectedIngotCategory == Correction.CompositionStandards.RawAluminumAlloyPrefix;
+
+    /// <summary>合金类型（生产样纯铝默认 "纯铝" 待定级；其余由铝锭类别 + 具体牌号自动合成 "类别-牌号"）。</summary>
     [ObservableProperty]
-    private string? _alloyType;
+    private string? _alloyType = Correction.CompositionStandards.RawAluminumAlloyPrefix;
 
     /// <summary>铝锭类型下拉选项（生产样/检查样/控样共用；判级标准录入情况见 CompositionStandards）。</summary>
     public IReadOnlyList<string> IngotCategoryOptions { get; } = Correction.CompositionStandards.IngotCategoryOptions;
@@ -89,29 +94,37 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     public IReadOnlyList<Correction.CompositionStandards.AlloyOption> GradeOptions =>
         Correction.CompositionStandards.GradeChoicesFor(SelectedIngotCategory);
 
-    /// <summary>牌号（生产样/检查样/控样必选；选定后 AlloyType 合成"类别-牌号"）。</summary>
+    /// <summary>牌号（检查样/控样与铸造铝/变形铝生产样必选；纯铝生产样未知牌号免选）。</summary>
     [ObservableProperty]
     private string? _selectedGrade;
 
-    /// <summary>铝锭类型（生产样/检查样/控样必选；启动默认纯铝，待选定牌号后合成 AlloyType）。</summary>
+    /// <summary>铝锭类型（生产样/检查样/控样必选；启动默认纯铝）。</summary>
     [ObservableProperty]
     private string _selectedIngotCategory = Correction.CompositionStandards.RawAluminumAlloyPrefix;
 
     partial void OnSelectedIngotCategoryChanged(string value)
     {
         OnPropertyChanged(nameof(GradeOptions));
+        OnPropertyChanged(nameof(IsRawAluminumProduction));
         SelectedGrade = null;
         AlloyTypeError = null;
-        // 铝锭类别即 AlloyType 类别前缀的来源：待牌号选定后合成"类别-牌号"
-        AlloyType = string.Empty;
+        // 纯铝生产样牌号未知，直接置 "纯铝" 待分析后自动定级；其余类别待选定具体牌号后合成 "类别-牌号"
+        AlloyType = IsRawAluminumProduction
+            ? Correction.CompositionStandards.RawAluminumAlloyPrefix
+            : string.Empty;
     }
 
     partial void OnSelectedGradeChanged(string? value)
     {
         AlloyTypeError = null;
+        if (IsRawAluminumProduction)
+        {
+            AlloyType = Correction.CompositionStandards.RawAluminumAlloyPrefix;
+            return;
+        }
         if (!string.IsNullOrEmpty(value))
         {
-            // 选定牌号即合成 AlloyType（生产样判级与检查样/控样按"类别-牌号"精确匹配）
+            // 选定牌号即合成 AlloyType（铸造铝/变形铝生产样判级与检查样/控样标样档案均记 "类别-牌号"）
             AlloyType = $"{SelectedIngotCategory}-{value}";
         }
     }
@@ -158,6 +171,7 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CurrentRackOptions));
         OnPropertyChanged(nameof(RackFullHint));
+        OnPropertyChanged(nameof(IsRawAluminumProduction));
         // 切类型后已选架位若不在新编号空间（A01–E05 ↔ P01–P25）则清空，避免跨空间残留
         if (!string.IsNullOrEmpty(RackPosition) && !CurrentRackOptions.Contains(RackPosition, StringComparer.Ordinal))
         {
@@ -178,15 +192,24 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
             }
         }
         AlloyTypeError = null;
-        // 标准样不关联牌号：清空已选牌号与合成值；生产样/检查样/控样复用同一牌号选择并保持合成值同步
+        // 标准样不关联牌号；纯铝生产样未知牌号直接置 "纯铝"；检查样/控样及非纯铝生产样须选定具体牌号
         if (!RequiresAlloyGrade(value))
         {
             SelectedGrade = null;
             AlloyType = null;
         }
+        else if (IsRawAluminumProduction)
+        {
+            SelectedGrade = null;
+            AlloyType = Correction.CompositionStandards.RawAluminumAlloyPrefix;
+        }
         else if (!string.IsNullOrEmpty(SelectedGrade))
         {
             AlloyType = $"{SelectedIngotCategory}-{SelectedGrade}";
+        }
+        else
+        {
+            AlloyType = string.Empty;
         }
     }
 
@@ -315,7 +338,7 @@ public sealed partial class SampleRegisterFormViewModel : ObservableObject
                 AnalysisMethodError = "请选择分析方法";
                 valid = false;
             }
-            if (string.IsNullOrEmpty(SelectedGrade))
+            if (!IsRawAluminumProduction && string.IsNullOrEmpty(SelectedGrade))
             {
                 AlloyTypeError = "请选择牌号";
                 valid = false;

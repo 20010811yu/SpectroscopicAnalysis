@@ -1008,4 +1008,71 @@ public sealed class SamplesViewModelTests
         Assert.Equal("—", row.MgCell);               // 实测缺失 → "—"
         Assert.False(row.MgExceeded);
     }
+
+    [Fact]
+    public async Task 生产样详情页_按次分析卡片含完整10元素实测校正限值与超标摘要_无结果空态()
+    {
+        var production = new FakeProductionSampleRepository();
+        production.Store.Add(new ProductionSample { SampleId = "PRD-D1", AlloyType = "铸造铝-ZL101-S", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
+        production.Store.Add(new ProductionSample { SampleId = "PRD-D2", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
+        production.InsertResult(new AnalysisResult
+        {
+            SampleId = "PRD-D1",
+            MeasuredElements = new() { ["Al"] = 90.70, ["Si"] = 8.15, ["Fe"] = 0.68, ["Mg"] = 0.35 },
+            CorrectedElements = new() { ["Al"] = 90.68, ["Si"] = 8.12, ["Fe"] = 0.66, ["Mg"] = 0.34 },
+            CoeffVersion = 3,
+            ArchivePosition = "AR-01",
+            IsPass = false,
+            ResultStatus = AnalysisResultStatus.Success,
+            OperationTime = DateTime.Today.AddHours(10),
+        });
+
+        var vm = new SamplesViewModel(new FakeSampleRepository(), production, new FakeCertifiedValueRepository(), new FakeControlLimitRepository(),
+            new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeSctStrategyEngine(),
+            new FakeSampleRegistrationService(), new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector());
+        await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableProductionSample);
+
+        // 选中 PRD-D1 等待详情子表异步回填
+        vm.SelectedRow = vm.ProductionRows.Single(r => r.SampleId == "PRD-D1");
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (vm.DetailResults.Count == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(vm.HasDetailResults);
+        Assert.Equal("共 1 条", vm.DetailResultsCountText);
+        var card = Assert.Single(vm.DetailResults);
+        Assert.False(card.IsPass);
+        Assert.Equal("✖ 不合格", card.PassText);
+        Assert.Equal("超标：Si、Fe", card.ExceededSummaryText);
+        Assert.Equal("系数 v3 · AR-01", card.MetaText);
+        Assert.Equal(10, card.ElementRows.Count);
+        Assert.Equal("Al", card.ElementRows[0].Element);
+
+        var si = card.ElementRows.Single(e => e.Element == "Si");
+        Assert.Equal("8.15", si.MeasuredText);
+        Assert.Equal("8.12", si.CorrectedText);
+        Assert.Equal("6.50~7.50%", si.LimitText);
+        Assert.True(si.IsExceeded);
+
+        var mg = card.ElementRows.Single(e => e.Element == "Mg");
+        Assert.Equal("0.35", mg.MeasuredText);
+        Assert.Equal("0.34", mg.CorrectedText);
+        Assert.False(mg.IsExceeded);
+
+        var ga = card.ElementRows.Single(e => e.Element == "Ga");
+        Assert.Equal("—", ga.MeasuredText);
+        Assert.Equal("—", ga.CorrectedText);
+        Assert.False(ga.IsExceeded);
+
+        // 切换到无分析结果的待分析样 PRD-D2：HasDetailResults 为 false（展示空态提示）
+        vm.SelectedRow = vm.ProductionRows.Single(r => r.SampleId == "PRD-D2");
+        deadline = DateTime.UtcNow.AddSeconds(2);
+        while (vm.DetailResults.Count > 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+        Assert.False(vm.HasDetailResults);
+    }
 }

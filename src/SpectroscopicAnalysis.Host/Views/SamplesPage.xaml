@@ -1392,7 +1392,7 @@
                                         </ItemsControl>
                                     </StackPanel>
 
-                                    <!-- 生产样：分析结果子表 -->
+                                    <!-- 生产样：分析结果子表（按次分析卡片 + 10 元素原始/校正/限值完整明细，适配窄详情栏零横向滚动） -->
                                     <StackPanel>
                                         <StackPanel.Style>
                                             <Style TargetType="StackPanel">
@@ -1404,72 +1404,188 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </StackPanel.Style>
-                                        <TextBlock Text="分析结果（Analysis_Result）" Style="{StaticResource Text.Caption}" Margin="0,12,0,4" />
-                                        <ItemsControl ItemsSource="{Binding DetailResults}">
-                                            <ItemsControl.Template>
-                                                <ControlTemplate TargetType="ItemsControl">
-                                                    <Grid>
-                                                        <Grid.RowDefinitions>
-                                                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                                                        </Grid.RowDefinitions>
-                                                        <Grid Grid.Row="0" Background="{DynamicResource Brush.Bg.Page}">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Grid.Column="0" Text="Si（实测/限值）" Style="{StaticResource Table.Header}" Padding="0,4" />
-                                                            <TextBlock Grid.Column="1" Text="Fe（实测/限值）" Style="{StaticResource Table.Header}" Padding="0,4" />
-                                                            <TextBlock Grid.Column="2" Text="判定结果" Style="{StaticResource Table.Header}" Padding="0,4" />
-                                                            <TextBlock Grid.Column="3" Text="分析时间" Style="{StaticResource Table.Header}" Padding="0,4" />
-                                                        </Grid>
-                                                        <ItemsPresenter Grid.Row="1" />
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </ItemsControl.Template>
+                                        <DockPanel Margin="0,12,0,6">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DetailResultsCountText}"
+                                                       Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
+                                                       Visibility="{Binding HasDetailResults, Converter={StaticResource BoolToVisibility}}" />
+                                            <TextBlock Text="分析结果（Analysis_Result）" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                        </DockPanel>
+
+                                        <!-- 空态提示（待分析或尚未归档结果） -->
+                                        <Border Background="{DynamicResource Brush.Bg.Page}" CornerRadius="6" Padding="10,12"
+                                                Visibility="{Binding HasDetailResults, Converter={StaticResource BoolToVisibility.Inverse}}">
+                                            <TextBlock Text="暂无分析结果记录" Style="{StaticResource Text.Caption}" HorizontalAlignment="Center" />
+                                        </Border>
+
+                                        <!-- 按次分析子卡片列表 -->
+                                        <ItemsControl ItemsSource="{Binding DetailResults}"
+                                                      Visibility="{Binding HasDetailResults, Converter={StaticResource BoolToVisibility}}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <!-- 生产日志跳转的时间匹配行以选中底色高亮（IsLocateHighlighted） -->
-                                                    <Border BorderThickness="0,0,0,1">
+                                                    <!-- 生产日志跳转的时间匹配卡片以主色描边 + 浅蓝顶栏高亮（IsLocateHighlighted） -->
+                                                    <Border CornerRadius="6" BorderThickness="1" Margin="0,0,0,10" Background="{DynamicResource Brush.Bg.Card}">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
                                                                 <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsLocateHighlighted}" Value="True">
-                                                                        <Setter Property="Background" Value="{DynamicResource Brush.Bg.Row.Selected}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Grid.Column="0" Text="{Binding SiCell}" Padding="0,4" FontFamily="Consolas">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+                                                        <StackPanel>
+                                                            <!-- 卡片顶栏：分析时间 + 合格/不合格彩色徽章 + 系数版本/归档位 -->
+                                                            <Border CornerRadius="5,5,0,0" Padding="10,6" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,0,1">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.Bg.Page}" />
                                                                         <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding SiExceeded}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
-                                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                                            <DataTrigger Binding="{Binding IsLocateHighlighted}" Value="True">
+                                                                                <Setter Property="Background" Value="{DynamicResource Brush.Bg.Row.Selected}" />
                                                                             </DataTrigger>
                                                                         </Style.Triggers>
                                                                     </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                            <TextBlock Grid.Column="1" Text="{Binding FeCell}" Padding="0,4" FontFamily="Consolas">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding FeExceeded}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
-                                                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                            <TextBlock Grid.Column="2" Text="{Binding PassText}" Style="{StaticResource Text.Base}" Padding="0,4" />
-                                                            <TextBlock Grid.Column="3" Text="{Binding TimeText}" Style="{StaticResource Text.Base}" Padding="0,4" FontFamily="Consolas" />
-                                                        </Grid>
+                                                                </Border.Style>
+                                                                <DockPanel LastChildFill="False">
+                                                                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding TimeText}" FontFamily="Consolas"
+                                                                                   Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                                                        <Border Margin="8,0,0,0" VerticalAlignment="Center">
+                                                                            <Border.Style>
+                                                                                <Style TargetType="Border" BasedOn="{StaticResource Badge.Base}">
+                                                                                    <Setter Property="Background" Value="{DynamicResource Brush.Badge.Failed.Bg}" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsPass}" Value="True">
+                                                                                            <Setter Property="Background" Value="{DynamicResource Brush.Badge.Running.Bg}" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Border.Style>
+                                                                            <TextBlock Text="{Binding PassText}" FontWeight="SemiBold">
+                                                                                <TextBlock.Style>
+                                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                                                        <Style.Triggers>
+                                                                                            <DataTrigger Binding="{Binding IsPass}" Value="True">
+                                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Running}" />
+                                                                                            </DataTrigger>
+                                                                                        </Style.Triggers>
+                                                                                    </Style>
+                                                                                </TextBlock.Style>
+                                                                            </TextBlock>
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding MetaText}" FontFamily="Consolas"
+                                                                               Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                                                </DockPanel>
+                                                            </Border>
+
+                                                            <!-- 不合格时的超标元素汇总条（留空折叠） -->
+                                                            <Border Background="{DynamicResource Brush.Badge.Failed.Bg}" Padding="10,4"
+                                                                    BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,0,1"
+                                                                    Visibility="{Binding ExceededSummaryText, Converter={StaticResource NullToVisibility}}">
+                                                                <TextBlock Text="{Binding ExceededSummaryText}" TextWrapping="Wrap" FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource Brush.Status.Failed}" Style="{StaticResource Text.Caption}" />
+                                                            </Border>
+
+                                                            <!-- 10 元素完整明细表：元素 | 实测(%) | 校正(%) | 标准限值 -->
+                                                            <Border Background="{DynamicResource Brush.Bg.Page}" Padding="10,4">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="0.65*" />
+                                                                        <ColumnDefinition Width="1*" />
+                                                                        <ColumnDefinition Width="1*" />
+                                                                        <ColumnDefinition Width="1.35*" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Grid.Column="0" Text="元素" Style="{StaticResource Table.Header}" />
+                                                                    <TextBlock Grid.Column="1" Text="实测(%)" Style="{StaticResource Table.Header}" />
+                                                                    <TextBlock Grid.Column="2" Text="校正(%)" Style="{StaticResource Table.Header}" />
+                                                                    <TextBlock Grid.Column="3" Text="标准限值" Style="{StaticResource Table.Header}" />
+                                                                </Grid>
+                                                            </Border>
+                                                            <ItemsControl ItemsSource="{Binding ElementRows}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Border BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0"
+                                                                                Padding="10,4" ToolTip="{Binding ToolTipText}">
+                                                                            <Border.Style>
+                                                                                <Style TargetType="Border">
+                                                                                    <Setter Property="Background" Value="Transparent" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsExceeded}" Value="True">
+                                                                                            <Setter Property="Background" Value="{DynamicResource Brush.Badge.Failed.Bg}" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Border.Style>
+                                                                            <Grid>
+                                                                                <Grid.ColumnDefinitions>
+                                                                                    <ColumnDefinition Width="0.65*" />
+                                                                                    <ColumnDefinition Width="1*" />
+                                                                                    <ColumnDefinition Width="1*" />
+                                                                                    <ColumnDefinition Width="1.35*" />
+                                                                                </Grid.ColumnDefinitions>
+                                                                                <TextBlock Grid.Column="0" Text="{Binding Element}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+                                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding IsExceeded}" Value="True">
+                                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                                <TextBlock Grid.Column="1" Text="{Binding MeasuredText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+                                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding IsExceeded}" Value="True">
+                                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                                <!-- 校正后结果主色高亮（界面设计规范第 5 节：原始/校正双列并显）；超标切红字警示 -->
+                                                                                <TextBlock Grid.Column="2" Text="{Binding CorrectedText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+                                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding IsExceeded}" Value="True">
+                                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                                <TextBlock Grid.Column="3" Text="{Binding LimitText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
+                                                                                    <TextBlock.Style>
+                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                                                                                            <Setter Property="VerticalAlignment" Value="Center" />
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding IsExceeded}" Value="True">
+                                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
+                                                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </TextBlock.Style>
+                                                                                </TextBlock>
+                                                                            </Grid>
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>

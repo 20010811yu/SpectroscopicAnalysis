@@ -68,6 +68,17 @@ public sealed class ProductionRowItem
     public DateTime? RawCreated { get; init; }
 }
 
+/// <summary>生产样详情页分析结果卡片的单元素明细行（原始实测 / 校正后值 / 标准限值 / 超标标记，无 WPF 类型）。</summary>
+public sealed class AnalysisElementDetailRow
+{
+    public required string Element { get; init; }
+    public required string MeasuredText { get; init; }
+    public required string CorrectedText { get; init; }
+    public required string LimitText { get; init; }
+    public required bool IsExceeded { get; init; }
+    public required string ToolTipText { get; init; }
+}
+
 /// <summary>分析结果行展示模型（表 Analysis_Result）。</summary>
 public sealed class AnalysisResultRowItem : ILocateHighlightRow
 {
@@ -95,6 +106,14 @@ public sealed class AnalysisResultRowItem : ILocateHighlightRow
     public required bool AlExceeded { get; init; }
     public required string CoeffVersionText { get; init; }
     public required string PassText { get; init; }
+    /// <summary>是否合格（驱动右侧详情卡片绿色/红色判定徽章 DataTrigger）。</summary>
+    public bool IsPass { get; init; } = true;
+    /// <summary>不合格时的超标汇总文案（如「超标：Al、Si、Fe、杂质总和」；合格时为 null）。</summary>
+    public string? ExceededSummaryText { get; init; }
+    /// <summary>右侧详情卡片次要元信息（系数版本 · 归档位置）。</summary>
+    public string MetaText { get; init; } = "—";
+    /// <summary>右侧详情卡片 10 元素完整明细（Al + 9 元素：实测 / 校正 / 标准限值）。</summary>
+    public IReadOnlyList<AnalysisElementDetailRow> ElementRows { get; init; } = Array.Empty<AnalysisElementDetailRow>();
     public required string ResultStatusText { get; init; }
     public required string ArchiveText { get; init; }
     public required string TimeText { get; init; }
@@ -543,7 +562,15 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
     /// <summary>详情面板分析结果子表（仅生产样；经 IProductionSampleRepository.GetResults）。</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDetailResults))]
+    [NotifyPropertyChangedFor(nameof(DetailResultsCountText))]
     private ObservableCollection<AnalysisResultRowItem> _detailResults = new();
+
+    /// <summary>当前生产样是否存在分析结果（控制详情页空态提示与卡片列表显隐）。</summary>
+    public bool HasDetailResults => DetailResults.Count > 0;
+
+    /// <summary>当前生产样分析结果条数标题（如「共 2 条」）。</summary>
+    public string DetailResultsCountText => $"共 {DetailResults.Count} 条";
 
     /// <summary>详情面板轨迹日志子表（当前页切片，时间倒序；全量缓存经 GetAllBySampleId 后按页展示）。</summary>
     [ObservableProperty]
@@ -795,8 +822,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
             var sharedHint = kind == "Sct" && certs.Count > 0 && !string.IsNullOrWhiteSpace(pairSampleId)
                 ? $"（与孪生档案 {pairSampleId} 共用）"
                 : null;
+            var productionAlloy = Detail?.AlloyTypeText == "—" ? null : Detail?.AlloyTypeText;
             var results = kind == "Production"
-                ? await Task.Run(() => _production.GetResults(sampleId).Select(r => MapAnalysisRow(r, Detail?.AlloyTypeText == "—" ? null : Detail?.AlloyTypeText)).ToList())
+                ? await Task.Run(() => _production.GetResults(sampleId).Select(r => MapAnalysisRow(r, productionAlloy)).ToList())
                 : new List<AnalysisResultRowItem>();
             var logs = kind == "Sct"
                 ? await Task.Run(() => _logRepo.GetAllBySampleId(sampleId).Select(l => new DetailLogRowItem
@@ -1385,44 +1413,135 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         return $"{measured.Value.ToString($"0.{new string('0', limit.Decimals)}")}/{limitText}";
     }
 
-    /// <summary>分析结果行映射。</summary>
-    private static AnalysisResultRowItem MapAnalysisRow(AnalysisResult r, string? alloyType) => new()
+    /// <summary>构建右侧详情卡片 10 元素完整明细（Al + 9 元素：原始实测 / 校正后值 / 标准限值 / 超标标记）。</summary>
+    private static IReadOnlyList<AnalysisElementDetailRow> BuildDetailElementRows(AnalysisResult r, string? alloyType)
     {
-        ResultIdText = $"#{r.ResultId}",
-        SampleId = r.SampleId,
-        SiCell = BuildCell(r, "Si", alloyType, out var siExceeded),
-        SiExceeded = siExceeded,
-        FeCell = BuildCell(r, "Fe", alloyType, out var feExceeded),
-        FeExceeded = feExceeded,
-        CuCell = BuildCell(r, "Cu", alloyType, out var cuExceeded),
-        CuExceeded = cuExceeded,
-        MgCell = BuildCell(r, "Mg", alloyType, out var mgExceeded),
-        MgExceeded = mgExceeded,
-        ZnCell = BuildCell(r, "Zn", alloyType, out var znExceeded),
-        ZnExceeded = znExceeded,
-        MnCell = BuildCell(r, "Mn", alloyType, out var mnExceeded),
-        MnExceeded = mnExceeded,
-        TiCell = BuildCell(r, "Ti", alloyType, out var tiExceeded),
-        TiExceeded = tiExceeded,
-        VCell = BuildCell(r, "V", alloyType, out var vExceeded),
-        VExceeded = vExceeded,
-        GaCell = BuildCell(r, "Ga", alloyType, out var gaExceeded),
-        GaExceeded = gaExceeded,
-        AlCell = BuildCell(r, "Al", alloyType, out var alExceeded),
-        AlExceeded = alExceeded,
-        CoeffVersionText = r.CoeffVersion is { } v ? $"v{v}" : "—",
-        PassText = r.IsPass ? "✓ 合格" : "✖ 不合格",
-        ResultStatusText = r.ResultStatus switch
+        var list = new List<AnalysisElementDetailRow>(CertifiedValueFormViewModel.CoreElements.Count);
+        foreach (var element in CertifiedValueFormViewModel.CoreElements)
         {
-            AnalysisResultStatus.Success => "● 成功",
-            AnalysisResultStatus.Warning => "▲ 预警",
-            AnalysisResultStatus.Fail => "✖ 失败",
-            _ => r.ResultStatus,
-        },
-        ArchiveText = r.ArchivePosition ?? "—（未归档）",
-        TimeText = r.OperationTime?.ToString("MM-dd HH:mm") ?? "—",
-        RawTime = r.OperationTime,
-    };
+            var measured = r.MeasuredElements.GetValueOrDefault(element);
+            var corrected = r.CorrectedElements.GetValueOrDefault(element);
+            var hasLimit = Correction.StandardGradeLookup.TryGetElementLimit(alloyType, element, out var limit);
+            var hasBound = hasLimit && (limit.Min is not null || limit.Max is not null);
+            var fmt = hasLimit ? $"0.{new string('0', limit.Decimals)}" : "0.####";
+
+            var measuredText = measured?.ToString(fmt) ?? "—";
+            var correctedText = corrected?.ToString(fmt) ?? "—";
+            var limitText = !hasBound
+                ? "—"
+                : limit.IsMinAl
+                    ? $"≥{limit.Min!.Value.ToString(fmt)}%"
+                    : limit.Min is not null && limit.Max is not null
+                        ? $"{limit.Min.Value.ToString(fmt)}~{limit.Max.Value.ToString(fmt)}%"
+                        : limit.Max is not null
+                            ? $"≤{limit.Max.Value.ToString(fmt)}%"
+                            : $"≥{limit.Min!.Value.ToString(fmt)}%";
+
+            var exceeded = false;
+            if (measured is not null && hasBound)
+            {
+                if (limit.IsMinAl && limit.Min is not null)
+                {
+                    exceeded = measured.Value < limit.Min.Value;
+                }
+                else if (limit.Min is not null && limit.Max is not null)
+                {
+                    var rounded = Correction.CompositionStandards.RoundHalfEven(measured.Value, limit.Decimals);
+                    exceeded = rounded < limit.Min.Value || rounded > limit.Max.Value;
+                }
+                else if (limit.Max is not null)
+                {
+                    exceeded = !Correction.CompositionStandards.MeetsLimit(
+                        measured.Value, new Correction.CompositionStandards.LimitItem(limit.Max.Value, limit.Decimals));
+                }
+                else if (limit.Min is not null)
+                {
+                    var rounded = Correction.CompositionStandards.RoundHalfEven(measured.Value, limit.Decimals);
+                    exceeded = rounded < limit.Min.Value;
+                }
+            }
+
+            var statusTag = exceeded ? "【超标】" : "";
+            var tip = $"{element}{statusTag}：实测 {measuredText}%｜校正 {correctedText}%｜限值 {limitText}";
+            list.Add(new AnalysisElementDetailRow
+            {
+                Element = element,
+                MeasuredText = measuredText,
+                CorrectedText = correctedText,
+                LimitText = limitText,
+                IsExceeded = exceeded,
+                ToolTipText = tip,
+            });
+        }
+
+        return list;
+    }
+
+    /// <summary>分析结果行映射。</summary>
+    private static AnalysisResultRowItem MapAnalysisRow(AnalysisResult r, string? alloyType)
+    {
+        var coeffText = r.CoeffVersion is { } v ? $"v{v}" : "—";
+        var metaParts = new List<string>();
+        if (r.CoeffVersion is { } cv)
+        {
+            metaParts.Add($"系数 v{cv}");
+        }
+        if (!string.IsNullOrWhiteSpace(r.ArchivePosition))
+        {
+            metaParts.Add(r.ArchivePosition);
+        }
+
+        string? exceededSummary = null;
+        if (!r.IsPass)
+        {
+            var exceeded = Correction.StandardGradeLookup.EvaluateExceededElements(r, alloyType);
+            exceededSummary = exceeded.Count > 0
+                ? $"超标：{string.Join("、", exceeded.Select(e => e.Element))}"
+                : "判定不合格（详见限值标准）";
+        }
+
+        return new AnalysisResultRowItem
+        {
+            ResultIdText = $"#{r.ResultId}",
+            SampleId = r.SampleId,
+            SiCell = BuildCell(r, "Si", alloyType, out var siExceeded),
+            SiExceeded = siExceeded,
+            FeCell = BuildCell(r, "Fe", alloyType, out var feExceeded),
+            FeExceeded = feExceeded,
+            CuCell = BuildCell(r, "Cu", alloyType, out var cuExceeded),
+            CuExceeded = cuExceeded,
+            MgCell = BuildCell(r, "Mg", alloyType, out var mgExceeded),
+            MgExceeded = mgExceeded,
+            ZnCell = BuildCell(r, "Zn", alloyType, out var znExceeded),
+            ZnExceeded = znExceeded,
+            MnCell = BuildCell(r, "Mn", alloyType, out var mnExceeded),
+            MnExceeded = mnExceeded,
+            TiCell = BuildCell(r, "Ti", alloyType, out var tiExceeded),
+            TiExceeded = tiExceeded,
+            VCell = BuildCell(r, "V", alloyType, out var vExceeded),
+            VExceeded = vExceeded,
+            GaCell = BuildCell(r, "Ga", alloyType, out var gaExceeded),
+            GaExceeded = gaExceeded,
+            AlCell = BuildCell(r, "Al", alloyType, out var alExceeded),
+            AlExceeded = alExceeded,
+            CoeffVersionText = coeffText,
+            PassText = r.IsPass ? "✓ 合格" : "✖ 不合格",
+            IsPass = r.IsPass,
+            ExceededSummaryText = exceededSummary,
+            MetaText = metaParts.Count > 0 ? string.Join(" · ", metaParts) : "—",
+            ElementRows = BuildDetailElementRows(r, alloyType),
+            ResultStatusText = r.ResultStatus switch
+            {
+                AnalysisResultStatus.Success => "● 成功",
+                AnalysisResultStatus.Warning => "▲ 预警",
+                AnalysisResultStatus.Fail => "✖ 失败",
+                _ => r.ResultStatus,
+            },
+            ArchiveText = r.ArchivePosition ?? "—（未归档）",
+            TimeText = r.OperationTime?.ToString("MM-dd HH:mm") ?? "—",
+            RawTime = r.OperationTime,
+        };
+    }
 
     /// <summary>切换数据表：仅接受 TableOptions 中登记的键；设置属性触发加载并等待其完成（确定性）。</summary>
     [RelayCommand]

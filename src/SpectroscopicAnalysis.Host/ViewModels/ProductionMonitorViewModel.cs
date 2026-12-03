@@ -531,13 +531,48 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
     /// <summary>分页大小（运行日志表每页行数）。</summary>
     public const int PageSize = 10;
 
-    /// <summary>SampleID → 样品类型键映射（类型筛选用；SCT 四类取自 SCT_Sample，生产样取自 Production_Sample）。</summary>
+    /// <summary>日志分表键：生产样分析日志（默认）。</summary>
+    public const string LogTabProduction = "Production";
+
+    /// <summary>日志分表键：SCT 操作日志（独立表格，不与生产样混合）。</summary>
+    public const string LogTabSct = "Sct";
+
+    /// <summary>生产样判定筛选键：全部 / 合格 / 不合格。</summary>
+    public const string GradingFilterAll = "All";
+    public const string GradingFilterPass = OperationLogRowItem.GradingPass;
+    public const string GradingFilterFail = OperationLogRowItem.GradingFail;
+
+    /// <summary>SampleID → 样品类型键映射（类型筛选与分表归类用；SCT 三类取自 SCT_Sample，生产样取自 Production_Sample）。</summary>
     private Dictionary<string, string> _sampleTypeMap = new();
 
-    /// <summary>全量日志（已按操作时间倒序；翻页仅做内存切片）。</summary>
+    /// <summary>全量日志（已按操作时间倒序；分表切换、筛选与翻页均做内存切片）。</summary>
     private List<OperationLogRowItem> _allLogs = new();
 
-    /// <summary>筛选日期（默认今天；变化后回到第 1 页重查）。</summary>
+    /// <summary>当前激活的日志分表（Production=生产样日志；Sct=SCT 操作日志）。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProductionLogTab))]
+    [NotifyPropertyChangedFor(nameof(IsSctLogTab))]
+    [NotifyPropertyChangedFor(nameof(EmptyLogHint))]
+    private string _activeLogTab = LogTabProduction;
+
+    public bool IsProductionLogTab => ActiveLogTab == LogTabProduction;
+
+    public bool IsSctLogTab => ActiveLogTab == LogTabSct;
+
+    /// <summary>当前分表无数据时的空态说明。</summary>
+    public string EmptyLogHint => IsProductionLogTab
+        ? "所选日期暂无生产样分析日志记录"
+        : "所选日期暂无 SCT 操作日志记录";
+
+    /// <summary>所选日期内生产样日志总条数（展示于分表切换按钮）。</summary>
+    [ObservableProperty]
+    private int _productionLogCount;
+
+    /// <summary>所选日期内 SCT 操作日志总条数（展示于分表切换按钮）。</summary>
+    [ObservableProperty]
+    private int _sctLogCount;
+
+    /// <summary>筛选日期（默认今天；变化后回到第 1 页重切）。</summary>
     [ObservableProperty]
     private DateTime? _selectedDate = DateTime.Today;
 
@@ -583,24 +618,48 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
     [ObservableProperty]
     private bool _isLoading;
 
-    /// <summary>类型筛选键（All/SettingUp/Control/TypeStd/Production；变化后回第 1 页重切）。</summary>
+    /// <summary>SCT 操作日志表的样品类型筛选键（All/SettingUp/Control/TypeStd；变化后回第 1 页重切）。</summary>
     [ObservableProperty]
     private string _filterKey = "All";
 
-    /// <summary>日期变化：回第 1 页重查。</summary>
-    partial void OnSelectedDateChanged(DateTime? value) => _ = ReloadFirstPageAsync();
+    /// <summary>生产样日志表的判定结果筛选键（All/Pass/Fail；变化后回第 1 页重切）。</summary>
+    [ObservableProperty]
+    private string _gradingFilterKey = GradingFilterAll;
 
-    /// <summary>类型变化：回第 1 页重切（内存过滤，不重查库）。</summary>
-    partial void OnFilterKeyChanged(string value) => _ = ReloadFirstPageAsync();
+    /// <summary>切换日志分表（生产样日志 / SCT 操作日志）。</summary>
+    [RelayCommand]
+    private void SetLogTab(string? tab)
+    {
+        ActiveLogTab = tab == LogTabSct ? LogTabSct : LogTabProduction;
+    }
 
-    /// <summary>类型筛选按钮命令（参数为类型键）。</summary>
+    /// <summary>切换生产样日志的判定结果筛选（全部 / 合格 / 不合格）。</summary>
+    [RelayCommand]
+    private void SetGradingFilter(string? key)
+    {
+        GradingFilterKey = key ?? GradingFilterAll;
+    }
+
+    /// <summary>SCT 日志类型筛选按钮命令（参数为类型键）。</summary>
     [RelayCommand]
     private void SetFilter(string key)
     {
         FilterKey = key;
     }
 
-    /// <summary>加载全量日志并按当前页切片（I/O 在后台线程）。</summary>
+    /// <summary>分表切换：回第 1 页重切（内存过滤，不重查库）。</summary>
+    partial void OnActiveLogTabChanged(string value) => RefreshLogView(resetPage: true);
+
+    /// <summary>日期变化：回第 1 页重切（内存过滤，同步更新两表当日计数）。</summary>
+    partial void OnSelectedDateChanged(DateTime? value) => RefreshLogView(resetPage: true);
+
+    /// <summary>SCT 类型筛选变化：回第 1 页重切。</summary>
+    partial void OnFilterKeyChanged(string value) => RefreshLogView(resetPage: true);
+
+    /// <summary>生产样判定筛选变化：回第 1 页重切。</summary>
+    partial void OnGradingFilterKeyChanged(string value) => RefreshLogView(resetPage: true);
+
+    /// <summary>加载全量日志、关联生产样分析结果与超标元素并按当前分表与页码切片（I/O 在后台线程）。</summary>
     [RelayCommand]
     private async Task LoadAsync()
     {
@@ -612,55 +671,51 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
         IsLoading = true;
         try
         {
-            // SampleID → 合金映射（一次构建，避免 7 万行日志逐行查询档案表的 O(n×m) 性能回归）
-            var alloyMap = await Task.Run(() =>
+            var (rows, sampleTypeMap) = await Task.Run(() =>
             {
-                var map = new Dictionary<string, string?>();
-                foreach (var p in _production.GetAll())
+                var samples = _samples.GetAll();
+                var productions = _production.GetAll();
+                var allResults = _production.GetAllResults();
+                var rawLogs = _logs.GetAll();
+
+                var alloyMap = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+                var typeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var s in samples)
                 {
-                    map[p.SampleId] = p.AlloyType;
+                    typeMap[s.SampleId] = s.SampleType;
+                    alloyMap[s.SampleId] = s.AlloyType;
                 }
 
-                foreach (var s in _samples.GetAll())
+                foreach (var p in productions)
                 {
-                    if (!map.ContainsKey(s.SampleId))
+                    typeMap[p.SampleId] = SampleType.Production;
+                    alloyMap[p.SampleId] = p.AlloyType;
+                }
+
+                var resultsBySample = new Dictionary<string, List<AnalysisResult>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var r in allResults)
+                {
+                    if (!resultsBySample.TryGetValue(r.SampleId, out var list))
                     {
-                        map[s.SampleId] = s.AlloyType;
+                        list = new List<AnalysisResult>();
+                        resultsBySample[r.SampleId] = list;
                     }
+                    list.Add(r);
                 }
 
-                return (IReadOnlyDictionary<string, string?>)map;
-            });
-            _allLogs = await Task.Run(() => _logs.GetAll()
-                .Select(l => MapLogRow(l, alloyMap))
-                .ToList());
-            _sampleTypeMap = await Task.Run(() =>
-            {
-                var map = new Dictionary<string, string>();
-                foreach (var s in _samples.GetAll())
-                {
-                    map[s.SampleId] = s.SampleType;
-                }
-                foreach (var p in _production.GetAll())
-                {
-                    map[p.SampleId] = SampleType.Production;
-                }
-                return map;
+                // 仅对不合格生产样结果计算超标元素并按 ResultId 缓存，避免数万条 SCT 历史日志产生额外计算开销
+                var exceededCache = new Dictionary<long, IReadOnlyList<Correction.StandardGradeLookup.ExceededElementDetail>>();
+                var mapped = rawLogs
+                    .Select(l => MapLogRow(l, alloyMap, typeMap, resultsBySample, exceededCache))
+                    .ToList();
+                return (mapped, typeMap);
             });
 
-            _ui.Invoke(() =>
-            {
-                TotalCount = FilteredLogs().Count;
-                TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
-                // 越界收敛（总数变少时当前页可能超出末页）
-                if (CurrentPage > TotalPages)
-                {
-                    CurrentPage = TotalPages;
-                }
+            _allLogs = rows;
+            _sampleTypeMap = sampleTypeMap;
 
-                ShowPage(CurrentPage);
-                HasLogs = TotalCount > 0;
-            });
+            _ui.Invoke(() => RefreshLogView(resetPage: false));
         }
         catch (Exception ex)
         {
@@ -673,8 +728,31 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
         }
     }
 
-    /// <summary>按筛选日期过滤日志（OperationTime 字符串解析比较日期）。</summary>
-    private List<OperationLogRowItem> FilteredLogs()
+    /// <summary>按日期统计两分表当日条数，并刷新当前激活分表的分页切片。</summary>
+    private void RefreshLogView(bool resetPage)
+    {
+        var dateLogs = LogsBySelectedDate();
+        ProductionLogCount = dateLogs.Count(l => l.IsProductionLog);
+        SctLogCount = dateLogs.Count(l => !l.IsProductionLog);
+
+        var filtered = FilteredLogs(dateLogs);
+        TotalCount = filtered.Count;
+        TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
+        if (resetPage)
+        {
+            CurrentPage = 1;
+        }
+        else if (CurrentPage > TotalPages)
+        {
+            CurrentPage = TotalPages;
+        }
+
+        ShowPage(CurrentPage, filtered);
+        HasLogs = TotalCount > 0;
+    }
+
+    /// <summary>按所选日期过滤全量日志（SelectedDate 为空时不过滤日期）。</summary>
+    private List<OperationLogRowItem> LogsBySelectedDate()
     {
         var date = SelectedDate?.Date;
         if (date is null)
@@ -682,19 +760,38 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
             return _allLogs;
         }
 
-        var rows = _allLogs
-            .Where(l => DateTime.TryParse(l.RawOperationTime, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) && t.Date == date.Value);
+        return _allLogs
+            .Where(l => DateTime.TryParse(l.RawOperationTime, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
+                        && t.Date == date.Value)
+            .ToList();
+    }
+
+    /// <summary>按当前激活分表（生产样 / SCT）与专属筛选条件过滤当日日志。</summary>
+    private List<OperationLogRowItem> FilteredLogs(IReadOnlyList<OperationLogRowItem>? dateLogs = null)
+    {
+        var source = dateLogs ?? LogsBySelectedDate();
+        if (IsProductionLogTab)
+        {
+            var prodRows = source.Where(l => l.IsProductionLog);
+            if (GradingFilterKey != GradingFilterAll)
+            {
+                prodRows = prodRows.Where(l => l.GradingStatus == GradingFilterKey);
+            }
+            return prodRows.ToList();
+        }
+
+        var sctRows = source.Where(l => !l.IsProductionLog);
         if (FilterKey != "All")
         {
-            rows = rows.Where(l => _sampleTypeMap.TryGetValue(l.RawSampleId, out var type) && type == FilterKey);
+            sctRows = sctRows.Where(l => _sampleTypeMap.TryGetValue(l.RawSampleId, out var type) && type == FilterKey);
         }
-        return rows.ToList();
+        return sctRows.ToList();
     }
 
     /// <summary>内存切片显示指定页（FilteredLogs 已时间倒序）。</summary>
-    private void ShowPage(int page)
+    private void ShowPage(int page, List<OperationLogRowItem>? prefiltered = null)
     {
-        var rows = FilteredLogs()
+        var rows = (prefiltered ?? FilteredLogs())
             .Skip((page - 1) * PageSize)
             .Take(PageSize)
             .ToList();
@@ -722,12 +819,6 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
         await GoToPageAsync(CurrentPage + 1);
     }
 
-    private async Task ReloadFirstPageAsync()
-    {
-        CurrentPage = 1;
-        await LoadCommand.ExecuteAsync(null);
-    }
-
     private async Task GoToPageAsync(int page)
     {
         CurrentPage = Math.Clamp(page, 1, TotalPages);
@@ -752,11 +843,61 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
         await GoToPageAsync(Math.Clamp(page, 1, TotalPages));
     }
 
-    /// <summary>日志行映射（操作类型/结果状态中文映射；时间保留原始串供日期过滤与末列展示）。</summary>
-    private OperationLogRowItem MapLogRow(SctOperationLog l, IReadOnlyDictionary<string, string?> alloyMap)
+    /// <summary>日志行映射（分表归类、操作类型/结果状态中文映射，以及生产样分析判定与超标元素组装）。</summary>
+    private static OperationLogRowItem MapLogRow(
+        SctOperationLog l,
+        IReadOnlyDictionary<string, string?> alloyMap,
+        IReadOnlyDictionary<string, string> sampleTypeMap,
+        IReadOnlyDictionary<string, List<AnalysisResult>> resultsBySample,
+        Dictionary<long, IReadOnlyList<Correction.StandardGradeLookup.ExceededElementDetail>> exceededCache)
     {
         var time = DateTime.TryParse(l.OperationTime, out var t) ? t : DateTime.MinValue;
         var alloy = l.SampleId is not null && alloyMap.TryGetValue(l.SampleId, out var a) ? a : null;
+        var isProductionSample = l.SampleId is not null
+            && sampleTypeMap.TryGetValue(l.SampleId, out var sampleType)
+            && sampleType == SampleType.Production;
+        var isProductionLog = isProductionSample
+            || l.OperationType is SctTaskType.Production or SctTaskType.Grading;
+
+        var gradingStatus = OperationLogRowItem.GradingNone;
+        var gradingText = "—";
+        string? exceededText = null;
+        string? gradingToolTip = null;
+
+        if (isProductionLog
+            && l.ResultStatus != AnalysisResultStatus.Fail
+            && l.SampleId is not null
+            && resultsBySample.TryGetValue(l.SampleId, out var candidates)
+            && candidates.Count > 0)
+        {
+            var matched = MatchAnalysisResult(candidates, time);
+            if (matched.IsPass)
+            {
+                gradingStatus = OperationLogRowItem.GradingPass;
+                gradingText = "✓ 合格";
+                gradingToolTip = "全部检测元素符合牌号标准限值";
+            }
+            else
+            {
+                gradingStatus = OperationLogRowItem.GradingFail;
+                gradingText = "✖ 不合格";
+                if (!exceededCache.TryGetValue(matched.ResultId, out var exceeded))
+                {
+                    exceeded = Correction.StandardGradeLookup.EvaluateExceededElements(matched, alloy);
+                    exceededCache[matched.ResultId] = exceeded;
+                }
+
+                if (exceeded.Count > 0)
+                {
+                    exceededText = string.Join("、", exceeded.Select(e => e.Element));
+                    gradingToolTip = "超标元素明细：\n" + string.Join("\n", exceeded.Select(e => $"• {e.Summary}"));
+                }
+                else
+                {
+                    gradingToolTip = "判定不合格（详见样品档案分析结果）";
+                }
+            }
+        }
 
         return new OperationLogRowItem
         {
@@ -769,6 +910,8 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
                 "ControlCheck" => "控制检查",
                 "HeightMeasure" => "测高",
                 "TypeStandardize" => "类型标准化",
+                SctTaskType.Production => "生产分析",
+                SctTaskType.Grading => "自动判级",
                 _ => l.OperationType,
             },
             AlloyTypeText = !string.IsNullOrWhiteSpace(alloy) ? alloy : "—",
@@ -782,8 +925,41 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
                 AnalysisResultStatus.Fail => "✖ 失败",
                 _ => l.ResultStatus,
             },
+            RawResultStatus = l.ResultStatus,
             RawOperationTime = l.OperationTime,
+            IsProductionLog = isProductionLog,
+            GradingStatus = gradingStatus,
+            GradingText = gradingText,
+            ExceededElementsText = exceededText,
+            GradingToolTipText = gradingToolTip,
         };
+    }
+
+    /// <summary>同一样品存在多次分析结果时，按与日志完成时间最接近匹配（默认最新一条）。</summary>
+    private static AnalysisResult MatchAnalysisResult(List<AnalysisResult> candidates, DateTime logTime)
+    {
+        if (candidates.Count == 1 || logTime == DateTime.MinValue)
+        {
+            return candidates[0];
+        }
+
+        var best = candidates[0];
+        var bestDiff = long.MaxValue;
+        foreach (var r in candidates)
+        {
+            if (r.OperationTime is not { } rt)
+            {
+                continue;
+            }
+
+            var diff = Math.Abs((rt - logTime).Ticks);
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                best = r;
+            }
+        }
+        return best;
     }
 
 }

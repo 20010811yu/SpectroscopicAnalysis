@@ -110,4 +110,47 @@ public sealed class StandardGradeLookupTests
         Assert.False(StandardGradeLookup.TryGetElementLimit("变形铝-1060", "Si", out _));
         Assert.False(StandardGradeLookup.TryGetElementLimit("纯铝-Al99.99", "Si", out _));
     }
+
+    [Fact]
+    public void 超标元素判定_纯铝下限与上限及杂质总和均准确识别()
+    {
+        var result = new Host.Data.Models.AnalysisResult
+        {
+            MeasuredElements = new Dictionary<string, double?>
+            {
+                ["Al"] = 99.65,   // 低于 >=99.70%
+                ["Si"] = 0.12,    // 超过 <=0.10%
+                ["Fe"] = 0.25,    // 超过 <=0.20%
+                ["Cu"] = 0.005,   // 低于 <=0.007% 合格
+            },
+        };
+
+        var exceeded = StandardGradeLookup.EvaluateExceededElements(result, "纯铝-Al99.70");
+
+        Assert.Contains(exceeded, e => e.Element == "Al" && e.Summary.Contains("≥99.70%"));
+        Assert.Contains(exceeded, e => e.Element == "Si" && e.Summary.Contains("≤0.10%"));
+        Assert.Contains(exceeded, e => e.Element == "Fe" && e.Summary.Contains("≤0.20%"));
+        Assert.Contains(exceeded, e => e.Element == "杂质总和" && e.Summary.Contains("≤0.30%"));
+        Assert.DoesNotContain(exceeded, e => e.Element == "Cu");
+    }
+
+    [Fact]
+    public void 超标元素判定_铸造铝主区间与杂质上限准确识别()
+    {
+        var result = new Host.Data.Models.AnalysisResult
+        {
+            MeasuredElements = new Dictionary<string, double?>
+            {
+                ["Si"] = 7.50,    // 低于 8.00~10.50%
+                ["Mg"] = 0.25,    // 区间内合格
+                ["Fe"] = 0.85,    // 超过 <=0.6%
+            },
+        };
+
+        var exceeded = StandardGradeLookup.EvaluateExceededElements(result, "铸造铝-ZL104-S");
+
+        Assert.Equal(2, exceeded.Count);
+        Assert.Contains(exceeded, e => e.Element == "Si" && e.Summary.Contains("8.00~10.50%"));
+        Assert.Contains(exceeded, e => e.Element == "Fe" && e.Summary.Contains("≤0.6%"));
+    }
 }

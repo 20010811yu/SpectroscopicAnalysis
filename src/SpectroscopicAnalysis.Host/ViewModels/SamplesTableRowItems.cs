@@ -127,12 +127,16 @@ public sealed class CoefficientRowItem
     public string VersionText { get; init; } = string.Empty;
 }
 
-/// <summary>SCT 操作日志行（SCT_OperationLog，只读）。</summary>
+/// <summary>SCT 操作日志行（SCT_OperationLog，只读；生产监控页生产样/SCT 分表与样品档案操作日志共用）。</summary>
 public sealed class OperationLogRowItem
 {
+    public const string GradingNone = "None";
+    public const string GradingPass = "Pass";
+    public const string GradingFail = "Fail";
+
     public long LogId { get; init; }
     public string SampleIdText { get; init; } = "—";
-    /// <summary>原始 SampleID（类型筛选关联用；不绑定 UI）。</summary>
+    /// <summary>原始 SampleID（类型筛选/跳转关联用；不绑定 UI）。</summary>
     public string RawSampleId { get; init; } = string.Empty;
     public string OperationTypeText { get; init; } = string.Empty;
     /// <summary>合金类型展示（样品档案查询；无档案或未填显示 —，生产日志列用）。</summary>
@@ -143,8 +147,20 @@ public sealed class OperationLogRowItem
     /// <summary>完成时间展示（全部流程执行完成后的记录时刻）。</summary>
     public string OperationTimeText { get; init; } = string.Empty;
     public string ResultStatusText { get; init; } = string.Empty;
+    /// <summary>原始结果状态键（Success/Warning/Fail；驱动视图文字语义着色 DataTrigger）。</summary>
+    public string RawResultStatus { get; init; } = string.Empty;
     /// <summary>原始操作时间串（日期过滤/排序用；不绑定 UI）。</summary>
     public string RawOperationTime { get; init; } = string.Empty;
+    /// <summary>是否归属生产样日志分表（true=生产样日志；false=SCT 操作日志）。</summary>
+    public bool IsProductionLog { get; init; }
+    /// <summary>生产样分析判定状态键（None/Pass/Fail；驱动「分析判定」彩色徽章 DataTrigger）。</summary>
+    public string GradingStatus { get; init; } = GradingNone;
+    /// <summary>生产样分析判定展示文本（✓ 合格 / ✖ 不合格 / —）。</summary>
+    public string GradingText { get; init; } = "—";
+    /// <summary>不合格时的超标元素短列表（如「Si、Fe」；合格或无超标为 null）。</summary>
+    public string? ExceededElementsText { get; init; }
+    /// <summary>分析判定悬停明细（实测与限值对比；无判定时为 null）。</summary>
+    public string? GradingToolTipText { get; init; }
 }
 
 /// <summary>判定标准行（Grading_Standard，按牌号一行展示 10 元素与杂质限值，支持新增与删除）。</summary>

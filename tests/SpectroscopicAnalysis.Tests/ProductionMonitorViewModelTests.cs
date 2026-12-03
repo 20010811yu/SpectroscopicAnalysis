@@ -14,12 +14,18 @@ public sealed class ProductionMonitorViewModelTests
         FakeDialogService? dialogs = null,
         FakeSampleRegistrationService? registration = null,
         FakeSctOperationLogRepository? logs = null,
-        FakeSctStrategyEngine? engine = null)
+        FakeSctStrategyEngine? engine = null,
+        FakeSampleRepository? samples = null,
+        FakeProductionSampleRepository? production = null)
     {
         var dialogSvc = dialogs ?? new FakeDialogService();
         var regSvc = registration ?? new FakeSampleRegistrationService();
-        return new ProductionMonitorViewModel(logs ?? new FakeSctOperationLogRepository(), new FakeSampleRepository(),
-            new FakeProductionSampleRepository(), engine ?? new FakeSctStrategyEngine(), new FakeWorkflowOrchestrator(),
+        return new ProductionMonitorViewModel(
+            logs ?? new FakeSctOperationLogRepository(),
+            samples ?? new FakeSampleRepository(),
+            production ?? new FakeProductionSampleRepository(),
+            engine ?? new FakeSctStrategyEngine(),
+            new FakeWorkflowOrchestrator(),
             new FakeUiDispatcher(), new FakeErrorCollector(), dialogSvc, regSvc, new SampleDataChangeNotifier());
     }
 
@@ -407,15 +413,122 @@ public sealed class ProductionMonitorViewModelTests
         Assert.False(vm.HasPrevPage);
     }
 
+    [Fact]
+    public async Task 生产样与SCT日志彻底分表_互不混合且独立计数与筛选()
+    {
+        var today = DateTime.Today.ToString("yyyy-MM-dd");
+        var samples = new FakeSampleRepository();
+        samples.Store.Add(new SctSample { SampleId = "SUS-1", SampleType = SampleType.SettingUp, Status = SampleStatus.Normal, IsActive = true });
+        samples.Store.Add(new SctSample { SampleId = "CTL-1", SampleType = SampleType.Control, AlloyType = "纯铝-Al99.70", Status = SampleStatus.Normal, IsActive = true });
+
+        var prod = new FakeProductionSampleRepository();
+        prod.Store.Add(new ProductionSample { SampleId = "P-101", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed });
+        prod.Store.Add(new ProductionSample { SampleId = "P-102", AlloyType = "纯铝-Al99.70", Status = ProductionStatus.Completed });
+        prod.Results.Add(new AnalysisResult
+        {
+            ResultId = 1, SampleId = "P-101", IsPass = true, ResultStatus = AnalysisResultStatus.Success,
+            OperationTime = DateTime.Today.AddHours(9),
+            MeasuredElements = new Dictionary<string, double?> { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
+        });
+        prod.Results.Add(new AnalysisResult
+        {
+            ResultId = 2, SampleId = "P-102", IsPass = false, ResultStatus = AnalysisResultStatus.Success,
+            OperationTime = DateTime.Today.AddHours(10),
+            MeasuredElements = new Dictionary<string, double?> { ["Al"] = 99.60, ["Si"] = 0.15, ["Fe"] = 0.25 },
+        });
+
+        var logs = new FakeSctOperationLogRepository();
+        logs.Store.Add(new SctOperationLog { LogId = 1, SampleId = "SUS-1", OperationType = "Standardization", TriggerReason = "定时标准化", OperationTime = $"{today} 08:00:00", ResultStatus = AnalysisResultStatus.Success });
+        logs.Store.Add(new SctOperationLog { LogId = 2, SampleId = "CTL-1", OperationType = "ControlCheck", TriggerReason = "周期控制检查", OperationTime = $"{today} 08:30:00", ResultStatus = AnalysisResultStatus.Warning });
+        logs.Store.Add(new SctOperationLog { LogId = 3, SampleId = "P-101", OperationType = SctTaskType.Production, TriggerReason = "队列调度", OperationTime = $"{today} 09:00:00", ResultStatus = AnalysisResultStatus.Success });
+        logs.Store.Add(new SctOperationLog { LogId = 4, SampleId = "P-102", OperationType = SctTaskType.Production, TriggerReason = "队列调度", OperationTime = $"{today} 10:00:00", ResultStatus = AnalysisResultStatus.Success });
+
+        var vm = CreateVm(logs: logs, samples: samples, production: prod);
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        // 默认进入「生产样日志」分表：不含任何 SCT 标样行，两表计数各自准确
+        Assert.Equal(ProductionMonitorViewModel.LogTabProduction, vm.ActiveLogTab);
+        Assert.Equal(2, vm.ProductionLogCount);
+        Assert.Equal(2, vm.SctLogCount);
+        Assert.Equal(2, vm.LogRows.Count);
+        Assert.All(vm.LogRows, r => Assert.True(r.IsProductionLog));
+
+        // 生产样判定筛选：合格 / 不合格
+        vm.SetGradingFilterCommand.Execute(ProductionMonitorViewModel.GradingFilterPass);
+        Assert.Equal("P-101", Assert.Single(vm.LogRows).SampleIdText);
+
+        vm.SetGradingFilterCommand.Execute(ProductionMonitorViewModel.GradingFilterFail);
+        var failRow = Assert.Single(vm.LogRows);
+        Assert.Equal("P-102", failRow.SampleIdText);
+        Assert.Equal("✖ 不合格", failRow.GradingText);
+        Assert.Equal("Al、Si、Fe、杂质总和", failRow.ExceededElementsText);
+        Assert.Contains("Si：0.15%", failRow.GradingToolTipText);
+        Assert.Contains("Fe：0.25%", failRow.GradingToolTipText);
+
+        // 切到「SCT 操作日志」分表：仅含 SCT 标样行，支持按标准样/检查样过滤
+        vm.SetLogTabCommand.Execute(ProductionMonitorViewModel.LogTabSct);
+        Assert.True(vm.IsSctLogTab);
+        Assert.Equal(2, vm.LogRows.Count);
+        Assert.All(vm.LogRows, r => Assert.False(r.IsProductionLog));
+        Assert.All(vm.LogRows, r => Assert.Equal(OperationLogRowItem.GradingNone, r.GradingStatus));
+
+        vm.SetFilterCommand.Execute(SampleType.Control);
+        var ctlRow = Assert.Single(vm.LogRows);
+        Assert.Equal("CTL-1", ctlRow.SampleIdText);
+        Assert.Equal(AnalysisResultStatus.Warning, ctlRow.RawResultStatus);
+    }
+
+    [Fact]
+    public async Task 生产样日志_同一样品多次分析按时间匹配结果_失败行显示占位()
+    {
+        var today = DateTime.Today.ToString("yyyy-MM-dd");
+        var prod = new FakeProductionSampleRepository();
+        prod.Store.Add(new ProductionSample { SampleId = "P-200", AlloyType = "铸造铝-ZL104-S", Status = ProductionStatus.Completed });
+        // 第一次复测前不合格（Si 超出 8.00~10.50%），第二次复测合格
+        prod.Results.Add(new AnalysisResult
+        {
+            ResultId = 20, SampleId = "P-200", IsPass = true, ResultStatus = AnalysisResultStatus.Success,
+            OperationTime = DateTime.Today.AddHours(11),
+            MeasuredElements = new Dictionary<string, double?> { ["Si"] = 9.20, ["Mg"] = 0.25, ["Fe"] = 0.30 },
+        });
+        prod.Results.Add(new AnalysisResult
+        {
+            ResultId = 10, SampleId = "P-200", IsPass = false, ResultStatus = AnalysisResultStatus.Success,
+            OperationTime = DateTime.Today.AddHours(9),
+            MeasuredElements = new Dictionary<string, double?> { ["Si"] = 11.20, ["Mg"] = 0.25, ["Fe"] = 0.30 },
+        });
+
+        var logs = new FakeSctOperationLogRepository();
+        logs.Store.Add(new SctOperationLog { LogId = 1, SampleId = "P-200", OperationType = SctTaskType.Production, OperationTime = $"{today} 08:00:00", ResultStatus = AnalysisResultStatus.Fail });
+        logs.Store.Add(new SctOperationLog { LogId = 2, SampleId = "P-200", OperationType = SctTaskType.Production, OperationTime = $"{today} 09:00:05", ResultStatus = AnalysisResultStatus.Success });
+        logs.Store.Add(new SctOperationLog { LogId = 3, SampleId = "P-200", OperationType = SctTaskType.Production, OperationTime = $"{today} 11:00:03", ResultStatus = AnalysisResultStatus.Success });
+
+        var vm = CreateVm(logs: logs, production: prod);
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        var failExec = vm.LogRows.Single(r => r.LogId == 1);
+        Assert.Equal(OperationLogRowItem.GradingNone, failExec.GradingStatus);
+        Assert.Equal("—", failExec.GradingText);
+
+        var firstRun = vm.LogRows.Single(r => r.LogId == 2);
+        Assert.Equal(OperationLogRowItem.GradingFail, firstRun.GradingStatus);
+        Assert.Equal("Si", firstRun.ExceededElementsText);
+
+        var secondRun = vm.LogRows.Single(r => r.LogId == 3);
+        Assert.Equal(OperationLogRowItem.GradingPass, secondRun.GradingStatus);
+        Assert.Equal("✓ 合格", secondRun.GradingText);
+        Assert.Null(secondRun.ExceededElementsText);
+    }
+
     private static SctOperationLog MakeLog(int seq, string? date = null)
     {
-        // 同一天内按分钟区分时间（倒序断言确定性）；date 为空默认今天
+        // 同一天内按分钟区分时间（倒序断言确定性）；date 为空默认今天，默认归属生产样日志分表
         var day = date ?? DateTime.Today.ToString("yyyy-MM-dd");
         return new SctOperationLog
         {
             LogId = seq,
             SampleId = $"P-{seq:000}",
-            OperationType = seq % 3 == 0 ? "HeightMeasure" : "Standardization",
+            OperationType = SctTaskType.Production,
             TriggerReason = $"触发原因 {seq}",
             OperationTime = $"{day} 08:{seq % 60:00}:{seq % 60:00}",
             ResultStatus = seq % 7 == 0 ? AnalysisResultStatus.Warning : AnalysisResultStatus.Success,

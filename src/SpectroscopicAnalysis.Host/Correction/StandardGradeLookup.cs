@@ -10,6 +10,120 @@ public static class StandardGradeLookup
     /// <summary>元素限值（数值口径，供展示层"实测/限值"红标判定）：Min/Max 双 null 表示不限；IsMinAl=Al 最小含量语义。</summary>
     public sealed record ElementLimit(double? Min, double? Max, int Decimals, bool IsMinAl = false);
 
+    /// <summary>超标元素明细（供生产日志等视图展示超标元素标签与实测/限值 ToolTip）。</summary>
+    public sealed record ExceededElementDetail(string Element, string Summary);
+
+    /// <summary>检测元素判定顺序（Al + 9 合金/杂质元素，与样品档案分析结果表一致）。</summary>
+    private static readonly string[] CheckedElements =
+        { "Al", "Si", "Fe", "Cu", "Mg", "Zn", "Mn", "Ti", "V", "Ga" };
+
+    /// <summary>
+    /// 按牌号标准计算某条分析结果的全部超标项（与样品档案分析结果表红标逻辑同源）：
+    /// 逐一核对 Al 下限、主元素区间与各元素上限；若单元素均合格且存在杂质总和超限时补充「杂质总和」。
+    /// </summary>
+    public static IReadOnlyList<ExceededElementDetail> EvaluateExceededElements(
+        Data.Models.AnalysisResult result,
+        string? alloyType)
+    {
+        var exceeded = new List<ExceededElementDetail>();
+        if (string.IsNullOrWhiteSpace(alloyType))
+        {
+            return exceeded;
+        }
+
+        foreach (var element in CheckedElements)
+        {
+            var measured = result.MeasuredElements.GetValueOrDefault(element);
+            if (measured is null || !TryGetElementLimit(alloyType, element, out var limit))
+            {
+                continue;
+            }
+
+            if (limit.IsMinAl && limit.Min is not null)
+            {
+                if (measured.Value < limit.Min.Value)
+                {
+                    exceeded.Add(new ExceededElementDetail(
+                        element,
+                        $"{element}：{Format(measured.Value, limit.Decimals)}%（限 ≥{Format(limit.Min.Value, limit.Decimals)}%）"));
+                }
+            }
+            else if (limit.Min is not null && limit.Max is not null)
+            {
+                var rounded = CompositionStandards.RoundHalfEven(measured.Value, limit.Decimals);
+                if (rounded < limit.Min.Value || rounded > limit.Max.Value)
+                {
+                    exceeded.Add(new ExceededElementDetail(
+                        element,
+                        $"{element}：{Format(measured.Value, limit.Decimals)}%（限 {Format(limit.Min.Value, limit.Decimals)}~{Format(limit.Max.Value, limit.Decimals)}%）"));
+                }
+            }
+            else if (limit.Max is not null)
+            {
+                if (!CompositionStandards.MeetsLimit(measured.Value, new CompositionStandards.LimitItem(limit.Max.Value, limit.Decimals)))
+                {
+                    exceeded.Add(new ExceededElementDetail(
+                        element,
+                        $"{element}：{Format(measured.Value, limit.Decimals)}%（限 ≤{Format(limit.Max.Value, limit.Decimals)}%）"));
+                }
+            }
+            else if (limit.Min is not null)
+            {
+                var rounded = CompositionStandards.RoundHalfEven(measured.Value, limit.Decimals);
+                if (rounded < limit.Min.Value)
+                {
+                    exceeded.Add(new ExceededElementDetail(
+                        element,
+                        $"{element}：{Format(measured.Value, limit.Decimals)}%（限 ≥{Format(limit.Min.Value, limit.Decimals)}%）"));
+                }
+            }
+        }
+
+        // 杂质总和兜底核查（纯铝/变形铝；避免各单元素均达标但杂质总和超限时无超标说明）
+        if (TryGetTotalImpurityLimit(alloyType, out var totalLimit))
+        {
+            var impuritySum = CheckedElements
+                .Where(e => e != "Al")
+                .Sum(e => result.MeasuredElements.GetValueOrDefault(e) ?? 0.0);
+            if (impuritySum > 0 && !CompositionStandards.MeetsLimit(impuritySum, totalLimit))
+            {
+                exceeded.Add(new ExceededElementDetail(
+                    "杂质总和",
+                    $"杂质总和：{Format(impuritySum, totalLimit.Decimals)}%（限 ≤{Format(totalLimit.Limit, totalLimit.Decimals)}%）"));
+            }
+        }
+
+        return exceeded;
+    }
+
+    private static bool TryGetTotalImpurityLimit(string alloyType, out CompositionStandards.LimitItem limit)
+    {
+        if (alloyType.StartsWith(CompositionStandards.RawAluminumAlloyPrefix, StringComparison.Ordinal))
+        {
+            var grade = alloyType[CompositionStandards.RawAluminumAlloyPrefix.Length..].TrimStart('-', '－', ' ');
+            var raw = CompositionStandards.RawAluminumGrades.FirstOrDefault(g => g.Grade == grade);
+            if (raw is not null)
+            {
+                limit = raw.TotalImpurityLimit;
+                return true;
+            }
+        }
+
+        if (alloyType.StartsWith(CompositionStandards.WroughtAlloyPrefix, StringComparison.Ordinal))
+        {
+            var grade = alloyType[CompositionStandards.WroughtAlloyPrefix.Length..].TrimStart('-', '－', ' ');
+            if (CompositionStandards.WroughtCustomStandards.TryGetValue(grade, out var wrought)
+                && wrought.TotalImpurityMax is not null)
+            {
+                limit = new CompositionStandards.LimitItem(wrought.TotalImpurityMax.Value, wrought.TotalImpurityDecimals);
+                return true;
+            }
+        }
+
+        limit = default!;
+        return false;
+    }
+
     /// <summary>
     /// 按牌号查询元素的数值限值："纯铝-Al99.70" → 元素上限（Max）或 Al 最小含量（Min）；"铸造铝-ZL104-S" →
     /// 主元素区间（Min+Max）或杂质上限（Max）；变形铝/未匹配 → false（展示为"—"）。

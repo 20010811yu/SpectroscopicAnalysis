@@ -37,6 +37,10 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
     /// <summary>已入队前置类型标准化等待执行的目标合金（生产任务开始执行后清空；防同合金重复入队）。</summary>
     private string? _pendingPreStdAlloy;
 
+    /// <summary>由号牌切换触发的前置类型标准化完成后待跟进执行控制检查的目标合金；
+    /// 仅号牌切换置位，类型标准化到期/手动触发不置位——因此到期且下一生产样同牌号时不会追加控制检查。</summary>
+    private string? _pendingPreControlAlloy;
+
     /// <summary>最近一次"无匹配类型标准化样"报警键（样品:合金；防主循环轮询重复报警）。</summary>
     private string? _alloySwitchAlarmKey;
 
@@ -219,6 +223,11 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
                 catch (Exception ex)
                 {
                     // 单任务失败不拖垮主循环（引擎设计 §6.2：失败不自动重试，走错误链）
+                    if (task.TaskType == SctTaskType.TypeStandardize)
+                    {
+                        _pendingPreStdAlloy = null;
+                        _pendingPreControlAlloy = null;
+                    }
                     _engine.CompleteTask(task.TaskId, success: false, ex.Message);
                     _errors.Collect(ErrorCodes.UnhandledException, $"SCT 任务 {task.TaskType} 编排失败", task.SampleId, ex);
                     WriteTrace(task.SampleId, task.TaskType, $"编排异常：{ex.Message}", "Fail");
@@ -268,6 +277,11 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             _errors.Collect(ErrorCodes.SctSampleMaintainFailed,
                 $"预检未通过（Safety={safety.SafetyOk} Robot={safety.RobotReady} Spark={safety.SparkStandReady} 位置一致={safety.SamplePositionMatch}）",
                 task.SampleId);
+            if (task.TaskType == SctTaskType.TypeStandardize)
+            {
+                _pendingPreStdAlloy = null;
+                _pendingPreControlAlloy = null;
+            }
             WriteTrace(task.SampleId, task.TaskType, "预检未通过，任务失败", "Fail");
             _engine.CompleteTask(task.TaskId, success: false, "预检未通过");
             return;
@@ -384,8 +398,21 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
                 if (task.TaskType == SctTaskType.TypeStandardize && !string.IsNullOrWhiteSpace(task.SampleId))
                 {
                     // 类型标准化完成：系数基准切至该合金（此后生产同合金免检，异合金仍触发前置标准化）
-                    _lastTypeStdAlloy = _samples.GetAll()
+                    var stdAlloy = _samples.GetAll()
                         .FirstOrDefault(s => string.Equals(s.SampleId, task.SampleId, StringComparison.Ordinal))?.AlloyType;
+                    _lastTypeStdAlloy = stdAlloy;
+
+                    // 仅由「号牌切换」触发的前置类型标准化完成后，紧跟入队同牌号控制检查（P2 > P5 生产，确保顺序为：
+                    // 类型标准化 → 控制检查 → 生产样分析）；若因期限届满/手动触发（_pendingPreControlAlloy 为空），
+                    // 则不追加控制检查，下一同牌号生产样（控制检查未到期时）直接进入生产样分析。
+                    if (!string.IsNullOrWhiteSpace(_pendingPreControlAlloy)
+                        && !string.IsNullOrWhiteSpace(stdAlloy)
+                        && string.Equals(_pendingPreControlAlloy, stdAlloy.Trim(), StringComparison.Ordinal))
+                    {
+                        var targetAlloy = _pendingPreControlAlloy;
+                        _pendingPreControlAlloy = null;
+                        EnqueuePostTypeStdControlCheck(targetAlloy);
+                    }
                 }
 
                 break;
@@ -431,7 +458,8 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
     {
         var sampleId = task.SampleId ?? "Unknown";
         var currentAlloy = _production.GetAll().FirstOrDefault(p => p.SampleId == sampleId)?.AlloyType;
-        _pendingPreStdAlloy = null;             // 本生产任务已开始执行，其前置标准化等待结束
+        _pendingPreStdAlloy = null;             // 本生产任务已开始执行，其前置标准化/控制检查等待结束
+        _pendingPreControlAlloy = null;
         if (!string.IsNullOrWhiteSpace(currentAlloy))
         {
             _engine.UpdateCurrentAlloy(currentAlloy);   // 同步引擎当前合金（期限届满判定用）
@@ -586,7 +614,30 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
         _systemLog.Log("策略引擎",
             $"生产合金切换检测：{baselineText} → {currentAlloy}（样品 {next.SampleId}），前置类型标准化（样品 {typeStd.SampleId}）已加入任务队列", "Warning");
         _pendingPreStdAlloy = currentAlloy.Trim();
+        _pendingPreControlAlloy = currentAlloy.Trim();   // 号牌切换前置类型标准化完成后须紧跟同牌号控制检查再进入生产
         return false;
+    }
+
+    /// <summary>
+    /// 号牌切换前置类型标准化完成后的控制检查衔接：按新牌号选取匹配检查样入队（P2 优先于 P5 生产）；
+    /// 无匹配检查样时仅上报 5101 报警与系统日志，绝不向 SCT_OperationLog 写入无样品 ID/牌号的空失败行。
+    /// </summary>
+    private void EnqueuePostTypeStdControlCheck(string targetAlloy)
+    {
+        var controlSampleId = _engine.SelectSampleForTask(SctTaskType.ControlCheck, targetAlloy);
+        if (string.IsNullOrWhiteSpace(controlSampleId))
+        {
+            _errors.Collect(ErrorCodes.SctSettingSampleUnavailable,
+                $"牌号 {targetAlloy} 无匹配的检查样，跳过号牌切换控制检查", null);
+            _systemLog.Log("策略引擎",
+                $"号牌切换类型标准化完成（{targetAlloy}），无匹配检查样（5101），跳过前置控制检查", "Warning");
+            return;
+        }
+
+        var reason = $"号牌切换控制检查（{targetAlloy}）";
+        _engine.SubmitTask(SctTaskType.ControlCheck, controlSampleId, reason);
+        _systemLog.Log("策略引擎",
+            $"号牌切换类型标准化完成（{targetAlloy}），前置控制检查（样品 {controlSampleId}）已加入任务队列", "Info");
     }
 
     /// <summary>从运行日志恢复最近一次类型标准化的合金（最近一条成功 TypeStandardize 记录的样品 → 类型标准化样档案合金；无记录返回 null 视为基准未知）。</summary>

@@ -474,7 +474,7 @@ public sealed class SctStrategyEngineTests
     }
 
     [Fact]
-    public void 选样_检查样无匹配牌号_报警5101不入队()
+    public void 选样_检查样无匹配牌号_报警5101不入队且不写空执行记录()
     {
         _policy.Current.ControlInsertCount = 1;
         _samples.Store.Add(MakeSample("CTL-OTHER", SampleType.Control, alloy: "铸造铝-ZL101-S"));
@@ -485,6 +485,23 @@ public sealed class SctStrategyEngineTests
         engine.NotifyAnalysisCompleted("P-001");
         Assert.False(engine.TryDequeue(out _));
         Assert.Contains(_errors.Collected, c => c.Code == ErrorCodes.SctSettingSampleUnavailable && c.Message.Contains("纯铝-Al99.70"));
+        // 无匹配检查样时不向 SCT_OperationLog 写入无样品ID/无牌号的空控制检查行
+        Assert.Empty(_logs.Store);
+    }
+
+    [Fact]
+    public void 按时间间隔控制检查_无匹配检查样不写空执行记录()
+    {
+        _policy.Current.ControlInsertMode = ControlInsertMode.ByTime;
+        _policy.Current.ControlInsertMinutes = 10;
+        var engine = Create();
+        engine.UpdateCurrentAlloy("纯铝-Al99.70");
+
+        engine.OnTick();
+
+        Assert.False(engine.TryDequeue(out _));
+        Assert.Contains(_errors.Collected, c => c.Code == ErrorCodes.SctSettingSampleUnavailable);
+        Assert.DoesNotContain(_logs.Store, l => l.OperationType == SctTaskType.ControlCheck && string.IsNullOrEmpty(l.SampleId));
     }
 
     // ==================== 超差闭环 ====================

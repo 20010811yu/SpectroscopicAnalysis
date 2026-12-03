@@ -86,7 +86,8 @@ MeasuringHeight 仅测高链经过，UpdatingCoeff 仅标准化链；主任务�
 | `ControlInsertMinutes`（默认 60） | 按时间：每 N 分钟插入一次 | 与时间间隔匹配 |
 | `ControlRotationEnabled`（默认开） | **多块轮换**：同牌号多块检查样按"上次使用时间最早优先"轮流上岗 | 磨损均匀分摊、延长整体寿命；关闭则固定用一块直到不可用才换下一块 |
 
-- **按牌号匹配**：当前生产牌号已知时，`SelectControlSample` 仅选取 `AlloyType` 精确匹配的检查样（混用时同步筛选同牌号 `TypeStd`）；无匹配牌号检查样时上报告警 `5101` 并记失败日志；牌号未知（首个生产任务尚未确定）时兜底全局轮换。前置测高不合格换样（`SelectSampleForTask`）亦透传牌号，确保同牌号替换。
+- **按牌号匹配**：当前生产牌号已知时，`SelectControlSample` 仅选取 `AlloyType` 精确匹配的检查样（混用时同步筛选同牌号 `TypeStd`）；无匹配牌号检查样时仅上报告警 `5101`（`SctStrategyEngine.EnqueueWithSelection`，不再向 `SCT_OperationLog` 写入无样品 ID/无牌号的空失败行，避免污染生产日志与 SCT 执行记录）；牌号未知（首个生产任务尚未确定）时兜底全局轮换。前置测高不合格换样（`SelectSampleForTask`）亦透传牌号，确保同牌号替换。
+- **号牌切换联动控制检查**（`WorkflowOrchestrator.cs`：`CheckAlloySwitchBeforeDequeue` + `ExecuteTaskAsync` + `EnqueuePostTypeStdControlCheck`）：生产样切换牌号时，编排器先入队新牌号前置类型标准化（P3）并置位 `_pendingPreControlAlloy`；待该前置类型标准化完成后，紧跟入队同牌号控制检查（P2 优先于 P5 生产），从而保证执行顺序严格为 **类型标准化 → 控制检查 → 生产样分析**（无匹配检查样时仅报 `5101`、不写空日志行并继续生产）。若类型标准化是因**期限届满**或手动触发（未置位 `_pendingPreControlAlloy`），且下一待分析生产样牌号未变、控制检查亦未到期，则执行完类型标准化后**不追加控制检查**，直接进入生产样分析。
 
 ### 检查样超差判定与闭环
 

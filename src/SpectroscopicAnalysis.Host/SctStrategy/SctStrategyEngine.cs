@@ -788,7 +788,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
                         ? "无可用检查样（须 Control/Normal/启用），暂停分析"
                         : $"牌号 {alloyType} 无匹配的检查样（须 Control/Normal/启用），暂停分析",
                     null);
-                WriteLog(taskType, null, reason, resultStatus: "Fail", isPass: null);
+                // 无匹配检查样时不向 SCT_OperationLog 写入无样品ID/无牌号的空失败行（避免污染生产日志与 SCT 执行记录），仅走 5101 报警链
                 return;
             }
 

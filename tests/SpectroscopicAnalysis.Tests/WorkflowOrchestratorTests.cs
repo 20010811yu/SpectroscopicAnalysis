@@ -656,10 +656,138 @@ public sealed class WorkflowOrchestratorTests
         await WaitUntilAsync(() => _production.GetResults("P-MIX").Any());
         await orchestrator.StopAsync(CancellationToken.None);
 
-        // 混用开启且无 TypeStd 时，应选用同牌号检查样 CTL-MATCH（忽略不同牌号 CTL-OTHER）先做类型标准化
+        // 混用开启且无 TypeStd 时，应选用同牌号检查样 CTL-MATCH（忽略不同牌号 CTL-OTHER）先做类型标准化，
+        // 随后号牌切换紧跟同牌号控制检查（CTL-MATCH），最后进入生产样分析
+        var cycles = _gateway.SentCycles.Select(c => (c.SampleId, c.IdCycle)).ToList();
+        Assert.Equal(3, cycles.Count);
+        Assert.Equal(("CTL-MATCH", 2), cycles[0]);
+        Assert.Equal(("CTL-MATCH", 3), cycles[1]);
+        Assert.Equal(("P-MIX", 1), cycles[2]);
+    }
+
+    [Fact]
+    public async Task 号牌切换_先类型标准化再控制检查最后进入生产样分析()
+    {
+        // 既有类型标准化基准为 3003；待分析生产样切换为 6061，且 6061 同时具备类型标准化样与检查样
+        var typeStd3003 = MakeSample("TYP-3003", type: SampleType.TypeStd);
+        typeStd3003.AlloyType = "3003";
+        var typeStd6061 = MakeSample("TYP-6061", type: SampleType.TypeStd);
+        typeStd6061.AlloyType = "6061";
+        var ctl3003 = MakeSample("CTL-3003", type: SampleType.Control);
+        ctl3003.AlloyType = "3003";
+        var ctl6061 = MakeSample("CTL-6061", type: SampleType.Control);
+        ctl6061.AlloyType = "6061";
+        _samples.Store.AddRange([typeStd3003, typeStd6061, ctl3003, ctl6061]);
+
+        _logs.Store.Add(new SctOperationLog
+        {
+            SampleId = "TYP-3003", OperationType = SctTaskType.TypeStandardize, TriggerReason = "历史基准",
+            OperationTime = DateTime.Now.AddMinutes(-30).ToString("yyyy-MM-dd HH:mm:ss"), ResultStatus = "Success",
+        });
+
+        _production.Store.Add(new ProductionSample
+        {
+            SampleId = "P-6061", SampleType = "Production",
+            AlloyType = "6061", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
+        });
+
+        var (engine, orchestrator) = Create();
+        engine.SubmitTask(SctTaskType.Production, "P-6061", "样品注册自动入队");
+
+        await orchestrator.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => _production.GetResults("P-6061").Any());
+        await orchestrator.StopAsync(CancellationToken.None);
+
+        // 严格顺序：TYP-6061 类型标准化（ID_CYCLE=2）→ CTL-6061 控制检查（ID_CYCLE=3）→ P-6061 生产分析（ID_CYCLE=1）
+        var cycles = _gateway.SentCycles.Select(c => (c.SampleId, c.IdCycle)).ToList();
+        Assert.Equal(3, cycles.Count);
+        Assert.Equal(("TYP-6061", 2), cycles[0]);
+        Assert.Equal(("CTL-6061", 3), cycles[1]);
+        Assert.Equal(("P-6061", 1), cycles[2]);
+        Assert.Contains(_logs.Store, l => l.OperationType == SctTaskType.ControlCheck && l.SampleId == "CTL-6061"
+            && (l.TriggerReason ?? string.Empty).Contains("号牌切换控制检查"));
+    }
+
+    [Fact]
+    public async Task 号牌切换_无匹配检查样时不写空控制检查日志并继续生产()
+    {
+        var typeStd6061 = MakeSample("TYP-6061", type: SampleType.TypeStd);
+        typeStd6061.AlloyType = "6061";
+        _samples.Store.Add(typeStd6061);
+        _production.Store.Add(new ProductionSample
+        {
+            SampleId = "P-6061", SampleType = "Production",
+            AlloyType = "6061", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
+        });
+
+        var (engine, orchestrator) = Create();
+        engine.SubmitTask(SctTaskType.Production, "P-6061", "样品注册自动入队");
+
+        await orchestrator.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => _production.GetResults("P-6061").Any());
+        await orchestrator.StopAsync(CancellationToken.None);
+
+        // 无匹配检查样：上报 5101 报警，但 SCT_OperationLog 中不得出现无样品ID的空控制检查记录
+        Assert.Contains(_errors.Collected, c => c.Code == ErrorCodes.SctSettingSampleUnavailable && c.Message.Contains("6061"));
+        Assert.DoesNotContain(_logs.Store, l => l.OperationType == SctTaskType.ControlCheck && string.IsNullOrEmpty(l.SampleId));
         var cycles = _gateway.SentCycles.Select(c => (c.SampleId, c.IdCycle)).ToList();
         Assert.Equal(2, cycles.Count);
-        Assert.Equal(("CTL-MATCH", 2), cycles[0]);
-        Assert.Equal(("P-MIX", 1), cycles[1]);
+        Assert.Equal(("TYP-6061", 2), cycles[0]);
+        Assert.Equal(("P-6061", 1), cycles[1]);
+    }
+
+    [Fact]
+    public async Task 类型标准化到期_下一生产样同牌号且控制检查未到期_不执行控制检查直接进入生产()
+    {
+        // 控制检查未到期（按数量阈值设为 100），类型标准化已启用且上次执行超过 7 天
+        _policy.Current.ControlInsertMode = ControlInsertMode.ByCount;
+        _policy.Current.ControlInsertCount = 100;
+        _policy.Current.TypeStandardizePeriodEnabled = true;
+        _policy.Current.TypeStandardizePeriodDays = 7;
+
+        var typeStd3003 = MakeSample("TYP-3003", type: SampleType.TypeStd);
+        typeStd3003.AlloyType = "3003";
+        var ctl3003 = MakeSample("CTL-3003", type: SampleType.Control);
+        ctl3003.AlloyType = "3003";
+        _samples.Store.AddRange([typeStd3003, ctl3003]);
+
+        // 历史日志：8 天前做过 3003 的类型标准化（已到期，但基准仍为 3003），10 分钟前刚做过控制检查（未到期）
+        _logs.Store.Add(new SctOperationLog
+        {
+            SampleId = "TYP-3003", OperationType = SctTaskType.TypeStandardize, TriggerReason = "历史",
+            OperationTime = DateTime.Now.AddDays(-8).ToString("yyyy-MM-dd HH:mm:ss"), ResultStatus = "Success",
+        });
+        _logs.Store.Add(new SctOperationLog
+        {
+            SampleId = "CTL-3003", OperationType = SctTaskType.ControlCheck, TriggerReason = "历史",
+            OperationTime = DateTime.Now.AddMinutes(-10).ToString("yyyy-MM-dd HH:mm:ss"), ResultStatus = "Success",
+        });
+
+        _production.Store.Add(new ProductionSample
+        {
+            SampleId = "P-3003-NEXT", SampleType = "Production",
+            AlloyType = "3003", AssociatedMethod = "M-1", Status = ProductionStatus.Pending, CreatedTime = DateTime.Now,
+        });
+
+        var engine = new SctStrategyEngine(_policy, _samples, _logs, _errors);
+        engine.UpdateCurrentAlloy("3003");
+        // 先触发到期选样入队类型标准化，再入队同牌号生产样
+        engine.OnTick();
+        engine.SubmitTask(SctTaskType.Production, "P-3003-NEXT", "样品注册自动入队");
+
+        var orchestrator = new WorkflowOrchestrator(
+            engine, _gateway, _gateway, _gateway, _gateway, _logs, _samples, _production, _errors, new SystemLogCollector(),
+            new SampleDataChangeNotifier(), FastOptions(), _policy);
+
+        await orchestrator.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => _production.GetResults("P-3003-NEXT").Any());
+        await orchestrator.StopAsync(CancellationToken.None);
+
+        // 类型标准化到期后，下一生产样牌号仍为 3003 且控制检查未到期 → 仅执行类型标准化 + 生产样，不插入控制检查
+        var cycles = _gateway.SentCycles.Select(c => (c.SampleId, c.IdCycle)).ToList();
+        Assert.Equal(2, cycles.Count);
+        Assert.Equal(("TYP-3003", 2), cycles[0]);
+        Assert.Equal(("P-3003-NEXT", 1), cycles[1]);
+        Assert.DoesNotContain(_gateway.SentCycles, c => c.IdCycle == 3);
     }
 }

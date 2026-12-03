@@ -408,26 +408,29 @@ public sealed class SeedData
                 var rnd = new Random(seq * 31 + r * 7 + 17);
                 var injectFail = r == 0 && seq % 25 == 7;
                 var composition = GenerateComposition(alloy, rnd, injectFail);
-                var (isPass, gradedAlloy) = EvaluateComposition(alloy, composition);
+                // 最终浓度 = 成分 × correctedOffset（模拟 GNR 仪器应用标准化系数后的微小偏移）；
+                // 合格判定与自动定级按最终浓度执行（v1.3：判定口径 = 仪器最终浓度），保证与展示/判定同源
+                var offset = 1 + (seq % 5 - 2) / 200.0;
+                var finalConc = AllElements.ToDictionary(
+                    e => e, e => Math.Round(composition.GetValueOrDefault(e) * offset, 4));
+                var (isPass, gradedAlloy) = EvaluateComposition(alloy, finalConc);
 
                 var resultStatus = seq % 9 == 0 ? AnalysisResultStatus.Warning : AnalysisResultStatus.Success;
                 using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
                 cmd.CommandText = """
                     INSERT INTO Analysis_Result (SampleID, RawIntensity,
-                        Measured_Al, Corrected_Al, Measured_Si, Corrected_Si, Measured_Fe, Corrected_Fe,
-                        Measured_Cu, Corrected_Cu, Measured_Mg, Corrected_Mg, Measured_Zn, Corrected_Zn,
-                        Measured_Mn, Corrected_Mn, Measured_Ti, Corrected_Ti, Measured_V, Corrected_V,
-                        Measured_Ga, Corrected_Ga,
+                        Corrected_Al, Corrected_Si, Corrected_Fe, Corrected_Cu,
+                        Corrected_Mg, Corrected_Zn, Corrected_Mn, Corrected_Ti,
+                        Corrected_V, Corrected_Ga,
                         CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime, GradedAlloy)
                     VALUES ($id, $raw,
-                        $mal, $cal, $msi, $csi, $mfe, $cfe, $mcu, $ccu, $mmg, $cmg, $mzn, $czn,
-                        $mmn, $cmn, $mti, $cti, $mv, $cv, $mga, $cga,
+                        $cal, $csi, $cfe, $ccu, $cmg, $czn, $cmn, $cti, $cv, $cga,
                         $coeff, $pass, $status, $archive, $time, $graded)
                     """;
                 cmd.Parameters.AddWithValue("$id", sampleId);
                 cmd.Parameters.AddWithValue("$raw", $"{{\"Si\":{1000 + seq % 500}.5,\"Fe\":{200 + seq % 90}.2}}");
-                AddElementParameters(cmd, composition, correctedOffset: 1 + (seq % 5 - 2) / 200.0);
+                AddElementParameters(cmd, finalConc);
                 cmd.Parameters.AddWithValue("$coeff", seq % 125 + 1);
                 cmd.Parameters.AddWithValue("$pass", isPass ? 1 : 0);
                 cmd.Parameters.AddWithValue("$status", resultStatus);
@@ -594,16 +597,13 @@ public sealed class SeedData
     private static readonly string[] AllElements = ["Al", .. ImpurityElements];
 
     /// <summary>
-    /// 把成分字典参数化绑定为 Measured_*/Corrected_* 全部 20 列参数
-    /// （校正值 = 实测 × correctedOffset，模拟系数校正的微小偏移；缺失元素绑定 0）。
+    /// 把最终浓度字典参数化绑定为 Corrected_* 全部 10 列参数（缺失元素绑定 0）。
     /// </summary>
-    private static void AddElementParameters(SqliteCommand cmd, IReadOnlyDictionary<string, double> composition, double correctedOffset)
+    private static void AddElementParameters(SqliteCommand cmd, IReadOnlyDictionary<string, double> finalConc)
     {
         foreach (var element in AllElements)
         {
-            var measured = composition.GetValueOrDefault(element);
-            cmd.Parameters.AddWithValue($"$m{element.ToLowerInvariant()}", measured);
-            cmd.Parameters.AddWithValue($"$c{element.ToLowerInvariant()}", Math.Round(measured * correctedOffset, 4));
+            cmd.Parameters.AddWithValue($"$c{element.ToLowerInvariant()}", finalConc.GetValueOrDefault(element));
         }
     }
 }

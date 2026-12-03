@@ -114,14 +114,12 @@ public sealed class SeedBulkTests
             Assert.Equal(productionBefore, Count("Production_Sample"));
             Assert.Equal(resultBefore, Count("Analysis_Result"));
 
-            // 完整 10 元素双存：所有结果行的 Measured_*/Corrected_* 全部非空
+            // 完整 10 元素最终浓度：所有结果行的 Corrected_* 全部非空
             using (var cmd = conn.CreateCommand())
             {
-                var nullChecks = string.Join(" OR ", Enumerable.Range(0, 2)
-                    .SelectMany(_ => new[] { "Al", "Si", "Fe", "Cu", "Mg", "Zn", "Mn", "Ti", "V", "Ga" })
-                    .Select(e => $"{{0}}_{e} IS NULL"));
-                cmd.CommandText = "SELECT COUNT(*) FROM Analysis_Result WHERE " +
-                    string.Format(nullChecks, "Measured") + " OR " + string.Format(nullChecks, "Corrected");
+                var nullChecks = string.Join(" OR ", new[] { "Al", "Si", "Fe", "Cu", "Mg", "Zn", "Mn", "Ti", "V", "Ga" }
+                    .Select(e => $"Corrected_{e} IS NULL"));
+                cmd.CommandText = "SELECT COUNT(*) FROM Analysis_Result WHERE " + nullChecks;
                 Assert.Equal(0L, (long)cmd.ExecuteScalar()!);
             }
 
@@ -161,7 +159,7 @@ public sealed class SeedBulkTests
                 }
 
                 // 判定器入参为非空浓度表：剔除可能为 null 的元素（种子数据 10 元素齐全，此处为类型兜底）
-                var concentrations = result.MeasuredElements
+                var concentrations = result.CorrectedElements
                     .Where(kv => kv.Value is { }).ToDictionary(kv => kv.Key, kv => kv.Value!.Value);
                 // 铸造铝判定不含 Al 键（Al 为余量，非"其它杂质分量"，与编排器激发浓度口径一致）
                 if (!alloy.StartsWith("纯铝"))

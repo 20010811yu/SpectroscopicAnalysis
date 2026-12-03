@@ -72,7 +72,6 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
         {
             SampleId = "P-001",
             RawIntensity = "{\"Si\":1234.5}",
-            MeasuredElements = new() { ["Si"] = 0.12 },
             CorrectedElements = new() { ["Si"] = 0.119 },
             CoeffVersion = 7,
             IsPass = true,
@@ -83,7 +82,6 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
         _repo.InsertResult(new AnalysisResult
         {
             SampleId = "P-001",
-            MeasuredElements = new() { ["Si"] = 0.13 },
             CorrectedElements = new() { ["Si"] = 0.128 },
             ResultStatus = AnalysisResultStatus.Warning,
             IsPass = false,
@@ -162,28 +160,27 @@ public sealed class ProductionSampleRepositoryIntegrationTests : IDisposable
                 using var r2 = mc2.ExecuteReader();
                 while (r2.Read()) { migratedCols.Add(r2.GetString(1)); }
             }
-            Assert.Contains("Measured_Al", migratedCols);
             Assert.Contains("Corrected_Si", migratedCols);
             Assert.DoesNotContain("MeasuredConc", migratedCols);
+            Assert.DoesNotContain("Measured_Al", migratedCols);   // v1.3：迁移后仅保留最终浓度列
 
             var repo = new ProductionSampleRepository(legacyDb);
             var results = repo.GetAllResults();
             var row = Assert.Single(results);
             Assert.Equal("PRD-MIG1", row.SampleId);           // 旧数据公共列保留
-            Assert.Null(row.MeasuredElements.GetValueOrDefault("Si"));   // 旧单浓度值无法对应元素口径 → 留空
+            Assert.Null(row.CorrectedElements.GetValueOrDefault("Si"));   // 旧单浓度值无法对应元素口径 → 留空
             Assert.True(row.IsPass);
 
             // 新结构可正常写入元素值并读回
             repo.InsertResult(new AnalysisResult
             {
                 SampleId = "PRD-MIG1",
-                MeasuredElements = new() { ["Si"] = 0.05 },
                 CorrectedElements = new() { ["Si"] = 0.049 },
                 OperationTime = DateTime.Now,
             });
             var after = repo.GetResults("PRD-MIG1");
             Assert.Equal(2, after.Count);
-            Assert.Equal(0.05, after[0].MeasuredElements["Si"]);
+            Assert.Equal(0.049, after[0].CorrectedElements["Si"]);
         }
         finally
         {

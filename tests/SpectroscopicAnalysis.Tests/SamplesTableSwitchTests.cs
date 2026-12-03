@@ -252,7 +252,7 @@ public sealed class SamplesTableSwitchTests
         var production = new FakeProductionSampleRepository();
         production.Store.Add(new ProductionSample { SampleId = "PRD-G001", AlloyType = "1xxx", RackPosition = "D11", AssociatedMethod = "GB/T 7999-A", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today, Remark = "常规生产分析" });
         production.Store.Add(new ProductionSample { SampleId = "PRD-G002", AlloyType = "6xxx", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
-        production.InsertResult(new AnalysisResult { SampleId = "PRD-G001", MeasuredElements = new() { ["Si"] = 0.12 }, CorrectedElements = new() { ["Si"] = 0.119 }, CoeffVersion = 7, IsPass = true, ResultStatus = AnalysisResultStatus.Success, ArchivePosition = "A-01-1", OperationTime = DateTime.Today });
+        production.InsertResult(new AnalysisResult { SampleId = "PRD-G001", CorrectedElements = new() { ["Si"] = 0.119 }, CoeffVersion = 7, IsPass = true, ResultStatus = AnalysisResultStatus.Success, ArchivePosition = "A-01-1", OperationTime = DateTime.Today });
 
         var vm = Create(production: production);
 

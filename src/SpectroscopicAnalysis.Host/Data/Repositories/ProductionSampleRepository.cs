@@ -101,16 +101,16 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT ResultID, SampleID, RawIntensity,
-                   Measured_Al, Corrected_Al,
-                   Measured_Si, Corrected_Si,
-                   Measured_Fe, Corrected_Fe,
-                   Measured_Cu, Corrected_Cu,
-                   Measured_Mg, Corrected_Mg,
-                   Measured_Zn, Corrected_Zn,
-                   Measured_Mn, Corrected_Mn,
-                   Measured_Ti, Corrected_Ti,
-                   Measured_V, Corrected_V,
-                   Measured_Ga, Corrected_Ga,
+                   Corrected_Al,
+                   Corrected_Si,
+                   Corrected_Fe,
+                   Corrected_Cu,
+                   Corrected_Mg,
+                   Corrected_Zn,
+                   Corrected_Mn,
+                   Corrected_Ti,
+                   Corrected_V,
+                   Corrected_Ga,
                    CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime, GradedAlloy
             FROM Analysis_Result ORDER BY OperationTime DESC, ResultID DESC
             """;
@@ -160,34 +160,24 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO Analysis_Result (SampleID, RawIntensity,
-                Measured_Al, Corrected_Al, Measured_Si, Corrected_Si, Measured_Fe, Corrected_Fe, Measured_Cu, Corrected_Cu, Measured_Mg, Corrected_Mg, Measured_Zn, Corrected_Zn, Measured_Mn, Corrected_Mn, Measured_Ti, Corrected_Ti, Measured_V, Corrected_V, Measured_Ga, Corrected_Ga,
+                Corrected_Al, Corrected_Si, Corrected_Fe, Corrected_Cu, Corrected_Mg, Corrected_Zn, Corrected_Mn, Corrected_Ti, Corrected_V, Corrected_Ga,
                 CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime, GradedAlloy)
             VALUES ($id, $raw,
-                $m_Al, $c_Al, $m_Si, $c_Si, $m_Fe, $c_Fe, $m_Cu, $c_Cu, $m_Mg, $c_Mg, $m_Zn, $c_Zn, $m_Mn, $c_Mn, $m_Ti, $c_Ti, $m_V, $c_V, $m_Ga, $c_Ga,
+                $c_Al, $c_Si, $c_Fe, $c_Cu, $c_Mg, $c_Zn, $c_Mn, $c_Ti, $c_V, $c_Ga,
                 $coeff, $pass, $status,
                 $archive, COALESCE($time, datetime('now','localtime')), $gradedAlloy)
             """;
         cmd.Parameters.AddWithValue("$id", result.SampleId);
         cmd.Parameters.AddWithValue("$raw", (object?)result.RawIntensity ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Al", (object?)result.MeasuredElements.GetValueOrDefault("Al") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Al", (object?)result.CorrectedElements.GetValueOrDefault("Al") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Si", (object?)result.MeasuredElements.GetValueOrDefault("Si") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Si", (object?)result.CorrectedElements.GetValueOrDefault("Si") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Fe", (object?)result.MeasuredElements.GetValueOrDefault("Fe") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Fe", (object?)result.CorrectedElements.GetValueOrDefault("Fe") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Cu", (object?)result.MeasuredElements.GetValueOrDefault("Cu") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Cu", (object?)result.CorrectedElements.GetValueOrDefault("Cu") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Mg", (object?)result.MeasuredElements.GetValueOrDefault("Mg") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Mg", (object?)result.CorrectedElements.GetValueOrDefault("Mg") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Zn", (object?)result.MeasuredElements.GetValueOrDefault("Zn") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Zn", (object?)result.CorrectedElements.GetValueOrDefault("Zn") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Mn", (object?)result.MeasuredElements.GetValueOrDefault("Mn") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Mn", (object?)result.CorrectedElements.GetValueOrDefault("Mn") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Ti", (object?)result.MeasuredElements.GetValueOrDefault("Ti") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Ti", (object?)result.CorrectedElements.GetValueOrDefault("Ti") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_V", (object?)result.MeasuredElements.GetValueOrDefault("V") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_V", (object?)result.CorrectedElements.GetValueOrDefault("V") ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$m_Ga", (object?)result.MeasuredElements.GetValueOrDefault("Ga") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$c_Ga", (object?)result.CorrectedElements.GetValueOrDefault("Ga") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$coeff", (object?)result.CoeffVersion ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$pass", result.IsPass ? 1 : 0);
@@ -243,16 +233,16 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT ResultID, SampleID, RawIntensity,
-                   Measured_Al, Corrected_Al,
-                   Measured_Si, Corrected_Si,
-                   Measured_Fe, Corrected_Fe,
-                   Measured_Cu, Corrected_Cu,
-                   Measured_Mg, Corrected_Mg,
-                   Measured_Zn, Corrected_Zn,
-                   Measured_Mn, Corrected_Mn,
-                   Measured_Ti, Corrected_Ti,
-                   Measured_V, Corrected_V,
-                   Measured_Ga, Corrected_Ga,
+                   Corrected_Al,
+                   Corrected_Si,
+                   Corrected_Fe,
+                   Corrected_Cu,
+                   Corrected_Mg,
+                   Corrected_Zn,
+                   Corrected_Mn,
+                   Corrected_Ti,
+                   Corrected_V,
+                   Corrected_Ga,
                    CoeffVersion, IsPass, ResultStatus, ArchivePosition, OperationTime, GradedAlloy
             FROM Analysis_Result WHERE SampleID = $id ORDER BY OperationTime DESC
             """;
@@ -282,8 +272,7 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
         tx.Commit();
     }
 
-    /// <summary>列序：0-2 公共列，3-22 元素双存列（Al Si Fe Cu Mg Zn Mn Ti V Ga 交替实测/校正），23+ 系数/判定/归档/时间。</summary>
-    /// <summary>列序：0-2 公共列，3-22 元素双存列（Al Si Fe Cu Mg Zn Mn Ti V Ga 交替实测/校正），23+ 系数/判定/归档/时间。</summary>
+    /// <summary>列序：0-2 公共列，3-12 元素最终浓度列（Al Si Fe Cu Mg Zn Mn Ti V Ga），13+ 系数/判定/归档/时间。</summary>
     private static AnalysisResult MapResult(SqliteDataReader r)
     {
         var result = new AnalysisResult
@@ -291,25 +280,22 @@ public sealed class ProductionSampleRepository : IProductionSampleRepository
             ResultId = r.GetInt64(0),
             SampleId = r.GetString(1),
             RawIntensity = r.IsDBNull(2) ? null : r.GetString(2),
-            CoeffVersion = r.IsDBNull(23) ? null : r.GetInt32(23),
-            IsPass = r.GetInt64(24) != 0,
-            ResultStatus = r.GetString(25),
-            ArchivePosition = r.IsDBNull(26) ? null : r.GetString(26),
-            OperationTime = ParseTime(r, 27),
-            GradedAlloy = r.IsDBNull(28) ? null : r.GetString(28),
+            CoeffVersion = r.IsDBNull(13) ? null : r.GetInt32(13),
+            IsPass = r.GetInt64(14) != 0,
+            ResultStatus = r.GetString(15),
+            ArchivePosition = r.IsDBNull(16) ? null : r.GetString(16),
+            OperationTime = ParseTime(r, 17),
+            GradedAlloy = r.IsDBNull(18) ? null : r.GetString(18),
         };
         for (var i = 0; i < ResultElementColumns.Length; i++)
         {
-            var mi = 3 + i * 2;
-            var ci = mi + 1;
-            var element = ResultElementColumns[i];
-            result.MeasuredElements[element] = r.IsDBNull(mi) ? null : r.GetDouble(mi);
-            result.CorrectedElements[element] = r.IsDBNull(ci) ? null : r.GetDouble(ci);
+            var ci = 3 + i;
+            result.CorrectedElements[ResultElementColumns[i]] = r.IsDBNull(ci) ? null : r.GetDouble(ci);
         }
         return result;
     }
 
-    /// <summary>元素双存列的元素名顺序（与 SQL 列序一致）。</summary>
+    /// <summary>元素最终浓度列的元素名顺序（与 SQL 列序一致）。</summary>
     internal static readonly string[] ResultElementColumns = { "Al", "Si", "Fe", "Cu", "Mg", "Zn", "Mn", "Ti", "V", "Ga" };
 
     private static void BindDate(SqliteCommand cmd, DateTime? createdOn)

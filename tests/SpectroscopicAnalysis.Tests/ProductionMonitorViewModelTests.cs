@@ -428,13 +428,13 @@ public sealed class ProductionMonitorViewModelTests
         {
             ResultId = 1, SampleId = "P-101", IsPass = true, ResultStatus = AnalysisResultStatus.Success,
             OperationTime = DateTime.Today.AddHours(9),
-            MeasuredElements = new Dictionary<string, double?> { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
+            CorrectedElements = new Dictionary<string, double?> { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
         });
         prod.Results.Add(new AnalysisResult
         {
             ResultId = 2, SampleId = "P-102", IsPass = false, ResultStatus = AnalysisResultStatus.Success,
             OperationTime = DateTime.Today.AddHours(10),
-            MeasuredElements = new Dictionary<string, double?> { ["Al"] = 99.60, ["Si"] = 0.15, ["Fe"] = 0.25 },
+            CorrectedElements = new Dictionary<string, double?> { ["Al"] = 99.60, ["Si"] = 0.15, ["Fe"] = 0.25 },
         });
 
         var logs = new FakeSctOperationLogRepository();
@@ -489,13 +489,13 @@ public sealed class ProductionMonitorViewModelTests
         {
             ResultId = 20, SampleId = "P-200", IsPass = true, ResultStatus = AnalysisResultStatus.Success,
             OperationTime = DateTime.Today.AddHours(11),
-            MeasuredElements = new Dictionary<string, double?> { ["Si"] = 9.20, ["Mg"] = 0.25, ["Fe"] = 0.30 },
+            CorrectedElements = new Dictionary<string, double?> { ["Si"] = 9.20, ["Mg"] = 0.25, ["Fe"] = 0.30 },
         });
         prod.Results.Add(new AnalysisResult
         {
             ResultId = 10, SampleId = "P-200", IsPass = false, ResultStatus = AnalysisResultStatus.Success,
             OperationTime = DateTime.Today.AddHours(9),
-            MeasuredElements = new Dictionary<string, double?> { ["Si"] = 11.20, ["Mg"] = 0.25, ["Fe"] = 0.30 },
+            CorrectedElements = new Dictionary<string, double?> { ["Si"] = 11.20, ["Mg"] = 0.25, ["Fe"] = 0.30 },
         });
 
         var logs = new FakeSctOperationLogRepository();
@@ -531,13 +531,13 @@ public sealed class ProductionMonitorViewModelTests
         {
             ResultId = 31, SampleId = "P-RAW-OK", IsPass = true, GradedAlloy = "纯铝-Al99.80",
             ResultStatus = AnalysisResultStatus.Success, OperationTime = DateTime.Today.AddHours(10),
-            MeasuredElements = new Dictionary<string, double?> { ["Al"] = 99.82, ["Si"] = 0.06, ["Fe"] = 0.10 },
+            CorrectedElements = new Dictionary<string, double?> { ["Al"] = 99.82, ["Si"] = 0.06, ["Fe"] = 0.10 },
         });
         prod.Results.Add(new AnalysisResult
         {
             ResultId = 32, SampleId = "P-RAW-NG", IsPass = false, GradedAlloy = null,
             ResultStatus = AnalysisResultStatus.Success, OperationTime = DateTime.Today.AddHours(11),
-            MeasuredElements = new Dictionary<string, double?> { ["Al"] = 98.80, ["Si"] = 0.45, ["Fe"] = 0.65 },
+            CorrectedElements = new Dictionary<string, double?> { ["Al"] = 98.80, ["Si"] = 0.45, ["Fe"] = 0.65 },
         });
 
         var logs = new FakeSctOperationLogRepository();

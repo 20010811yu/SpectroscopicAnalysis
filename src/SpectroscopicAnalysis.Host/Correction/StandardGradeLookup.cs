@@ -57,7 +57,7 @@ public static class StandardGradeLookup
 
         foreach (var element in CheckedElements)
         {
-            var measured = result.MeasuredElements.GetValueOrDefault(element);
+            var measured = result.CorrectedElements.GetValueOrDefault(element);
             if (measured is null || !TryGetElementLimit(effectiveAlloy, element, out var limit))
             {
                 continue;
@@ -108,7 +108,7 @@ public static class StandardGradeLookup
         {
             var impuritySum = CheckedElements
                 .Where(e => e != "Al")
-                .Sum(e => result.MeasuredElements.GetValueOrDefault(e) ?? 0.0);
+                .Sum(e => result.CorrectedElements.GetValueOrDefault(e) ?? 0.0);
             if (impuritySum > 0 && !CompositionStandards.MeetsLimit(impuritySum, totalLimit))
             {
                 exceeded.Add(new ExceededElementDetail(

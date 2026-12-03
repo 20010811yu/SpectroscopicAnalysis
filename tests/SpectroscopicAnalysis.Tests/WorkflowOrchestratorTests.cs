@@ -870,7 +870,7 @@ public sealed class WorkflowOrchestratorTests
             repo.InsertResult(new AnalysisResult
             {
                 SampleId = "P-SQL-1", IsPass = true, ResultStatus = AnalysisResultStatus.Success,
-                MeasuredElements = new() { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
+                CorrectedElements = new() { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
                 OperationTime = DateTime.Now,
             });
 

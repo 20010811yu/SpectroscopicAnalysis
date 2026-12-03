@@ -986,8 +986,7 @@ public sealed class SamplesViewModelTests
         production.InsertResult(new AnalysisResult
         {
             SampleId = "PRD-EL1",
-            MeasuredElements = new() { ["Si"] = 0.05, ["Fe"] = 0.30, ["Cu"] = 0.007 },
-            CorrectedElements = new() { ["Si"] = 0.05, ["Fe"] = 0.30 },
+            CorrectedElements = new() { ["Si"] = 0.05, ["Fe"] = 0.30, ["Cu"] = 0.007 },
             IsPass = true,
             ResultStatus = AnalysisResultStatus.Success,
             OperationTime = DateTime.Today,
@@ -999,18 +998,18 @@ public sealed class SamplesViewModelTests
         await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableAnalysisResult);
 
         var row = Assert.Single(vm.AnalysisResultRows);
-        Assert.Equal("0.05/<=0.10%", row.SiCell);   // 文本 = 实测/限值（按表列位数）
+        Assert.Equal("0.05/<=0.10%", row.SiCell);   // 文本 = 浓度/限值（按表列位数）
         Assert.False(row.SiExceeded);
         Assert.Equal("0.30/<=0.20%", row.FeCell);
         Assert.True(row.FeExceeded);                 // 超 GB/T 1196 上限 → 红标
         Assert.Equal("0.007/<=0.007%", row.CuCell);  // 修约比较（0.007 不大于 0.007）
         Assert.False(row.CuExceeded);
-        Assert.Equal("—", row.MgCell);               // 实测缺失 → "—"
+        Assert.Equal("—", row.MgCell);               // 浓度缺失 → "—"
         Assert.False(row.MgExceeded);
     }
 
     [Fact]
-    public async Task 生产样详情页_按次分析卡片含完整10元素实测校正限值与超标摘要_无结果空态()
+    public async Task 生产样详情页_按次分析卡片含完整10元素浓度限值与超标摘要_无结果空态()
     {
         var production = new FakeProductionSampleRepository();
         production.Store.Add(new ProductionSample { SampleId = "PRD-D1", AlloyType = "铸造铝-ZL101-S", Status = ProductionStatus.Completed, CreatedTime = DateTime.Today });
@@ -1018,7 +1017,6 @@ public sealed class SamplesViewModelTests
         production.InsertResult(new AnalysisResult
         {
             SampleId = "PRD-D1",
-            MeasuredElements = new() { ["Al"] = 90.70, ["Si"] = 8.15, ["Fe"] = 0.68, ["Mg"] = 0.35 },
             CorrectedElements = new() { ["Al"] = 90.68, ["Si"] = 8.12, ["Fe"] = 0.66, ["Mg"] = 0.34 },
             CoeffVersion = 3,
             ArchivePosition = "AR-01",
@@ -1051,19 +1049,16 @@ public sealed class SamplesViewModelTests
         Assert.Equal("Al", card.ElementRows[0].Element);
 
         var si = card.ElementRows.Single(e => e.Element == "Si");
-        Assert.Equal("8.15", si.MeasuredText);
-        Assert.Equal("8.12", si.CorrectedText);
+        Assert.Equal("8.12", si.ConcentrationText);
         Assert.Equal("6.50~7.50%", si.LimitText);
         Assert.True(si.IsExceeded);
 
         var mg = card.ElementRows.Single(e => e.Element == "Mg");
-        Assert.Equal("0.35", mg.MeasuredText);
-        Assert.Equal("0.34", mg.CorrectedText);
+        Assert.Equal("0.34", mg.ConcentrationText);
         Assert.False(mg.IsExceeded);
 
         var ga = card.ElementRows.Single(e => e.Element == "Ga");
-        Assert.Equal("—", ga.MeasuredText);
-        Assert.Equal("—", ga.CorrectedText);
+        Assert.Equal("—", ga.ConcentrationText);
         Assert.False(ga.IsExceeded);
 
         // 切换到无分析结果的待分析样 PRD-D2：HasDetailResults 为 false（展示空态提示）
@@ -1077,7 +1072,7 @@ public sealed class SamplesViewModelTests
     }
 
     [Fact]
-    public async Task 纯铝裸牌号_一级分类筛选可见且分析结果表保留实测值并展示定级牌号()
+    public async Task 纯铝裸牌号_一级分类筛选可见且分析结果表保留浓度值并展示定级牌号()
     {
         var production = new FakeProductionSampleRepository();
         production.Store.Add(new ProductionSample { SampleId = "PRD-RAW-PENDING", AlloyType = "纯铝", Status = ProductionStatus.Pending, CreatedTime = DateTime.Today });
@@ -1085,13 +1080,13 @@ public sealed class SamplesViewModelTests
         production.InsertResult(new AnalysisResult
         {
             SampleId = "PRD-RAW-PENDING",
-            MeasuredElements = new() { ["Si"] = 0.08, ["Fe"] = 0.14 },
+            CorrectedElements = new() { ["Si"] = 0.08, ["Fe"] = 0.14 },
             IsPass = true, ResultStatus = AnalysisResultStatus.Success, OperationTime = DateTime.Today,
         });
         production.InsertResult(new AnalysisResult
         {
             SampleId = "PRD-RAW-GRADED",
-            MeasuredElements = new() { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
+            CorrectedElements = new() { ["Al"] = 99.75, ["Si"] = 0.08, ["Fe"] = 0.12 },
             GradedAlloy = "纯铝-Al99.70",
             IsPass = true, ResultStatus = AnalysisResultStatus.Success, OperationTime = DateTime.Today,
         });
@@ -1105,7 +1100,7 @@ public sealed class SamplesViewModelTests
         vm.SetProductionGradeFilterCommand.Execute("纯铝");
         Assert.Equal(2, vm.ProductionRows.Count);
 
-        // 分析结果表：待定级原铝保留实测值（非 "—"），已定级原铝展示定级牌号
+        // 分析结果表：待定级原铝保留浓度值（非 "—"），已定级原铝展示定级牌号
         await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableAnalysisResult);
         var pendingRow = vm.AnalysisResultRows.Single(r => r.SampleId == "PRD-RAW-PENDING");
         Assert.Equal("0.08", pendingRow.SiCell);

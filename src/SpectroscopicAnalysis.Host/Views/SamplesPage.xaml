@@ -1489,18 +1489,16 @@
                                                                            Foreground="{DynamicResource Brush.Status.Failed}" Style="{StaticResource Text.Caption}" />
                                                             </Border>
 
-                                                            <!-- 10 元素完整明细表：元素 | 实测(%) | 校正(%) | 标准限值 -->
+                                                            <!-- 10 元素完整明细表：元素 | 浓度(%)（GNR 最终浓度） | 标准限值 -->
                                                             <Border Background="{DynamicResource Brush.Bg.Page}" Padding="10,4">
                                                                 <Grid>
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="0.65*" />
                                                                         <ColumnDefinition Width="1*" />
-                                                                        <ColumnDefinition Width="1*" />
                                                                         <ColumnDefinition Width="1.35*" />
                                                                     </Grid.ColumnDefinitions>
                                                                     <TextBlock Grid.Column="0" Text="元素" Style="{StaticResource Table.Header}" />
-                                                                    <TextBlock Grid.Column="1" Text="实测(%)" Style="{StaticResource Table.Header}" />
-                                                                    <TextBlock Grid.Column="2" Text="校正(%)" Style="{StaticResource Table.Header}" />
+                                                                    <TextBlock Grid.Column="1" Text="浓度(%)" Style="{StaticResource Table.Header}" />
                                                                     <TextBlock Grid.Column="3" Text="标准限值" Style="{StaticResource Table.Header}" />
                                                                 </Grid>
                                                             </Border>
@@ -1523,7 +1521,6 @@
                                                                                 <Grid.ColumnDefinitions>
                                                                                     <ColumnDefinition Width="0.65*" />
                                                                                     <ColumnDefinition Width="1*" />
-                                                                                    <ColumnDefinition Width="1*" />
                                                                                     <ColumnDefinition Width="1.35*" />
                                                                                 </Grid.ColumnDefinitions>
                                                                                 <TextBlock Grid.Column="0" Text="{Binding Element}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
@@ -1539,21 +1536,8 @@
                                                                                         </Style>
                                                                                     </TextBlock.Style>
                                                                                 </TextBlock>
-                                                                                <TextBlock Grid.Column="1" Text="{Binding MeasuredText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
-                                                                                    <TextBlock.Style>
-                                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-                                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
-                                                                                            <Style.Triggers>
-                                                                                                <DataTrigger Binding="{Binding IsExceeded}" Value="True">
-                                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Failed}" />
-                                                                                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                                                                                </DataTrigger>
-                                                                                            </Style.Triggers>
-                                                                                        </Style>
-                                                                                    </TextBlock.Style>
-                                                                                </TextBlock>
-                                                                                <!-- 校正后结果主色高亮（界面设计规范第 5 节：原始/校正双列并显）；超标切红字警示 -->
-                                                                                <TextBlock Grid.Column="2" Text="{Binding CorrectedText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
+                                                                                <!-- 浓度主色高亮（GNR 协议 v1.3：仪器最终浓度单列展示）；超标切红字警示 -->
+                                                                                <TextBlock Grid.Column="1" Text="{Binding ConcentrationText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
                                                                                     <TextBlock.Style>
                                                                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
                                                                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
@@ -1566,7 +1550,7 @@
                                                                                         </Style>
                                                                                     </TextBlock.Style>
                                                                                 </TextBlock>
-                                                                                <TextBlock Grid.Column="3" Text="{Binding LimitText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
+                                                                                <TextBlock Grid.Column="2" Text="{Binding LimitText}" FontFamily="Consolas" TextTrimming="CharacterEllipsis">
                                                                                     <TextBlock.Style>
                                                                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
                                                                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />

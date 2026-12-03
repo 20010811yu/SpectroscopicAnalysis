@@ -31,14 +31,13 @@ public sealed class ProductionSample
     public string? FailureReason { get; set; }
 }
 
-/// <summary>分析结果（表 Analysis_Result，每个生产样 1 条或多条；原始/校正后双存，系数版本可追溯）。</summary>
+/// <summary>分析结果（表 Analysis_Result，每个生产样 1 条或多条；GNR 最终浓度 + 系数版本可追溯）。</summary>
 public sealed class AnalysisResult
 {
     public long ResultId { get; set; }
     public string SampleId { get; set; } = string.Empty;
     public string? RawIntensity { get; set; }
-    /// <summary>元素实测/校正值（键=元素名 Si/Fe/Cu/Mg/Zn/Mn/Ti/V/Ga/Al；缺失元素无键或 null）。</summary>
-    public Dictionary<string, double?> MeasuredElements { get; set; } = new();
+    /// <summary>元素最终浓度（GNR 协议 v1.3 命令 160 返回值，仪器已应用最近标准化系数；键=元素名 Si/Fe/Cu/Mg/Zn/Mn/Ti/V/Ga/Al；缺失元素无键或 null）。</summary>
     public Dictionary<string, double?> CorrectedElements { get; set; } = new();
     public int? CoeffVersion { get; set; }
     public bool IsPass { get; set; } = true;

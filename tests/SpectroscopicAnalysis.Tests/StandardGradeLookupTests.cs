@@ -116,7 +116,7 @@ public sealed class StandardGradeLookupTests
     {
         var result = new Host.Data.Models.AnalysisResult
         {
-            MeasuredElements = new Dictionary<string, double?>
+            CorrectedElements = new Dictionary<string, double?>
             {
                 ["Al"] = 99.65,   // 低于 >=99.70%
                 ["Si"] = 0.12,    // 超过 <=0.10%
@@ -139,7 +139,7 @@ public sealed class StandardGradeLookupTests
     {
         var result = new Host.Data.Models.AnalysisResult
         {
-            MeasuredElements = new Dictionary<string, double?>
+            CorrectedElements = new Dictionary<string, double?>
             {
                 ["Si"] = 7.50,    // 低于 8.00~10.50%
                 ["Mg"] = 0.25,    // 区间内合格
@@ -165,7 +165,7 @@ public sealed class StandardGradeLookupTests
 
         var failResult = new Host.Data.Models.AnalysisResult
         {
-            MeasuredElements = new Dictionary<string, double?>
+            CorrectedElements = new Dictionary<string, double?>
             {
                 ["Al"] = 98.85,  // 低于 99.00%
                 ["Fe"] = 0.65,   // 高于 Al99.00 上限 0.50%

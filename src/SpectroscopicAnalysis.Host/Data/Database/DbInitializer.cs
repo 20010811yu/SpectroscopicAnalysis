@@ -109,22 +109,13 @@ public sealed class DbInitializer
             FailureReason    TEXT
         );
         """,
-        // 分析结果表（生产样分析归档：原始/校正后双存 + 系数版本可追溯）
+        // 分析结果表（生产样分析归档：GNR 仪器最终浓度 + 系数版本可追溯；浓度列 Corrected_* 为
+        // 协议 v1.3 命令 160 返回的最终浓度——仪器已应用最近标准化系数，上位机不再自算校正）
         """
         CREATE TABLE IF NOT EXISTS Analysis_Result (
             ResultID        INTEGER PRIMARY KEY AUTOINCREMENT,
             SampleID        TEXT NOT NULL REFERENCES Production_Sample(SampleID) ON DELETE CASCADE,
             RawIntensity    TEXT,
-            Measured_Al       REAL,
-            Measured_Si       REAL,
-            Measured_Fe       REAL,
-            Measured_Cu       REAL,
-            Measured_Mg       REAL,
-            Measured_Zn       REAL,
-            Measured_Mn       REAL,
-            Measured_Ti       REAL,
-            Measured_V        REAL,
-            Measured_Ga       REAL,
             Corrected_Al      REAL,
             Corrected_Si      REAL,
             Corrected_Fe      REAL,
@@ -238,8 +229,11 @@ public sealed class DbInitializer
         DropLegacyCoefficientTableIfAny(conn);
         // 存量库移除样品名称字段（须在事务外：legacy_alter_table PRAGMA 事务内不生效）
         DropSampleNameColumnIfPresent(conn);
-        // Analysis_Result 旧结构（MeasuredConc/CorrectedConc 单浓度列）重建为元素级双存列（事务外，原因同上）
+        // Analysis_Result 旧结构（MeasuredConc/CorrectedConc 单浓度列）重建为元素级最终浓度列（事务外，原因同上）
         RebuildAnalysisResultIfLegacy(conn);
+        // 存量"元素双存"结构（Measured_*/Corrected_* 20 列）迁移为仅最终浓度列（协议 v1.3 起仪器只输出
+        // 已应用标准化系数的最终浓度，实测浓度列无数据来源；事务外，原因同上）
+        DropMeasuredElementColumns(conn);
         // 记录建表前 Grading_Standard 是否已存在及当前库迁移版本（PRAGMA user_version）：
         // - 新库（!hadGradingStandardTable）：写入全部 51 个初始牌号并置 user_version=1；
         // - 存量旧库（hadGradingStandardTable && user_version < 1）：仅一次性补齐 GB/T 1173-2013 新增的 34 条，
@@ -582,8 +576,8 @@ public sealed class DbInitializer
 
     /// <summary>
     /// Analysis_Result 旧结构重建迁移（幂等）：检测含 MeasuredConc/CorrectedConc 单浓度列的旧表时，
-    /// 按换位式重建为元素级双存列（Measured_元素/Corrected_元素，事务外 + legacy_alter_table 原因同上）；
-    /// 旧数据迁移公共列（元素列留空——旧单浓度值无法对应元素口径），迁移后重建随表删除的查询索引。
+    /// 按换位式重建为元素级最终浓度列（Corrected_元素，事务外 + legacy_alter_table 原因同上）；
+    /// 旧数据迁移公共列（浓度列留空——旧单浓度值无法对应元素口径），迁移后重建随表删除的查询索引。
     /// </summary>
     private static void RebuildAnalysisResultIfLegacy(DbConnection conn)
     {
@@ -643,11 +637,11 @@ public sealed class DbInitializer
 
         var keptColumns = columns.Where(c => c != "MeasuredConc" && c != "CorrectedConc").ToList();
 
-        // 新表 DDL：去掉单浓度列定义、追加元素双存列（插在 CoeffVersion 行之前；旧单浓度值无法对应元素口径，列留空）
+        // 新表 DDL：去掉单浓度列定义、追加元素最终浓度列（插在 CoeffVersion 行之前；旧单浓度值无法对应元素口径，列留空）
         var newDdl = System.Text.RegularExpressions.Regex.Replace(
             ddl, @"\s*(Measured|Corrected)Conc\s+REAL\s*,?", string.Empty);
         var elementDdl = string.Join("\n", new[] { "Al", "Si", "Fe", "Cu", "Mg", "Zn", "Mn", "Ti", "V", "Ga" }
-            .SelectMany(e => new[] { $"Measured_{e} REAL,", $"Corrected_{e} REAL," }));
+            .Select(e => $"Corrected_{e} REAL,"));
         newDdl = newDdl.Replace("CoeffVersion", elementDdl + "\n            CoeffVersion", StringComparison.Ordinal);
 
         // 旧表 DDL 里的外键可能仍指向历史迁移已删除的 X_old 表（DDL 文本不随 DROP 更新），
@@ -675,6 +669,98 @@ public sealed class DbInitializer
             "ALTER TABLE Analysis_Result_new RENAME TO Analysis_Result;",
             "DROP TABLE Analysis_Result_old;",
             "CREATE INDEX IX_AnalysisResult_Sample_Time ON Analysis_Result(SampleID, OperationTime);",   // 旧索引随 DROP TABLE 删除，换位后重建
+            "PRAGMA legacy_alter_table=OFF;",
+        };
+        foreach (var sql in statements)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Analysis_Result"元素双存"结构迁移（幂等）：存量表含 Measured_* 列时按换位式重建删除全部
+    /// Measured_元素 列，只保留 Corrected_元素 最终浓度列（协议 v1.3 命令 160 只输出已应用最近
+    /// 标准化系数的最终浓度，实测浓度无数据来源；Corrected_* 数据原样保留）。事务外执行（原因同上）。
+    /// </summary>
+    private static void DropMeasuredElementColumns(DbConnection conn)
+    {
+        var ddl = string.Empty;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'Analysis_Result';";
+            ddl = cmd.ExecuteScalar() as string ?? string.Empty;
+        }
+
+        // 新建库/旧单浓度结构库（由 RebuildAnalysisResultIfLegacy 直接重建为新结构）不含 Measured_ 列，跳过
+        if (string.IsNullOrEmpty(ddl) || !ddl.Contains("Measured_Al", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        // 从 DDL 解析列名（解析方式与 RebuildAnalysisResultIfLegacy 一致，详见其注释）
+        var body = ddl[(ddl.IndexOf('(') + 1)..ddl.LastIndexOf(')')];
+        var segments = new List<string>();
+        var depth = 0;
+        var current = new System.Text.StringBuilder();
+        foreach (var ch in body)
+        {
+            if (ch == '(')
+            {
+                depth++;
+            }
+            else if (ch == ')')
+            {
+                depth--;
+            }
+
+            if (ch == ',' && depth == 0)
+            {
+                segments.Add(current.ToString());
+                current.Clear();
+            }
+            else
+            {
+                current.Append(ch);
+            }
+        }
+        segments.Add(current.ToString());
+
+        var isConstraint = new[] { "PRIMARY", "CHECK", "FOREIGN", "CONSTRAINT", "UNIQUE" };
+        var keptColumns = segments
+            .Select(seg => seg.Trim())
+            .Where(seg => seg.Length > 0)
+            .Select(seg => seg.Split(new[] { ' ', '\t' }, 2)[0])
+            .Where(name => name.Length > 0 && !isConstraint.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
+            .Where(name => !name.StartsWith("Measured_", StringComparison.Ordinal))
+            .ToList();
+
+        // 新表 DDL：逐段剔除 Measured_* 列定义（行级正则删除，含行尾逗号）
+        var newDdl = System.Text.RegularExpressions.Regex.Replace(
+            ddl, @"\s*Measured_\w+\s+REAL\s*,?", string.Empty);
+
+        // 旧表 DDL 里的外键可能仍指向历史迁移已删除的 X_old 表（同 RebuildAnalysisResultIfLegacy 处理）
+        newDdl = System.Text.RegularExpressions.Regex.Replace(newDdl, "\"(\\w+)_old\"", match =>
+        {
+            var baseTable = match.Groups[1].Value;
+            return TableExists(conn, baseTable) ? $"\"{baseTable}\"" : match.Value;
+        });
+
+        var sharedList = string.Join(", ", keptColumns);
+
+        DropRebuildLeftovers(conn, "Analysis_Result");
+
+        // 换位式重建（与 RebuildAnalysisResultIfLegacy 相同步骤，RENAME 期间临时开启 legacy_alter_table）
+        var statements = new List<string>
+        {
+            "PRAGMA legacy_alter_table=ON;",
+            newDdl.Replace("CREATE TABLE Analysis_Result", "CREATE TABLE Analysis_Result_new", StringComparison.Ordinal),
+            $"INSERT INTO Analysis_Result_new ({sharedList}) SELECT {sharedList} FROM Analysis_Result;",
+            "ALTER TABLE Analysis_Result RENAME TO Analysis_Result_old;",
+            "ALTER TABLE Analysis_Result_new RENAME TO Analysis_Result;",
+            "DROP TABLE Analysis_Result_old;",
+            "CREATE INDEX IX_AnalysisResult_Sample_Time ON Analysis_Result(SampleID, OperationTime);",
             "PRAGMA legacy_alter_table=OFF;",
         };
         foreach (var sql in statements)

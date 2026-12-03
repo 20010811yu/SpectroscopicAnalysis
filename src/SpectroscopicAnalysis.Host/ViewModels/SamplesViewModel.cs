@@ -72,8 +72,8 @@ public sealed class ProductionRowItem
 public sealed class AnalysisElementDetailRow
 {
     public required string Element { get; init; }
-    public required string MeasuredText { get; init; }
-    public required string CorrectedText { get; init; }
+    /// <summary>元素最终浓度文本（GNR 协议 v1.3 命令 160 返回值，仪器已应用最近标准化系数）。</summary>
+    public required string ConcentrationText { get; init; }
     public required string LimitText { get; init; }
     public required bool IsExceeded { get; init; }
     public required string ToolTipText { get; init; }
@@ -1378,22 +1378,22 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     };
 
     /// <summary>
-    /// 元素单元格文本（"实测/限值"；实测缺失或牌号限值未录入 → "—"）与红标判定：
+    /// 元素单元格文本（"浓度/限值"；浓度缺失或牌号限值未录入 → "—"）与红标判定：
     /// 限值经 StandardGradeLookup 数值解析——上限（修约比较 MeetsLimit）、区间（越界）、Al 最小含量（低于下限）判超。
     /// </summary>
     private static string BuildCell(AnalysisResult r, string element, string? alloyType, out bool exceeded)
     {
         exceeded = false;
-        var measured = r.MeasuredElements.GetValueOrDefault(element);
-        if (measured is null)
+        var concentration = r.CorrectedElements.GetValueOrDefault(element);
+        if (concentration is null)
         {
             return "—";
         }
-        // 有实测但无限值依据（待定级原铝 / 不设限元素）：直接展示实测值，不再退化为 "—" 或畸形文本
+        // 有浓度但无限值依据（待定级原铝 / 不设限元素）：直接展示浓度值，不再退化为 "—" 或畸形文本
         if (!Correction.StandardGradeLookup.TryGetElementLimit(alloyType, element, out var limit)
             || (limit.Min is null && limit.Max is null))
         {
-            return measured.Value.ToString("0.####");
+            return concentration.Value.ToString("0.####");
         }
 
         var limitText = limit.IsMinAl
@@ -1404,35 +1404,33 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
         if (limit.IsMinAl)
         {
-            exceeded = measured < limit.Min;
+            exceeded = concentration < limit.Min;
         }
         else if (limit.Min is not null && limit.Max is not null)
         {
-            var rounded = Correction.CompositionStandards.RoundHalfEven(measured.Value, limit.Decimals);
+            var rounded = Correction.CompositionStandards.RoundHalfEven(concentration.Value, limit.Decimals);
             exceeded = rounded < limit.Min || rounded > limit.Max;
         }
         else if (limit.Max is not null)
         {
-            exceeded = !Correction.CompositionStandards.MeetsLimit(measured.Value, new Correction.CompositionStandards.LimitItem(limit.Max.Value, limit.Decimals));
+            exceeded = !Correction.CompositionStandards.MeetsLimit(concentration.Value, new Correction.CompositionStandards.LimitItem(limit.Max.Value, limit.Decimals));
         }
 
-        return $"{measured.Value.ToString($"0.{new string('0', limit.Decimals)}")}/{limitText}";
+        return $"{concentration.Value.ToString($"0.{new string('0', limit.Decimals)}")}/{limitText}";
     }
 
-    /// <summary>构建右侧详情卡片 10 元素完整明细（Al + 9 元素：原始实测 / 校正后值 / 标准限值 / 超标标记）。</summary>
+    /// <summary>构建右侧详情卡片 10 元素完整明细（Al + 9 元素：最终浓度 / 标准限值 / 超标标记）。</summary>
     private static IReadOnlyList<AnalysisElementDetailRow> BuildDetailElementRows(AnalysisResult r, string? alloyType)
     {
         var list = new List<AnalysisElementDetailRow>(CertifiedValueFormViewModel.CoreElements.Count);
         foreach (var element in CertifiedValueFormViewModel.CoreElements)
         {
-            var measured = r.MeasuredElements.GetValueOrDefault(element);
-            var corrected = r.CorrectedElements.GetValueOrDefault(element);
+            var concentration = r.CorrectedElements.GetValueOrDefault(element);
             var hasLimit = Correction.StandardGradeLookup.TryGetElementLimit(alloyType, element, out var limit);
             var hasBound = hasLimit && (limit.Min is not null || limit.Max is not null);
             var fmt = hasLimit ? $"0.{new string('0', limit.Decimals)}" : "0.####";
 
-            var measuredText = measured?.ToString(fmt) ?? "—";
-            var correctedText = corrected?.ToString(fmt) ?? "—";
+            var concentrationText = concentration?.ToString(fmt) ?? "—";
             var limitText = !hasBound
                 ? "—"
                 : limit.IsMinAl
@@ -1444,36 +1442,35 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                             : $"≥{limit.Min!.Value.ToString(fmt)}%";
 
             var exceeded = false;
-            if (measured is not null && hasBound)
+            if (concentration is not null && hasBound)
             {
                 if (limit.IsMinAl && limit.Min is not null)
                 {
-                    exceeded = measured.Value < limit.Min.Value;
+                    exceeded = concentration.Value < limit.Min.Value;
                 }
                 else if (limit.Min is not null && limit.Max is not null)
                 {
-                    var rounded = Correction.CompositionStandards.RoundHalfEven(measured.Value, limit.Decimals);
+                    var rounded = Correction.CompositionStandards.RoundHalfEven(concentration.Value, limit.Decimals);
                     exceeded = rounded < limit.Min.Value || rounded > limit.Max.Value;
                 }
                 else if (limit.Max is not null)
                 {
                     exceeded = !Correction.CompositionStandards.MeetsLimit(
-                        measured.Value, new Correction.CompositionStandards.LimitItem(limit.Max.Value, limit.Decimals));
+                        concentration.Value, new Correction.CompositionStandards.LimitItem(limit.Max.Value, limit.Decimals));
                 }
                 else if (limit.Min is not null)
                 {
-                    var rounded = Correction.CompositionStandards.RoundHalfEven(measured.Value, limit.Decimals);
+                    var rounded = Correction.CompositionStandards.RoundHalfEven(concentration.Value, limit.Decimals);
                     exceeded = rounded < limit.Min.Value;
                 }
             }
 
             var statusTag = exceeded ? "【超标】" : "";
-            var tip = $"{element}{statusTag}：实测 {measuredText}%｜校正 {correctedText}%｜限值 {limitText}";
+            var tip = $"{element}{statusTag}：浓度 {concentrationText}%｜限值 {limitText}";
             list.Add(new AnalysisElementDetailRow
             {
                 Element = element,
-                MeasuredText = measuredText,
-                CorrectedText = correctedText,
+                ConcentrationText = concentrationText,
                 LimitText = limitText,
                 IsExceeded = exceeded,
                 ToolTipText = tip,

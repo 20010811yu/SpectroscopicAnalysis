@@ -19,7 +19,7 @@ public sealed class SampleRegisterFormViewModelTests
         Assert.Equal(SampleType.Production, vm.SampleTypeOptions[0].Key);       // 生产样默认在前
         Assert.Equal("生产样品", vm.SampleTypeOptions[0].Display);
         Assert.Equal(SampleType.SettingUp, vm.SampleTypeOptions[1].Key);
-        Assert.Equal("标准化样", vm.SampleTypeOptions[1].Display);
+        Assert.Equal("标准样", vm.SampleTypeOptions[1].Display);
         // SelectedValue 键仍为英文常量（入库不变）
         Assert.Equal(SampleType.Production, vm.SampleType);
     }
@@ -109,7 +109,7 @@ public sealed class SampleRegisterFormViewModelTests
     }
 
     [Fact]
-    public void 检查样与类型标准化样_复用铝锭类型与牌号下拉合成AlloyType()
+    public void 检查样与控样_复用铝锭类型与牌号下拉合成AlloyType()
     {
         var vm = new SampleRegisterFormViewModel(_ => Task.FromResult<string?>(null));
 
@@ -120,12 +120,12 @@ public sealed class SampleRegisterFormViewModelTests
         Assert.Equal("铸造铝-ZL101-S", vm.AlloyType);
         vm.RegisterAsTypeStdTwin = true;
 
-        // 切到类型标准化样：保留已选牌号并自动复位兼任孪生开关
+        // 切到控样：保留已选牌号并自动复位兼任孪生开关
         vm.SampleType = SampleType.TypeStd;
         Assert.False(vm.RegisterAsTypeStdTwin);
         Assert.Equal("铸造铝-ZL101-S", vm.AlloyType);
 
-        // 切到标准化样（SettingUp）：清空牌号选择与合成值
+        // 切到标准样（SettingUp）：清空牌号选择与合成值
         vm.SampleType = SampleType.SettingUp;
         Assert.Null(vm.SelectedGrade);
         Assert.Null(vm.AlloyType);

@@ -25,7 +25,7 @@ public sealed class SctCertifiedValueRepositoryTests
             var sampleRepo = new SctSampleRepository(db);
             var certRepo = new SctCertifiedValueRepository(db);
 
-            // 主样（检查样）与兼任孪生（类型标准化样）互指 PairSampleId
+            // 主样（检查样）与兼任孪生（控样）互指 PairSampleId
             sampleRepo.Insert(new SctSample
             {
                 SampleId = "HC-99", SampleType = SampleType.Control, AlloyType = "纯铝-Al99.70",

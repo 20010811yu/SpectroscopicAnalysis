@@ -29,13 +29,13 @@ public sealed class SctManualTriggerTests
     [Fact]
     public async Task 引擎注入_标准化与控制检查可触发并入队()
     {
-        _samples.Store.Add(MakeSample("SUS-001"));                       // 控样（默认类型）
+        _samples.Store.Add(MakeSample("SUS-001"));                       // 标准样（默认类型）
         _samples.Store.Add(MakeSample("CTL-001", SampleType.Control));
         var engine = new SctStrategyEngine(_policy, _samples, _logs, _errors);
         var vm = Create(engine);
         await vm.LoadCommand.ExecuteAsync(null);
 
-        // 手动标准化仅限控样/类型标准化样（e50ef9f），需选中控样行
+        // 手动标准化仅限标准样/控样（e50ef9f），需选中标准样行
         vm.SelectedSample = vm.SctSamples.First(s => s.SampleId == "SUS-001");
         Assert.True(vm.TriggerStandardizationCommand.CanExecute(null));
         vm.TriggerStandardizationCommand.Execute(null);
@@ -53,14 +53,14 @@ public sealed class SctManualTriggerTests
     }
 
     [Fact]
-    public async Task 类型标准化样_未混用触发校正检查被拒_混用后放行()
+    public async Task 控样_未混用触发校正检查被拒_混用后放行()
     {
         _samples.Store.Add(MakeSample("TS-001", SampleType.TypeStd));
         var engine = new SctStrategyEngine(_policy, _samples, _logs, _errors);
         var vm = Create(engine);
         await vm.LoadCommand.ExecuteAsync(null);
 
-        // 未勾选混用：类型标准化样只能做类型标准化，手动控制检查被引擎拒绝（5105）
+        // 未勾选混用：控样只能做类型标准化，手动控制检查被引擎拒绝（5105）
         vm.SelectedSample = vm.SctSamples.First(s => s.SampleId == "TS-001");
         Assert.True(vm.TriggerControlCheckCommand.CanExecute(null));
         vm.TriggerControlCheckCommand.Execute(null);
@@ -99,7 +99,7 @@ public sealed class SctManualTriggerTests
     }
 
     [Fact]
-    public async Task 控样_触发类型标准化被拒()
+    public async Task 标准样_触发类型标准化被拒()
     {
         _samples.Store.Add(MakeSample("SUS-001"));
         var engine = new SctStrategyEngine(_policy, _samples, _logs, _errors);
@@ -110,7 +110,7 @@ public sealed class SctManualTriggerTests
         vm.TriggerTypeStandardizeCommand.Execute(null);
 
         Assert.False(engine.TryDequeue(out _));
-        Assert.Equal("仅检查样或类型标准化样可手动触发类型标准化", vm.TriggerError);
+        Assert.Equal("仅检查样或控样可手动触发类型标准化", vm.TriggerError);
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class SctManualTriggerTests
         var vm = Create(engine);
         await vm.LoadCommand.ExecuteAsync(null);
 
-        vm.SelectedSample = vm.SctSamples.First();      // 选中控样行后触发
+        vm.SelectedSample = vm.SctSamples.First();      // 选中标准样行后触发
         vm.TriggerStandardizationCommand.Execute(null);
         vm.TriggerStandardizationCommand.Execute(null);
 

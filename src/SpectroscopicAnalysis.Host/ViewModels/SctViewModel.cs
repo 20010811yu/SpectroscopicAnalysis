@@ -66,9 +66,9 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
     public IReadOnlyList<FilterOption> FilterOptions { get; } = new FilterOption[]
     {
         new(FilterAll, "全部"),
-        new(SampleType.SettingUp, "控样"),
+        new(SampleType.SettingUp, "标准样"),
         new(SampleType.Control, "检查样"),
-        new(SampleType.TypeStd, "类型标准化样"),
+        new(SampleType.TypeStd, "控样"),
     };
 
     /// <summary>检查样插入模式选项（SctPolicyOptions.ControlInsertMode）。</summary>
@@ -264,7 +264,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
 
     // ==================== 策略配置（SctPolicyOptions 表单绑定） ====================
 
-    /// <summary>控样选择规则选项（任务清单第 5 节②）。</summary>
+    /// <summary>标准样选择规则选项（任务清单第 5 节②）。</summary>
     public IReadOnlyList<string> SettingSelectionModeOptions { get; } = new[]
     {
         SettingSampleSelectionMode.LeastUsed, SettingSampleSelectionMode.RoundRobin
@@ -276,7 +276,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
     [ObservableProperty]
     private bool _policyRotationEnabled = true;
 
-    /// <summary>检查样与类型标准化样混用（勾选后两类样品可互相承担对方任务；未勾选类型互斥）。</summary>
+    /// <summary>检查样与控样混用（勾选后两类样品可互相承担对方任务；未勾选类型互斥）。</summary>
     [ObservableProperty]
     private bool _policyControlTypeStdMixed;
 
@@ -1032,7 +1032,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
 
         if (oldPolicy.ControlTypeStdMixed != newPolicy.ControlTypeStdMixed)
         {
-            changes.Add($"检查样与类型标准化样混用 {(oldPolicy.ControlTypeStdMixed ? "开" : "关")}→{(newPolicy.ControlTypeStdMixed ? "开" : "关")}");
+            changes.Add($"检查样与控样混用 {(oldPolicy.ControlTypeStdMixed ? "开" : "关")}→{(newPolicy.ControlTypeStdMixed ? "开" : "关")}");
         }
 
         if (oldPolicy.TypeStandardizeOnAlloySwitch != newPolicy.TypeStandardizeOnAlloySwitch)
@@ -1073,7 +1073,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
     // ==================== 手动触发（提交策略引擎任务队列；引擎未注入时保持禁用） ====================
 
     /// <summary>手动触发标准化（提交 Standardize 任务，优先级高于生产分析——任务清单第 5 节⑥）。
-    /// 仅允许对控样/类型标准化样触发（须先选中行）。</summary>
+    /// 仅允许对标准样/控样触发（须先选中行）。</summary>
     [RelayCommand(CanExecute = nameof(CanTriggerAnalysis))]
     private void TriggerStandardization()
     {
@@ -1092,7 +1092,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
 
         if (row.SampleTypeKey is not (SampleType.SettingUp or SampleType.TypeStd))
         {
-            TriggerError = "仅控样或类型标准化样可手动触发标准化";
+            TriggerError = "仅标准样或控样可手动触发标准化";
             return;
         }
 
@@ -1112,7 +1112,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
         });
     }
 
-    /// <summary>手动触发校正检查（提交 ControlCheck 任务；检查样/类型标准化样均可，须先选中行）。</summary>
+    /// <summary>手动触发校正检查（提交 ControlCheck 任务；检查样/控样均可，须先选中行）。</summary>
     [RelayCommand(CanExecute = nameof(CanTriggerAnalysis))]
     private void TriggerControlCheck()
     {
@@ -1131,7 +1131,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
 
         if (row.SampleTypeKey is not (SampleType.Control or SampleType.TypeStd))
         {
-            TriggerError = "仅检查样或类型标准化样可手动触发校正检查";
+            TriggerError = "仅检查样或控样可手动触发校正检查";
             return;
         }
 
@@ -1152,7 +1152,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
     }
 
     /// <summary>手动触发类型标准化（提交 TypeStandardize 任务，显式携带选中样品——区别于自动触发的合金选样；
-    /// 检查样/类型标准化样均可，须先选中行。未勾选混用时控制样孪生视同检查样，引擎将拒绝并提示）。</summary>
+    /// 检查样/控样均可，须先选中行。未勾选混用时控制样孪生视同检查样，引擎将拒绝并提示）。</summary>
     [RelayCommand(CanExecute = nameof(CanTriggerAnalysis))]
     private void TriggerTypeStandardize()
     {
@@ -1171,7 +1171,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
 
         if (row.SampleTypeKey is not (SampleType.Control or SampleType.TypeStd))
         {
-            TriggerError = "仅检查样或类型标准化样可手动触发类型标准化";
+            TriggerError = "仅检查样或控样可手动触发类型标准化";
             return;
         }
 
@@ -1230,9 +1230,9 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
         SampleTypeKey = s.SampleType,
         TypeDisplay = s.SampleType switch
         {
-            SampleType.SettingUp => "控样",
+            SampleType.SettingUp => "标准样",
             SampleType.Control => "检查样",
-            SampleType.TypeStd => "类型标准化样",
+            SampleType.TypeStd => "控样",
             SampleType.Production => "生产样",
             _ => s.SampleType,
         },

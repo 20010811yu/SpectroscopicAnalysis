@@ -873,7 +873,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     {
         Kind = "Sct",
         SampleId = s.SampleId,
-        // 兼任孪生提示并入职旁（如 "类型标准化样（兼任 HC-01）"），关联合金仅显示合金本身
+        // 兼任孪生提示并入职旁（如 "控样（兼任 HC-01）"），关联合金仅显示合金本身
         TypeDisplay = s.PairText == "—" ? s.TypeDisplay : $"{s.TypeDisplay}（兼任 {s.PairText}）",
         AlloyTypeText = s.AlloyType ?? "—",
         ActiveText = s.IsActive ? "启用" : "已停用",
@@ -1218,9 +1218,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
 
     private static string FormatSampleType(string sampleType) => sampleType switch
     {
-        SampleType.SettingUp => "控样",
+        SampleType.SettingUp => "标准样",
         SampleType.Control => "检查样",
-        SampleType.TypeStd => "类型标准化样",
+        SampleType.TypeStd => "控样",
         SampleType.Production => "生产样",
         _ => sampleType,
     };
@@ -2118,9 +2118,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         SampleTypeKey = s.SampleType,
         TypeDisplay = s.SampleType switch
         {
-            SampleType.SettingUp => "控样",
+            SampleType.SettingUp => "标准样",
             SampleType.Control => "检查样",
-            SampleType.TypeStd => "类型标准化样",
+            SampleType.TypeStd => "控样",
             SampleType.Production => "生产样",
             _ => s.SampleType,
         },

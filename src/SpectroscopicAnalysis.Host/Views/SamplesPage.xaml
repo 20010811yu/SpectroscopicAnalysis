@@ -66,7 +66,7 @@
                         </Style>
                     </Button.Style>
                 </Button>
-                <Button Content="控样" Command="{Binding SetFilterCommand}" CommandParameter="SettingUp" Margin="0,0,8,0">
+                <Button Content="标准样" Command="{Binding SetFilterCommand}" CommandParameter="SettingUp" Margin="0,0,8,0">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
                             <Style.Triggers>
@@ -92,7 +92,7 @@
                         </Style>
                     </Button.Style>
                 </Button>
-                <Button Content="类型标准化样" Command="{Binding SetFilterCommand}" CommandParameter="TypeStd" Margin="0,0,8,0">
+                <Button Content="控样" Command="{Binding SetFilterCommand}" CommandParameter="TypeStd" Margin="0,0,8,0">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
                             <Style.Triggers>
@@ -106,7 +106,7 @@
                     </Button.Style>
                 </Button>
                 </StackPanel>
-                <!-- 标准值表类型筛选（全部/控样/检查样/类型标准化样；仅标准值表显示） -->
+                <!-- 标准值表类型筛选（全部/标准样/检查样/控样；仅标准值表显示） -->
                 <StackPanel Orientation="Horizontal"
                             Visibility="{Binding IsCertifiedValueTable, Converter={StaticResource BoolToVisibility}}">
                     <Button Content="全部" Command="{Binding SetCertifiedTypeFilterCommand}" CommandParameter="All" Margin="0,0,8,0">
@@ -122,7 +122,7 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Content="控样" Command="{Binding SetCertifiedTypeFilterCommand}" CommandParameter="SettingUp" Margin="0,0,8,0">
+                    <Button Content="标准样" Command="{Binding SetCertifiedTypeFilterCommand}" CommandParameter="SettingUp" Margin="0,0,8,0">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
                                 <Style.Triggers>
@@ -148,7 +148,7 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Content="类型标准化样" Command="{Binding SetCertifiedTypeFilterCommand}" CommandParameter="TypeStd" Margin="0,0,8,0">
+                    <Button Content="控样" Command="{Binding SetCertifiedTypeFilterCommand}" CommandParameter="TypeStd" Margin="0,0,8,0">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
                                 <Style.Triggers>

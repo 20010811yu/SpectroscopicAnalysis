@@ -115,7 +115,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
                 _errors.Collect(ErrorCodes.SctTaskSampleTypeMismatch,
                     $"任务类型与样品类型不匹配，拒绝入队：{TaskTypeText(taskType)}（样品 {sampleId}）", sampleId);
                 _systemLog.Log("策略引擎",
-                    $"任务入队被拒：{TaskTypeText(taskType)}（样品 {sampleId}），原因：未启用检查样与类型标准化样混用");
+                    $"任务入队被拒：{TaskTypeText(taskType)}（样品 {sampleId}），原因：未启用检查样与控样混用");
                 return 0;
             }
 
@@ -162,7 +162,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
                 _errors.Collect(ErrorCodes.SctTaskSampleTypeMismatch,
                     $"任务类型与样品类型不匹配，出队拦截：{TaskTypeText(candidate.TaskType)}（样品 {candidate.SampleId}）", candidate.SampleId);
                 _systemLog.Log("策略引擎",
-                    $"任务出队被拦：{TaskTypeText(candidate.TaskType)}（样品 {candidate.SampleId}），原因：未启用检查样与类型标准化样混用");
+                    $"任务出队被拦：{TaskTypeText(candidate.TaskType)}（样品 {candidate.SampleId}），原因：未启用检查样与控样混用");
                 continue;
             }
 
@@ -524,7 +524,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
     {
         lock (_gate)
         {
-            // 仅控样（SettingUp）标准化完成才刷新定期标准化计时；
+            // 仅标准样（SettingUp）标准化完成才刷新定期标准化计时；
             // 类型标准化（TypeStd）同样经本回喂（withCoeffUpdate=true），完成只应刷新类型标准化期限（见 NotifyAnalysisCompleted），
             // 不应顺带重置定期标准化倒计时（此前无条件赋值导致类型标准化完成后定期倒计时被误重置）
             var sample = _samples.GetById(sampleId);
@@ -759,14 +759,14 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         }
     }
 
-    /// <summary>入队标准化任务：选样失败（无可用控样）→ 5101 报警不入队（任务清单第 5 节②）。</summary>
+    /// <summary>入队标准化任务：选样失败（无可用标准样）→ 5101 报警不入队（任务清单第 5 节②）。</summary>
     private void EnqueueStandardize(string reason)
     {
         var policy = _policyStore.Load();
         var candidate = SelectStandardSample(policy.SettingSampleSelectionMode);
         if (candidate is null)
         {
-            _errors.Collect(ErrorCodes.SctSettingSampleUnavailable, "无可用控样（须 SettingUp/Normal/启用），暂停分析", null);
+            _errors.Collect(ErrorCodes.SctSettingSampleUnavailable, "无可用标准样（须 SettingUp/Normal/启用），暂停分析", null);
             WriteLog(SctTaskType.Standardize, null, reason, resultStatus: "Fail", isPass: null);
             return;
         }
@@ -774,7 +774,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         SubmitTask(SctTaskType.Standardize, candidate.SampleId, reason);
     }
 
-    /// <summary>入队控制检查/类型标准化任务：带牌号匹配与无可用报警（检查样 5101 / 类型标准化样 5103）。</summary>
+    /// <summary>入队控制检查/类型标准化任务：带牌号匹配与无可用报警（检查样 5101 / 控样 5103）。</summary>
     private void EnqueueWithSelection(string taskType, string reason, string? alloyType = null)
     {
         if (taskType == SctTaskType.ControlCheck)
@@ -802,7 +802,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         if (typeStd is null)
         {
             _errors.Collect(ErrorCodes.SctTypeStdUnavailable,
-                $"合金 {alloyType ?? "未知"} 无匹配的类型标准化样", null);
+                $"合金 {alloyType ?? "未知"} 无匹配的控样", null);
             WriteLog(taskType, null, reason, resultStatus: "Fail", isPass: null);
             return;
         }
@@ -811,7 +811,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
     }
 
     /// <summary>
-    /// 控样选择（任务清单第 5 节②）：SettingUp/Normal/IsActive；
+    /// 标准样选择（任务清单第 5 节②）：SettingUp/Normal/IsActive；
     /// LeastUsed=使用次数最少；RoundRobin=上次使用时间最早（未用过的优先，实现轮询）。
     /// </summary>
     private SctSample? SelectStandardSample(string mode)
@@ -873,7 +873,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
         return ordered.First();
     }
 
-    /// <summary>类型标准化样选择（任务清单第 5 节⑤）：TypeStd/Normal/IsActive 且牌号精确匹配；
+    /// <summary>控样选择（任务清单第 5 节⑤）：TypeStd/Normal/IsActive 且牌号精确匹配；
     /// 混用勾选时并入同牌号 Control 样回退（按使用次数最少、次数并列本类型优先参与选取）。
     /// 未混用时排除控制样孪生（兼任类型标准化的检查样孪生档案按控制样对待，类型互斥）。</summary>
     private SctSample? SelectTypeStdSample(string? alloyType, SctPolicyOptions policy)
@@ -884,7 +884,7 @@ public sealed class SctStrategyEngine : ISctStrategyEngine
             .Where(s => (s.Status == SampleStatus.Normal && s.IsActive) || s.Status == SampleStatus.NeedMeasure)
             .Where(s => s.SampleType == SampleType.TypeStd
                         || (policy.ControlTypeStdMixed && s.SampleType == SampleType.Control))
-            // 类型标准化样与混用并入的检查样统一按牌号精确匹配（牌号未知时放行兜底）
+            // 控样与混用并入的检查样统一按牌号精确匹配（牌号未知时放行兜底）
             .Where(s => target is null || string.Equals(s.AlloyType?.Trim(), target, StringComparison.Ordinal))
             .Where(s => policy.ControlTypeStdMixed || s.SampleType != SampleType.TypeStd || !IsControlTwin(s.SampleId))
             .OrderBy(s => s.Status == SampleStatus.Normal ? 0 : 1)      // Normal 优先，NeedMeasure 兜底

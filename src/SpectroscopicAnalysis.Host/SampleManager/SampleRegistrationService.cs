@@ -51,7 +51,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         var type = form.SampleType;
         var sample = type == SampleType.Production ? null : BuildSample(form);
         var productionSample = type == SampleType.Production ? BuildProductionSample(form) : null;
-        // 检查样兼任类型标准化样：同批构造 TypeStd 孪生档案（编号 -T 后缀、同架位、同牌号、互指 PairSampleId）
+        // 检查样兼任控样：同批构造 TypeStd 孪生档案（编号 -T 后缀、同架位、同牌号、互指 PairSampleId）
         SctSample? twinSample = null;
         if (sample is not null && type == SampleType.Control && form.RegisterAsTypeStdTwin)
         {
@@ -139,7 +139,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
                     {
                         _samples.Insert(twinSample);   // 兼任孪生同批入库（逐行事务，失败时上方统一进错误链）
                     }
-                    // 检查样/类型标准化样认证标准值写入本体（兼任孪生共享主样一份，不重复写库）
+                    // 检查样/控样认证标准值写入本体（兼任孪生共享主样一份，不重复写库）
                     if (certifiedValues.Count > 0)
                     {
                         _certifiedValues.ReplaceBySampleId(sample!.SampleId, certifiedValues);
@@ -178,7 +178,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         _engine.SubmitTask(taskType, form.SampleId.Trim(), reason);
         _systemLog.Log("UI操作", twinSample is null
             ? $"样品注册：{form.SampleId.Trim()}（{form.SampleType}）"
-            : $"样品注册：{form.SampleId.Trim()}（{form.SampleType}，兼任类型标准化样，孪生档案 {twinSample.SampleId}）");
+            : $"样品注册：{form.SampleId.Trim()}（{form.SampleType}，兼任控样，孪生档案 {twinSample.SampleId}）");
         return null;
     }
 
@@ -209,7 +209,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
             return null;
         }
 
-        // 控样/检查样/类型标准样：架位 + 使用次数（初始厚度非必填：未填则注册后强制先测高）
+        // 标准样/检查样/控样：架位 + 使用次数（初始厚度非必填：未填则注册后强制先测高）
         if (string.IsNullOrWhiteSpace(form.RackPosition))
         {
             return "样品架位置不能为空";
@@ -232,7 +232,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         {
             return "最大使用次数必须为不小于 1 的整数";
         }
-        // 牌号约束：检查样与类型标准化样复用生产样牌号体系（必填，数据库触发器放行 Control/TypeStd）；标准化样不关联牌号
+        // 牌号约束：检查样与控样复用生产样牌号体系（必填，数据库触发器放行 Control/TypeStd）；标准样不关联牌号
         if (form.SampleType is SampleType.Control or SampleType.TypeStd)
         {
             var alloyError = ValidateAlloyGrade(form.AlloyType);
@@ -244,7 +244,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         }
         if (!string.IsNullOrWhiteSpace(form.AlloyType))
         {
-            return "仅生产样/检查样/类型标准化样可关联牌号，标准化样请留空";
+            return "仅生产样/检查样/控样可关联牌号，标准样请留空";
         }
         return null;
     }
@@ -310,7 +310,7 @@ public sealed class SampleRegistrationService : ISampleRegistrationService
         return null;
     }
 
-    /// <summary>牌号必填与铸造铝代号防御校验（生产样/检查样/类型标准化样共用）。</summary>
+    /// <summary>牌号必填与铸造铝代号防御校验（生产样/检查样/控样共用）。</summary>
     private static string? ValidateAlloyGrade(string? alloyType)
     {
         if (string.IsNullOrWhiteSpace(alloyType))

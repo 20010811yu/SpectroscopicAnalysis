@@ -474,9 +474,9 @@ public sealed class WorkflowOrchestratorTests
     // ==================== 生产前合金切换前置类型标准化 ====================
 
     [Fact]
-    public async Task 无匹配合金类型标准化样_生产样跳过置待分析并继续下一任务()
+    public async Task 无匹配合金控样_生产样跳过置待分析并继续下一任务()
     {
-        // 生产样 1（合金 9999 无匹配类型标准化样）→ 生产样 2（合金 3003 有匹配）：样 1 跳过生产置待分析，样 2 正常生产
+        // 生产样 1（合金 9999 无匹配控样）→ 生产样 2（合金 3003 有匹配）：样 1 跳过生产置待分析，样 2 正常生产
         _production.Store.Add(new ProductionSample
         {
             SampleId = "P-9999", SampleType = "Production",
@@ -516,7 +516,7 @@ public sealed class WorkflowOrchestratorTests
     [Fact]
     public async Task 合金切换_生产前先执行匹配合金的类型标准化()
     {
-        // 生产样 1（合金 3003）→ 生产样 2（合金 6061）：第二个生产任务前应先对 6061 的类型标准化样执行 ID_CYCLE=2
+        // 生产样 1（合金 3003）→ 生产样 2（合金 6061）：第二个生产任务前应先对 6061 的控样执行 ID_CYCLE=2
         _production.Store.Add(new ProductionSample
         {
             SampleId = "P-3003", SampleType = "Production",
@@ -539,7 +539,7 @@ public sealed class WorkflowOrchestratorTests
         await WaitUntilAsync(() => _production.GetResults("P-6061").Any());
         await orchestrator.StopAsync(CancellationToken.None);
 
-        // 执行次序：P-3003（合金 3003 无匹配类型标准化样）跳过生产 → TYP-6061 前置类型标准化（ID_CYCLE=2）→ P-6061 生产
+        // 执行次序：P-3003（合金 3003 无匹配控样）跳过生产 → TYP-6061 前置类型标准化（ID_CYCLE=2）→ P-6061 生产
         var cycles = _gateway.SentCycles.Select(c => (c.SampleId, c.IdCycle)).ToList();
         Assert.Equal(2, cycles.Count);
         Assert.Equal(("TYP-6061", 2), cycles[0]);       // 前置类型标准化（合金匹配 6061）
@@ -668,7 +668,7 @@ public sealed class WorkflowOrchestratorTests
     [Fact]
     public async Task 号牌切换_先类型标准化再控制检查最后进入生产样分析()
     {
-        // 既有类型标准化基准为 3003；待分析生产样切换为 6061，且 6061 同时具备类型标准化样与检查样
+        // 既有类型标准化基准为 3003；待分析生产样切换为 6061，且 6061 同时具备控样与检查样
         var typeStd3003 = MakeSample("TYP-3003", type: SampleType.TypeStd);
         typeStd3003.AlloyType = "3003";
         var typeStd6061 = MakeSample("TYP-6061", type: SampleType.TypeStd);

@@ -70,11 +70,11 @@ public sealed class CertifiedValueMatrixRowItem
     public string SampleId { get; init; } = string.Empty;
     /// <summary>主样类型键（SettingUp/Control/TypeStd；无档案为空串）。</summary>
     public string SampleTypeKey { get; init; } = string.Empty;
-    /// <summary>主样类型中文展示（控样/检查样/类型标准化样；无档案为 —）。</summary>
+    /// <summary>主样类型中文展示（标准样/检查样/控样；无档案为 —）。</summary>
     public string SampleTypeText { get; init; } = "—";
     /// <summary>兼任孪生档案编号（无则 null）。</summary>
     public string? PairSampleId { get; init; }
-    /// <summary>兼任孪生类型键（筛选匹配用，如检查样兼任类型标准化样时为 TypeStd）。</summary>
+    /// <summary>兼任孪生类型键（筛选匹配用，如检查样兼任控样时为 TypeStd）。</summary>
     public string? PairSampleTypeKey { get; init; }
     /// <summary>兼任孪生下行提示（如「兼任 CTL-01-T」，无则 null）。</summary>
     public string? TwinHintText { get; init; }

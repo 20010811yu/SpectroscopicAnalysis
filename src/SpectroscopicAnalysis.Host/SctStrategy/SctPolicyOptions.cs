@@ -11,10 +11,10 @@ public static class ControlInsertMode
     public const string ByTime = "ByTime";
 }
 
-/// <summary>控样选择规则（任务清单第 5 节②：多个可用时选使用次数最少 / 轮询）。</summary>
+/// <summary>标准样选择规则（任务清单第 5 节②：多个可用时选使用次数最少 / 轮询）。</summary>
 public static class SettingSampleSelectionMode
 {
-    /// <summary>选使用次数最少的控样。</summary>
+    /// <summary>选使用次数最少的标准样。</summary>
     public const string LeastUsed = "LeastUsed";
 
     /// <summary>轮询选取。</summary>
@@ -23,12 +23,12 @@ public static class SettingSampleSelectionMode
 
 /// <summary>
 /// SCT 策略配置（PDF 第六节 + 任务清单第 5 节：检查样插入、超差判定、标准化触发项、
-/// 控样选择规则、检查样轮换与合金匹配、类型标准化触发、超差闭环重测上限）。
+/// 标准样选择规则、检查样轮换与合金匹配、类型标准化触发、超差闭环重测上限）。
 /// 纯数据对象，不含策略逻辑；持久化经 ISctPolicyStore。
 /// </summary>
 public sealed class SctPolicyOptions
 {
-    /// <summary>控样选择规则：LeastUsed / RoundRobin（任务清单第 5 节②）。</summary>
+    /// <summary>标准样选择规则：LeastUsed / RoundRobin（任务清单第 5 节②）。</summary>
     public string SettingSampleSelectionMode { get; set; } = "LeastUsed";
 
     /// <summary>多块检查样轮换启用（任务清单第 5 节③）。</summary>
@@ -46,7 +46,7 @@ public sealed class SctPolicyOptions
     /// <summary>检查样超差闭环：标准化后验证重测次数上限（仍失败 → 报警并暂停自动模式，任务清单第 5 节④）。</summary>
     public int ControlRecheckMaxCount { get; set; } = 1;
 
-    /// <summary>检查样与类型标准化样混用（默认 false 类型互斥）。勾选后两类样品可互相承担对方任务：
+    /// <summary>检查样与控样混用（默认 false 类型互斥）。勾选后两类样品可互相承担对方任务：
     /// 自动选样在使用次数最少的同一候选池中选取、次数并列时优先本类型；任务完成计时按任务用途归属。</summary>
     public bool ControlTypeStdMixed { get; set; } = false;
 
@@ -65,7 +65,7 @@ public sealed class SctPolicyOptions
     /// <summary>判定限值（如 σ 倍数 2/3，或百分比 5 表示 ±5%）。</summary>
     public double LimitValue { get; set; } = 2;
 
-    /// <summary>检查样超差后自动触发控样标准化（超差闭环第一步）。</summary>
+    /// <summary>检查样超差后自动触发标准样标准化（超差闭环第一步）。</summary>
     public bool AutoStandardizeOnControlFail { get; set; } = true;
 
     /// <summary>切换到自动模式时执行标准化。</summary>

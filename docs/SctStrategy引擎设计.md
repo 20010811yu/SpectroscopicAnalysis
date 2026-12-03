@@ -20,7 +20,7 @@ UI → Workflow → SctStrategyEngine（本文） → DeviceInterface / 数据�
 | 职责 | 说明 |
 |---|---|
 | 触发判断 | 按策略配置判断何时插入标准化/控制检查/类型标准化任务 |
-| 样品选择 | 从标样库选出本次任务的目标样品（控样/检查样/类型标准化样） |
+| 样品选择 | 从标样库选出本次任务的目标样品（标准样/检查样/控样） |
 | 优先级调度 | 维护任务队列，按 P29 固定优先级次序出队 |
 | 超差闭环 | 检查样超差 → 标准化 → 重测验证 → 恢复/报警暂停 的状态推进 |
 | 测高联动 | 使用次数达阈值 → NeedMeasure → 插入测高任务 → 厚度流转 |
@@ -44,7 +44,7 @@ UI → Workflow → SctStrategyEngine（本文） → DeviceInterface / 数据�
 /// <summary>SCT 任务类型（与 CYCLE_START_REQUEST 的 ID_CYCLE 对齐）。</summary>
 public static class SctTaskType
 {
-    public const string Standardize     = "Standardize";     // 控样标准化（ID_CYCLE=2）
+    public const string Standardize     = "Standardize";     // 标准样标准化（ID_CYCLE=2）
     public const string ControlCheck    = "ControlCheck";    // 检查样检查（ID_CYCLE=3）
     public const string TypeStandardize = "TypeStandardize"; // 类型标准化
     public const string HeightMeasure   = "HeightMeasure";   // 测高
@@ -155,7 +155,7 @@ public static class SctTaskStatus
 |---|---|---|---|
 | Standardize | `SampleType=SettingUp`、`Status=Normal`、`IsActive`、匹配当前分析方法 | `SettingSampleSelectionMode`：`LeastUsed`（UsageCount 最少）/ `RoundRobin`（按上次使用时间最早轮询） | 报警（登记错误码）+ 暂停分析 |
 | ControlCheck | `SampleType=Control`、`Status=Normal`、`IsActive` | `ControlRotationEnabled` → 多块轮换（选最久未用） | 同上 |
-| TypeStandardize | `SampleType=TypeStd`、`Status=Normal`、`IsActive`、AlloyType **精确匹配**目标合金 | 同控样规则 | 同上 |
+| TypeStandardize | `SampleType=TypeStd`、`Status=Normal`、`IsActive`、AlloyType **精确匹配**目标合金 | 同标准样规则 | 同上 |
 | HeightMeasure | 目标样品即任务携带的 SampleId | 不选择 | — |
 
 ## 10. 对外接口（草案）
@@ -191,9 +191,9 @@ public interface ISctStrategyEngine
 
 - 全部异常走统一错误链（`IErrorCollector.Collect`），携带 TaskId/SampleId/步骤上下文；禁止空 catch；
 - 新错误码（建议，使用前先登记开发规范 11.1）：
-  - `5101` 控样选择无可用样品（报警暂停分析）
+  - `5101` 标准样选择无可用样品（报警暂停分析）
   - `5102` 检查样超差闭环重测耗尽（报警暂停自动模式）
-  - `5103` 类型标准化样无匹配（合金无对应标样）
+  - `5103` 控样无匹配（合金无对应标样）
   - `5104` 测高后厚度低于最小厚度（报废更换报警）
 - 触发原因、选样结果、闭环每一步均写 `SCT_OperationLog`（TriggerReason/ResultStatus/系数前后值），满足任务清单第 12 节追溯要求。
 

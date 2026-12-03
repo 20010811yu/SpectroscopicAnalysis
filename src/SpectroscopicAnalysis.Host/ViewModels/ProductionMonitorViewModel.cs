@@ -305,7 +305,7 @@ public sealed partial class ProductionMonitorViewModel : ObservableObject, IPage
             _ => taskType,
         };
 
-        // SampleID → 合金类型映射（生产样必填合金；SCT 样仅类型标准化样有值；队列行展示用）
+        // SampleID → 合金类型映射（生产样必填合金；SCT 样仅控样有值；队列行展示用）
         var alloyMap = new Dictionary<string, string?>();
         foreach (var s in _samples.GetAll())
         {

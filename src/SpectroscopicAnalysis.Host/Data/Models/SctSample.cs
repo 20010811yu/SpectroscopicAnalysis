@@ -21,9 +21,9 @@ public static class SampleType
     public static readonly IReadOnlyDictionary<string, string> DisplayNames = new Dictionary<string, string>
     {
         [Production] = "生产样品",
-        [SettingUp] = "标准化样",
+        [SettingUp] = "标准样",
         [Control] = "检查样",
-        [TypeStd] = "类型标准化样",
+        [TypeStd] = "控样",
     };
 }
 
@@ -38,7 +38,7 @@ public sealed class SctSample
     public string? AlloyType { get; set; }
     public string? RackPosition { get; set; }
     public string? AssociatedMethod { get; set; }
-    /// <summary>兼任孪生档案编号（检查样 ↔ 类型标准化样互指；同一物理样品双角色，空=无兼任）。</summary>
+    /// <summary>兼任孪生档案编号（检查样 ↔ 控样互指；同一物理样品双角色，空=无兼任）。</summary>
     public string? PairSampleId { get; set; }
     public double InitialThickness { get; set; }
     public double CurrentThickness { get; set; }

@@ -48,8 +48,8 @@ public sealed class DbInitializer
         );
         """,
         // 校正系数表（版本化：同方法/元素保留多版本，IsCurrent 仅生效时间最新的版本为 1；不含操作者字段——身份内容已移除）
-        // SourceSampleID（来源控样）外键引用 SCT_Sample.SampleID，可空（NULL 不参与约束）；
-        // ON DELETE SET NULL：删除被引用控样时不阻塞级联删除流程，系数版本保留（来源置空）
+        // SourceSampleID（来源标准样）外键引用 SCT_Sample.SampleID，可空（NULL 不参与约束）；
+        // ON DELETE SET NULL：删除被引用标准样时不阻塞级联删除流程，系数版本保留（来源置空）
         """
         CREATE TABLE IF NOT EXISTS CorrectionCoefficient (
             CoeffID          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,8 +176,9 @@ public sealed class DbInitializer
         "CREATE INDEX IF NOT EXISTS IX_AnalysisResult_Sample_Time ON Analysis_Result(SampleID, OperationTime);",
         "CREATE INDEX IF NOT EXISTS IX_GradingStandard_Category_Order ON Grading_Standard(Category, SortOrder);",
         // 控制限仅允许关联检查样（任务清单第三节硬性约束；SQLite 外键无法跨列限定父表类型，以触发器强制）
+        "DROP TRIGGER IF EXISTS trg_ControlLimit_ControlOnly;",
         """
-        CREATE TRIGGER IF NOT EXISTS trg_ControlLimit_ControlOnly
+        CREATE TRIGGER trg_ControlLimit_ControlOnly
         BEFORE INSERT ON ControlLimit
         FOR EACH ROW
         WHEN (SELECT SampleType FROM SCT_Sample WHERE SampleID = NEW.SampleID) != 'Control'
@@ -185,37 +186,42 @@ public sealed class DbInitializer
             SELECT RAISE(ABORT, '控制限仅允许关联检查样（SampleType=Control）');
         END;
         """,
-        // 校正系数仅来源于控样/类型标准化样（SourceSampleID 可空；同规则以触发器强制）
+        // 校正系数仅来源于标准样/控样（SourceSampleID 可空；同规则以触发器强制）
+        // 触发器报错文案随样品显示名改名更新（控样→标准样、类型标准化样→控样），DROP 后重建使存量库同步生效
+        "DROP TRIGGER IF EXISTS trg_CorrectionCoefficient_SourceSampleType;",
         """
-        CREATE TRIGGER IF NOT EXISTS trg_CorrectionCoefficient_SourceSampleType
+        CREATE TRIGGER trg_CorrectionCoefficient_SourceSampleType
         BEFORE INSERT ON CorrectionCoefficient
         FOR EACH ROW
         WHEN NEW.SourceSampleID IS NOT NULL
              AND (SELECT SampleType FROM SCT_Sample WHERE SampleID = NEW.SourceSampleID) NOT IN ('SettingUp', 'TypeStd')
         BEGIN
-            SELECT RAISE(ABORT, '校正系数来源样品仅允许控样/类型标准化样（SettingUp/TypeStd）');
+            SELECT RAISE(ABORT, '校正系数来源样品仅允许标准样/控样（SettingUp/TypeStd）');
         END;
         """,
-        // 存量库升级：删除旧版"仅 TypeStd 允许合金"触发器，改为放行检查样与类型标准化样（标准化样 SettingUp 仍禁止）
+        // 存量库升级：删除旧版"仅 TypeStd 允许合金"触发器，改为放行检查样与控样（标准样 SettingUp 仍禁止）
         "DROP TRIGGER IF EXISTS trg_SCT_Sample_AlloyType_TypeStdOnly;",
         "DROP TRIGGER IF EXISTS trg_SCT_Sample_AlloyType_TypeStdOnly_Update;",
-        // SCT 样品牌号仅检查样/类型标准化样可关联（标准化样 SettingUp 不关联牌号；生产样 Production_Sample 不受限）
+        // SCT 样品牌号仅检查样/控样可关联（标准样 SettingUp 不关联牌号；生产样 Production_Sample 不受限）
+        // 报错文案改名后重建（CREATE IF NOT EXISTS 不会更新存量库，须先 DROP）
+        "DROP TRIGGER IF EXISTS trg_SCT_Sample_AlloyType_Allowed;",
+        "DROP TRIGGER IF EXISTS trg_SCT_Sample_AlloyType_Allowed_Update;",
         """
-        CREATE TRIGGER IF NOT EXISTS trg_SCT_Sample_AlloyType_Allowed
+        CREATE TRIGGER trg_SCT_Sample_AlloyType_Allowed
         BEFORE INSERT ON SCT_Sample
         FOR EACH ROW
         WHEN NEW.AlloyType IS NOT NULL AND NEW.SampleType NOT IN ('TypeStd', 'Control')
         BEGIN
-            SELECT RAISE(ABORT, '牌号仅允许关联检查样或类型标准化样（SampleType=Control/TypeStd）');
+            SELECT RAISE(ABORT, '牌号仅允许关联检查样或控样（SampleType=Control/TypeStd）');
         END;
         """,
         """
-        CREATE TRIGGER IF NOT EXISTS trg_SCT_Sample_AlloyType_Allowed_Update
+        CREATE TRIGGER trg_SCT_Sample_AlloyType_Allowed_Update
         BEFORE UPDATE OF AlloyType ON SCT_Sample
         FOR EACH ROW
         WHEN NEW.AlloyType IS NOT NULL AND NEW.SampleType NOT IN ('TypeStd', 'Control')
         BEGIN
-            SELECT RAISE(ABORT, '牌号仅允许关联检查样或类型标准化样（SampleType=Control/TypeStd）');
+            SELECT RAISE(ABORT, '牌号仅允许关联检查样或控样（SampleType=Control/TypeStd）');
         END;
         """,
     };
@@ -226,7 +232,7 @@ public sealed class DbInitializer
         using var conn = _db.Open();
         // 修复历史迁移中断遗留的悬空外键（子表 DDL 引用已删除的 X_old 表；事务外：换位重建含 RENAME）
         RepairStaleForeignKeyReferences(conn);
-        // 一次性重建旧结构系数表（缺版本唯一索引即旧表）：来源必填（控样/类型标准化样）+ 版本唯一约束，
+        // 一次性重建旧结构系数表（缺版本唯一索引即旧表）：来源必填（标准样/控样）+ 版本唯一约束，
         // 重建后由 SeedData.SeedCoefficientsIfEmpty 重填；新结构表不重复重建。
         DropLegacyCoefficientTableIfAny(conn);
         // 存量库移除样品名称字段（须在事务外：legacy_alter_table PRAGMA 事务内不生效）
@@ -266,7 +272,7 @@ public sealed class DbInitializer
         }
         // 存量库迁移：建表脚本对旧库不生效（IF NOT EXISTS），缺失列按表逐个补齐
         AddColumnIfMissing(conn, tx, "SCT_Sample", "AssociatedMethod", "TEXT");
-        // 兼任孪生档案编号（检查样 ↔ 类型标准化样互指；存量行为 NULL）
+        // 兼任孪生档案编号（检查样 ↔ 控样互指；存量行为 NULL）
         AddColumnIfMissing(conn, tx, "SCT_Sample", "PairSampleId", "TEXT");
         // 操作日志补开始时间列（生产样=注册提交时刻，SCT 样=指令下发时刻；存量行为 NULL）
         AddColumnIfMissing(conn, tx, "SCT_OperationLog", "StartTime", "TEXT");
@@ -283,7 +289,7 @@ public sealed class DbInitializer
                 """;
             clean.ExecuteNonQuery();
         }
-        // 校正系数仅来源于控样/类型标准化样：清理存量库中来源为其他类型的系数行（幂等）
+        // 校正系数仅来源于标准样/控样：清理存量库中来源为其他类型的系数行（幂等）
         using (var cleanCoeff = conn.CreateCommand())
         {
             cleanCoeff.Transaction = tx;
@@ -294,7 +300,7 @@ public sealed class DbInitializer
                 """;
             cleanCoeff.ExecuteNonQuery();
         }
-        // SCT 样品牌号仅检查样/类型标准化样：清理存量库中标准化样（SettingUp）上的牌号值（幂等）
+        // SCT 样品牌号仅检查样/控样：清理存量库中标准样（SettingUp）上的牌号值（幂等）
         using (var cleanAlloy = conn.CreateCommand())
         {
             cleanAlloy.Transaction = tx;
@@ -333,10 +339,10 @@ public sealed class DbInitializer
         }
         // 校正系数版本化修复（幂等，须在建唯一索引前执行）：
         // ① 历史库无版本唯一约束时种子数据可能重复播种，先按（方法,元素,版本,来源）去重，保留最小 CoeffID
-        //   （来源参与唯一性：同方法/元素/版本允许控样与类型标准化样两套系数并存）；
+        //   （来源参与唯一性：同方法/元素/版本允许标准样与控样两套系数并存）；
         // ② 有效性规则：同（方法,元素）保留多版本，仅生效时间最新的版本为当前有效（并列时取版本高者），归一化 IsCurrent。
         DedupeAndNormalizeCoefficients(conn, tx);
-        // 来源必填：系数来源仅控样/类型标准化样两类，存量空来源回填为具体控样型号（按 CoeffID 轮转分配，幂等；
+        // 来源必填：系数来源仅标准样/控样两类，存量空来源回填为具体标准样型号（按 CoeffID 轮转分配，幂等；
         // 注意 SQLite 子查询 OFFSET 内不能引用外层列，改用"按编号计数定位"实现轮转）
         using (var fillSource = conn.CreateCommand())
         {
@@ -357,7 +363,7 @@ public sealed class DbInitializer
         using (var idx = conn.CreateCommand())
         {
             idx.Transaction = tx;
-            // 版本+来源唯一索引：同方法/元素/版本允许控样与类型标准化样两套系数并存；防重复播种，使 INSERT OR IGNORE 真正生效
+            // 版本+来源唯一索引：同方法/元素/版本允许标准样与控样两套系数并存；防重复播种，使 INSERT OR IGNORE 真正生效
             idx.CommandText = "CREATE UNIQUE INDEX IF NOT EXISTS UX_Coefficient_Method_Element_Version_Source ON CorrectionCoefficient(MethodID, Element, Version, SourceSampleID);";
             idx.ExecuteNonQuery();
         }

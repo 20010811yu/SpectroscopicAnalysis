@@ -143,7 +143,7 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 控样_架位厚度使用次数齐全时入库初始化并入队标准化()
+    public async Task 标准样_架位厚度使用次数齐全时入库初始化并入队标准化()
     {
         var error = await Create().RegisterAsync(MakeSctForm(SampleType.SettingUp));
 
@@ -158,7 +158,7 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 控样_未填初始厚度注册置需测高厚度未知()
+    public async Task 标准样_未填初始厚度注册置需测高厚度未知()
     {
         var form = MakeSctForm(SampleType.SettingUp);
         form.InitialThickness = "";                          // 初始厚度留空（非必填）
@@ -178,7 +178,7 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 控样_初始厚度填非法值仍被拒()
+    public async Task 标准样_初始厚度填非法值仍被拒()
     {
         var form = MakeSctForm(SampleType.SettingUp);
         form.InitialThickness = "-3";
@@ -209,7 +209,7 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 类型标准化样_合金必填并映射类型标准化任务()
+    public async Task 控样_合金必填并映射类型标准化任务()
     {
         var error = await Create().RegisterAsync(MakeSctForm(SampleType.TypeStd, "TYP-001", alloy: "变形铝-3003"));
 
@@ -219,7 +219,7 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 类型标准化样_缺合金被拒()
+    public async Task 控样_缺合金被拒()
     {
         var error = await Create().RegisterAsync(MakeSctForm(SampleType.TypeStd, "TYP-001"));
 
@@ -228,7 +228,7 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 检查样与类型标准化样_铸造铝代号无法识别被拒()
+    public async Task 检查样与控样_铸造铝代号无法识别被拒()
     {
         var ctlErr = await Create().RegisterAsync(MakeSctForm(SampleType.Control, "CTL-BAD", alloy: "铸造铝-ABC999"));
         var tsErr = await Create().RegisterAsync(MakeSctForm(SampleType.TypeStd, "TS-BAD", alloy: "铸造铝-ABC999"));
@@ -241,11 +241,11 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 控样_填写合金被拒()
+    public async Task 标准样_填写合金被拒()
     {
         var error = await Create().RegisterAsync(MakeSctForm(SampleType.SettingUp, alloy: "变形铝-3003"));
 
-        Assert.Equal("仅生产样/检查样/类型标准化样可关联牌号，标准化样请留空", error);
+        Assert.Equal("仅生产样/检查样/控样可关联牌号，标准样请留空", error);
     }
 
     [Theory]
@@ -311,7 +311,7 @@ public sealed class SampleRegistrationServiceTests
         Assert.Single(_samples.Store);
     }
 
-    // ==================== 检查样兼任类型标准化样（孪生档案） ====================
+    // ==================== 检查样兼任控样（孪生档案） ====================
 
     [Fact]
     public async Task 检查样兼任_双档案互指同架位且同存牌号()
@@ -413,7 +413,7 @@ public sealed class SampleRegistrationServiceTests
     }
 
     [Fact]
-    public async Task 类型标准化样_填写认证标准值入库写入SCT_CertifiedValue()
+    public async Task 控样_填写认证标准值入库写入SCT_CertifiedValue()
     {
         var form = MakeSctForm(SampleType.TypeStd, "TS-10", alloy: "铸造铝-ZL101-S");
         form.CertifiedValues = new[]

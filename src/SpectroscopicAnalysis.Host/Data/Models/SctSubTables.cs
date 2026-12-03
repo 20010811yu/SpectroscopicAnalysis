@@ -25,7 +25,7 @@ public sealed class ControlLimit
 
 /// <summary>
 /// 校正系数（表 CorrectionCoefficient，字段见任务清单 2.3；版本化：IsCurrent + Version）。
-/// 注意：不含操作者字段（身份内容已移除，规则 11）；SourceSampleID 为来源控样，可空。
+/// 注意：不含操作者字段（身份内容已移除，规则 11）；SourceSampleID 为来源标准样，可空。
 /// </summary>
 public sealed class CorrectionCoefficient
 {
@@ -56,7 +56,7 @@ public sealed class SctOperationLog
     public double? ThicknessAfter { get; set; }
     public string? CoeffBefore { get; set; }
     public string? CoeffAfter { get; set; }
-    /// <summary>开始时间（生产样 = 提交样品注册时刻；控样/类型标准化样/检查样 = 激发指令下发时刻；历史行为 NULL）。</summary>
+    /// <summary>开始时间（生产样 = 提交样品注册时刻；标准样/控样/检查样 = 激发指令下发时刻；历史行为 NULL）。</summary>
     public string? StartTime { get; set; }
     /// <summary>完成时间（列名 OperationTime，语义为全部流程执行完成后的记录时刻）。</summary>
     public string OperationTime { get; set; } = string.Empty;

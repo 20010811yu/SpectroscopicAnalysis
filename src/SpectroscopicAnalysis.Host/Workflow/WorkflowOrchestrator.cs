@@ -41,7 +41,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
     /// 仅号牌切换置位，类型标准化到期/手动触发不置位——因此到期且下一生产样同牌号时不会追加控制检查。</summary>
     private string? _pendingPreControlAlloy;
 
-    /// <summary>最近一次"无匹配类型标准化样"报警键（样品:合金；防主循环轮询重复报警）。</summary>
+    /// <summary>最近一次"无匹配控样"报警键（样品:合金；防主循环轮询重复报警）。</summary>
     private string? _alloySwitchAlarmKey;
 
     private SctTask? _current;
@@ -203,7 +203,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             }
 
             // 出队前合金切换检测：队首为生产任务且合金切换时，先入队前置类型标准化（P3 优先自动先执行）；
-            // 本轮若跳过了队首生产任务（无匹配类型标准化样），重跑检测、禁止出队（防下一任务绕过合金检测）
+            // 本轮若跳过了队首生产任务（无匹配控样），重跑检测、禁止出队（防下一任务绕过合金检测）
             if (CheckAlloySwitchBeforeDequeue())
             {
                 Thread.Sleep(1);    // 让出 CPU（跳过路径无 await，避免忙等空转）
@@ -523,7 +523,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
     /// 主循环空闲出队前检查队首——若为生产任务且合金与最近一次类型标准化不同（或基准未知：无类型标准化历史/档案缺失/合金为空，
     /// 均视作需要类型标准化），则将匹配合金的类型标准化任务提交引擎队列（类型标准化 P3 优先于生产 P5，
     /// 自动先于生产出队执行，队列表同步可见）。
-    /// 无匹配类型标准化样 → 5103 报警一次，该生产样跳过生产：移出任务队列、状态置待分析，主循环继续下一任务。
+    /// 无匹配控样 → 5103 报警一次，该生产样跳过生产：移出任务队列、状态置待分析，主循环继续下一任务。
     /// 返回 true 表示本轮已发生跳过（队首已变更），调用方须 continue 重跑检测、禁止本轮出队——
     /// 否则移除队首后同一轮 TryDequeue 会取走下一任务而绕过其合金检测。
     /// </summary>
@@ -566,7 +566,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             return false;    // 同合金：直接生产
         }
 
-        // 合金切换（或基准未知）：选本次牌号匹配的类型标准化样（TypeStd/Normal/启用，使用次数最少优先——与引擎选样规则一致）；
+        // 合金切换（或基准未知）：选本次牌号匹配的控样（TypeStd/Normal/启用，使用次数最少优先——与引擎选样规则一致）；
         // 混用勾选时同步纳入同牌号检查样（次数并列 TypeStd 优先）；未混用时排除控制样孪生（类型互斥，与引擎选样/校验同规则）
         var mixed = _policyStore?.Load().ControlTypeStdMixed == true;
         var typeStd = _samples.GetAll()
@@ -580,16 +580,16 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
 
         if (typeStd is null)
         {
-            // 无匹配类型标准化样：报警（5103）且该生产样不入生产流程——移出任务队列跳过本样品，
+            // 无匹配控样：报警（5103）且该生产样不入生产流程——移出任务队列跳过本样品，
             // 状态保持/归位待分析，主循环继续取下一个任务；每个样品+合金组合只报一次防轮询刷屏
             var alarmKey = $"{next.SampleId}:{currentAlloy}";
             if (_alloySwitchAlarmKey != alarmKey)
             {
                 _alloySwitchAlarmKey = alarmKey;
                 _errors.Collect(ErrorCodes.SctTypeStdUnavailable,
-                    $"合金 {currentAlloy} 无匹配的类型标准化样，跳过生产（样品 {next.SampleId} 置待分析）", next.SampleId);
+                    $"合金 {currentAlloy} 无匹配的控样，跳过生产（样品 {next.SampleId} 置待分析）", next.SampleId);
                 _systemLog.Log("策略引擎",
-                    $"生产合金切换检测：{_lastTypeStdAlloy} → {currentAlloy}（样品 {next.SampleId}），无匹配类型标准化样，样品跳过生产置待分析", "Warning");
+                    $"生产合金切换检测：{_lastTypeStdAlloy} → {currentAlloy}（样品 {next.SampleId}），无匹配控样，样品跳过生产置待分析", "Warning");
             }
 
             _engine.RemoveQueuedTasksBySample(next.SampleId);   // 跳过：该生产样不再进入生产流程
@@ -640,7 +640,7 @@ public sealed class WorkflowOrchestrator : IWorkflowOrchestrator
             $"号牌切换类型标准化完成（{targetAlloy}），前置控制检查（样品 {controlSampleId}）已加入任务队列", "Info");
     }
 
-    /// <summary>从运行日志恢复最近一次类型标准化的合金（最近一条成功 TypeStandardize 记录的样品 → 类型标准化样档案合金；无记录返回 null 视为基准未知）。</summary>
+    /// <summary>从运行日志恢复最近一次类型标准化的合金（最近一条成功 TypeStandardize 记录的样品 → 控样档案合金；无记录返回 null 视为基准未知）。</summary>
     private string? GetLastTypeStdAlloyFromLog()
     {
         try

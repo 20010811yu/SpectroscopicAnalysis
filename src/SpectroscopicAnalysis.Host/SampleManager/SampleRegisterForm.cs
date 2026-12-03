@@ -15,10 +15,10 @@ public sealed class SampleRegisterForm
     /// <summary>分析方法（生产样必选）。</summary>
     public string? AnalysisMethod { get; set; }
 
-    /// <summary>关联合金（生产样/类型标准化样/勾选兼任的检查样必填；其余禁填）。</summary>
+    /// <summary>关联合金（生产样/控样/勾选兼任的检查样必填；其余禁填）。</summary>
     public string? AlloyType { get; set; }
 
-    /// <summary>检查样兼任类型标准化样（true 时同事务创建 TypeStd 孪生档案：编号 -T 后缀、同架位、互指 PairSampleId）。</summary>
+    /// <summary>检查样兼任控样（true 时同事务创建 TypeStd 孪生档案：编号 -T 后缀、同架位、互指 PairSampleId）。</summary>
     public bool RegisterAsTypeStdTwin { get; set; }
 
     /// <summary>货架位置（SCT 样必填，全库唯一）。</summary>
@@ -33,7 +33,7 @@ public sealed class SampleRegisterForm
     /// <summary>最大使用次数文本（SCT 样必填，≥1）。</summary>
     public string MaxUsageCount { get; set; } = string.Empty;
 
-    /// <summary>认证标准值输入行（仅检查样/类型标准化样可填；Al + 9 元素逐行，字符串保留原始输入，解析在注册服务）。</summary>
+    /// <summary>认证标准值输入行（仅检查样/控样可填；Al + 9 元素逐行，字符串保留原始输入，解析在注册服务）。</summary>
     public IReadOnlyList<CertifiedValueInput> CertifiedValues { get; set; } = Array.Empty<CertifiedValueInput>();
 }
 

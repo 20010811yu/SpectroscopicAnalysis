@@ -200,7 +200,7 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <Button Content="控样" Command="{Binding SetFilterCommand}" CommandParameter="SettingUp" Margin="0,0,8,0">
+                        <Button Content="标准样" Command="{Binding SetFilterCommand}" CommandParameter="SettingUp" Margin="0,0,8,0">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
                                     <Style.Triggers>
@@ -226,7 +226,7 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <Button Content="类型标准化样" Command="{Binding SetFilterCommand}" CommandParameter="TypeStd" Margin="0,0,8,0">
+                        <Button Content="控样" Command="{Binding SetFilterCommand}" CommandParameter="TypeStd" Margin="0,0,8,0">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource ModeBtn}">
                                     <Style.Triggers>

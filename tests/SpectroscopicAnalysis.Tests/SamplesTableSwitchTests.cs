@@ -185,12 +185,12 @@ public sealed class SamplesTableSwitchTests
         await vm.LoadCommand.ExecuteAsync(null);
         Assert.Equal(2, vm.CertifiedValues.Count);
 
-        // 筛选「类型标准化样」应同时命中兼任类型标准化样的 CTL-1
+        // 筛选「控样」应同时命中兼任控样的 CTL-1
         vm.SetCertifiedTypeFilterCommand.Execute(SampleType.TypeStd);
         var twinHit = Assert.Single(vm.CertifiedValues);
         Assert.Equal("CTL-1", twinHit.SampleId);
 
-        // 筛选「控样」仅剩 SUS-1
+        // 筛选「标准样」仅剩 SUS-1
         vm.SetCertifiedTypeFilterCommand.Execute(SampleType.SettingUp);
         Assert.Equal("SUS-1", Assert.Single(vm.CertifiedValues).SampleId);
 

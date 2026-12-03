@@ -71,7 +71,7 @@ UI → Workflow（本文） → SctStrategy 引擎 / SampleManager / Correction 
 Workflow 主循环（Auto 模式）:
   engine.TryDequeue(out task)
     → 按 SctTaskType 映射 CYCLE_START_REQUEST:
-        Standardize  → ID_CYCLE=2（控样）
+        Standardize  → ID_CYCLE=2（标准样）
         ControlCheck → ID_CYCLE=3（检查样）
         Production   → ID_CYCLE=1（生产分析）
     → SCT 子状态机推进:

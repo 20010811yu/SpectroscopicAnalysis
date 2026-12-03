@@ -16,7 +16,7 @@ public sealed class CertifiedValueFormViewModelTests
         };
         IReadOnlyList<SctCertifiedValue>? submitted = null;
 
-        var opt = new CertifiedSampleOption("SUS-101", "SUS-101", "控样", "—", null);
+        var opt = new CertifiedSampleOption("SUS-101", "SUS-101", "标准样", "—", null);
         var vm = new CertifiedValueFormViewModel(
             isEditMode: true,
             sampleOptions: new[] { opt },

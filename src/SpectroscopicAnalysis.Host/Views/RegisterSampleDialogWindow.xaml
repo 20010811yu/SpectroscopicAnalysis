@@ -32,7 +32,7 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <!-- 行级显隐：生产样仅分析方法组；生产样/检查样/类型标准样共用铝锭类型+牌号组；控样/检查样/类型标准样共用架位/厚度组 -->
+        <!-- 行级显隐：生产样仅分析方法组；生产样/检查样/控样共用铝锭类型+牌号组；标准样/检查样/控样共用架位/厚度组 -->
         <Style x:Key="ProductionRow" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
@@ -69,7 +69,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <!-- 仅检查样：兼任类型标准化样勾选行 -->
+        <!-- 仅检查样：兼任控样勾选行 -->
         <Style x:Key="ControlRow" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
@@ -78,7 +78,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <!-- 仅检查样/类型标准化样：认证标准值录入区 -->
+        <!-- 仅检查样/控样：认证标准值录入区 -->
         <Style x:Key="CertValueRow" TargetType="FrameworkElement">
             <Setter Property="Visibility" Value="Collapsed" />
             <Style.Triggers>
@@ -134,7 +134,7 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 生产样/检查样/类型标准化样：铝锭类型（必选；纯铝/铸造铝/变形铝，驱动牌号下拉联动） -->
+                <!-- 生产样/检查样/控样：铝锭类型（必选；纯铝/铸造铝/变形铝，驱动牌号下拉联动） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource AlloyRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -147,7 +147,7 @@
                                   SelectedItem="{Binding SelectedIngotCategory}" />
                     </Grid>
                 </StackPanel>
-                <!-- 生产样/检查样/类型标准化样：牌号（随铝锭类别联动；选定后 AlloyType 合成"类别-牌号"，判级与标样调度精确匹配） -->
+                <!-- 生产样/检查样/控样：牌号（随铝锭类别联动；选定后 AlloyType 合成"类别-牌号"，判级与标样调度精确匹配） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource AlloyRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -181,7 +181,7 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 控样/检查样/类型标准样：架位 + 最大使用次数（双列） -->
+                <!-- 标准样/检查样/控样：架位 + 最大使用次数（双列） -->
                 <StackPanel Margin="0,0,0,8" Style="{StaticResource StdRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -205,7 +205,7 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 控样/检查样/类型标准样：初始/最小厚度（双列） -->
+                <!-- 标准样/检查样/控样：初始/最小厚度（双列） -->
                 <StackPanel Margin="0,0,0,8" Style="{StaticResource StdRow}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -227,12 +227,12 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-                <!-- 仅检查样：兼任类型标准化样（勾选后同事务创建孪生档案，与检查样本体共用同架位、同牌号、同标准值） -->
+                <!-- 仅检查样：兼任控样（勾选后同事务创建孪生档案，与检查样本体共用同架位、同牌号、同标准值） -->
                 <StackPanel Orientation="Vertical" Margin="0,0,0,8" Style="{StaticResource ControlRow}">
-                    <CheckBox Content="兼任类型标准化样（同一物理样品，将同时创建孪生档案：编号 -T 后缀、同架位、同牌号、共享标准值）"
+                    <CheckBox Content="兼任控样（同一物理样品，将同时创建孪生档案：编号 -T 后缀、同架位、同牌号、共享标准值）"
                               IsChecked="{Binding RegisterAsTypeStdTwin}" />
                 </StackPanel>
-                <!-- 检查样/类型标准化样：认证标准值（Al + 9 元素，可留空；兼任孪生与本体共享一份） -->
+                <!-- 检查样/控样：认证标准值（Al + 9 元素，可留空；兼任孪生与本体共享一份） -->
                 <StackPanel Orientation="Vertical" Margin="0,4,0,8" Style="{StaticResource CertValueRow}">
                     <TextBlock Text="认证标准值（%，可留空；兼任孪生与本体共享同一套标准值）"
                                Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="0,0,0,6" />

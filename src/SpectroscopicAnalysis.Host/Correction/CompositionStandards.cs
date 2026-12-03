@@ -18,7 +18,7 @@ public static class CompositionStandards
     /// <summary>变形铝合金样在 AlloyType 中的类别前缀约定（如"变形铝-6061"）。</summary>
     public const string WroughtAlloyPrefix = "变形铝";
 
-    /// <summary>注册表单"铝锭类型"选项（生产样/检查样/类型标准化样共用；判级标准录入情况见 CategoryStandardNames）。</summary>
+    /// <summary>注册表单"铝锭类型"选项（生产样/检查样/控样共用；判级标准录入情况见 CategoryStandardNames）。</summary>
     public static readonly IReadOnlyList<string> IngotCategoryOptions =
         [RawAluminumAlloyPrefix, CastingAlloyPrefix, WroughtAlloyPrefix];
 

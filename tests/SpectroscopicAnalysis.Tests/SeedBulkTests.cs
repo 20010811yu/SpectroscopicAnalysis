@@ -35,7 +35,7 @@ public sealed class SeedBulkTests
                 return (long)cmd.ExecuteScalar()!;
             }
 
-            Assert.Equal(17, Count("SCT_Sample"));   // 行业标配：设置样 3 + 控制样 6 + 类型标准化样 8
+            Assert.Equal(17, Count("SCT_Sample"));   // 行业标配：标准样 3 + 控制样 6 + 控样 8
             Assert.True(Count("SCT_CertifiedValue") >= 34, $"CertifiedValue={Count("SCT_CertifiedValue")}");
             Assert.True(Count("ControlLimit") >= 30, $"ControlLimit={Count("ControlLimit")}");
             Assert.True(Count("CorrectionCoefficient") >= 5000, $"Coeff={Count("CorrectionCoefficient")}");
@@ -44,7 +44,7 @@ public sealed class SeedBulkTests
             // 状态两值化后：仅已完成样(约50%)×1~2 条生成结果；待分析样（含失败回退）不落结果
             Assert.True(Count("Analysis_Result") >= 5000, $"AnalysisResult={Count("Analysis_Result")}");
 
-            // 标样类型配比与行业标配一致（设置样 2–4 / 控制样 3–6 低中高覆盖 / 类型标准化样 5–10）
+            // 标样类型配比与行业标配一致（标准样 2–4 / 控制样 3–6 低中高覆盖 / 控样 5–10）
             Assert.Equal(3, CountWhere("SCT_Sample", "SampleType = 'SettingUp'"));
             Assert.Equal(6, CountWhere("SCT_Sample", "SampleType = 'Control'"));
             Assert.Equal(8, CountWhere("SCT_Sample", "SampleType = 'TypeStd'"));
@@ -263,7 +263,7 @@ public sealed class SeedBulkTests
     }
 
     [Fact]
-    public void CorrectionCoefficient_来源仅控样与类型标准化样()
+    public void CorrectionCoefficient_来源仅标准样与控样()
     {
         var path = Path.Combine(Path.GetTempPath(), $"seedtest_{Guid.NewGuid():N}.db");
         try
@@ -310,11 +310,11 @@ public sealed class SeedBulkTests
                 cmd.ExecuteNonQuery();
             }
 
-            InsertCoeff("SUS-T2");      // 控样 → 成功
-            InsertCoeff("TS-T2-01");    // 类型标准化样 → 成功
+            InsertCoeff("SUS-T2");      // 标准样 → 成功
+            InsertCoeff("TS-T2-01");    // 控样 → 成功
 
             var ex = Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => InsertCoeff("CTL-T2"));
-            Assert.Contains("校正系数来源样品仅允许控样/类型标准化样", ex.Message);
+            Assert.Contains("校正系数来源样品仅允许标准样/控样", ex.Message);
 
             // 存量清理：DROP 触发器模拟旧库，插入来源为检查样的违规行 → EnsureCreated 后被清除
             using (var cmd = conn.CreateCommand())
@@ -347,7 +347,7 @@ public sealed class SeedBulkTests
     }
 
     [Fact]
-    public void SctSample_AlloyType_仅检查样与类型标准化样可关联()
+    public void SctSample_AlloyType_仅检查样与控样可关联()
     {
         var path = Path.Combine(Path.GetTempPath(), $"seedtest_{Guid.NewGuid():N}.db");
         try
@@ -358,7 +358,7 @@ public sealed class SeedBulkTests
             seed.SeedDemo();
             using var conn = db.Open();
 
-            // 种子合规：标准化样（SettingUp）的 AlloyType 全为 NULL，检查样与类型标准化样均有牌号
+            // 种子合规：标准样（SettingUp）的 AlloyType 全为 NULL，检查样与控样均有牌号
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = "SELECT COUNT(*) FROM SCT_Sample WHERE SampleType NOT IN ('TypeStd', 'Control') AND AlloyType IS NOT NULL";
@@ -391,13 +391,13 @@ public sealed class SeedBulkTests
                 cmd.ExecuteNonQuery();
             }
 
-            SetAlloy("TS-T3-01");       // 类型标准化样 → 成功
+            SetAlloy("TS-T3-01");       // 控样 → 成功
             SetAlloy("CTL-T3");         // 检查样 → 成功
 
-            // 标准化样（SettingUp）→ 触发器拦截
+            // 标准样（SettingUp）→ 触发器拦截
             Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => SetAlloy("SUS-T3"));
 
-            // 存量升级：模拟旧库（挂旧版 TypeStdOnly 触发器 + 给标准化样强写牌号）→ EnsureCreated 替换触发器、清标准化样、保留检查样
+            // 存量升级：模拟旧库（挂旧版 TypeStdOnly 触发器 + 给标准样强写牌号）→ EnsureCreated 替换触发器、清标准样、保留检查样
             using (var cmd = conn.CreateCommand())
             {
                 cmd.CommandText = """

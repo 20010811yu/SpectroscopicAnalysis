@@ -706,7 +706,7 @@ public sealed class SctStrategyEngineTests
         Assert.False(engine.TryDequeue(out _));
     }
 
-    // ==================== 检查样与类型标准化样混用 ====================
+    // ==================== 检查样与控样混用 ====================
 
     /// <summary>按数量插入路径辅助：配置 ByCount=1 并触发一次生产完成，出队控制检查任务。</summary>
     private SctTask EnqueueControlCheckViaProduction(string productionId)
@@ -725,20 +725,20 @@ public sealed class SctStrategyEngineTests
     public void 混用_控制检查按使用次数最少选取且并列优先本类型()
     {
         _policy.Current.ControlTypeStdMixed = true;
-        // 检查样 usage=5，类型标准化样 usage=5：并列 → 优先本类型 Control
+        // 检查样 usage=5，控样 usage=5：并列 → 优先本类型 Control
         _samples.Store.Add(MakeSample("HC-01", SampleType.Control, usage: 5));
         _samples.Store.Add(MakeSample("TS-01", SampleType.TypeStd, alloy: "6063", usage: 5));
         var task = EnqueueControlCheckViaProduction("P-MIX");
         Assert.Equal("HC-01", task.SampleId);
 
-        // 检查样 usage 提到 10：类型标准化样次数更少 → 混用选中 TS-01
+        // 检查样 usage 提到 10：控样次数更少 → 混用选中 TS-01
         _samples.GetById("HC-01")!.UsageCount = 10;
         var task2 = EnqueueControlCheckViaProduction("P-MIX2");
         Assert.Equal("TS-01", task2.SampleId);
     }
 
     [Fact]
-    public void 混用_无可用检查样时回退选类型标准化样()
+    public void 混用_无可用检查样时回退选控样()
     {
         _policy.Current.ControlTypeStdMixed = true;
         _samples.Store.Add(MakeSample("TS-01", SampleType.TypeStd, alloy: "6063"));
@@ -761,7 +761,7 @@ public sealed class SctStrategyEngineTests
     }
 
     [Fact]
-    public void 混用_无匹配合金类型标准化样时回退选同牌号检查样()
+    public void 混用_无匹配合金控样时回退选同牌号检查样()
     {
         _policy.Current.ControlTypeStdMixed = true;
         _samples.Store.Add(MakeSample("HC-OTHER", SampleType.Control, alloy: "6063", usage: 0));
@@ -775,7 +775,7 @@ public sealed class SctStrategyEngineTests
     }
 
     [Fact]
-    public void 未混用_无匹配合金类型标准化样仍报警()
+    public void 未混用_无匹配合金控样仍报警()
     {
         _samples.Store.Add(MakeSample("HC-01", SampleType.Control, alloy: "3003"));
         var engine = Create();

@@ -6,7 +6,7 @@ using SpectroscopicAnalysis.Host.Data.Repositories;
 namespace SpectroscopicAnalysis.Host.Data;
 
 /// <summary>
-/// 演示种子数据：标样按电解铝厂行业标配（设置样 3、控制样 6 低/中/高各 2、类型标准化样 8 合金系列，
+/// 演示种子数据：标样按电解铝厂行业标配（标准样 3、控制样 6 低/中/高各 2、控样 8 合金系列，
 /// 总 17 块；架位对齐货架示意 A01–E05）；单事务、幂等，仅空库注入。
 /// </summary>
 public sealed class SeedData
@@ -48,25 +48,25 @@ public sealed class SeedData
 
     /// <summary>
     /// 注入演示样品与各子表数据（INSERT OR IGNORE 幂等，单事务）。
-    /// 标样配置按电解铝厂行业标准（任务清单补充）：设置样 3 块（2–4）、控制样 6 块低/中/高各 2（3–6）、
-    /// 类型标准化样 8 个合金系列（5–10），总 17 块（12–25）；架位全部落在货架示意 A01–E05（RackDirectory 5×5）。
+    /// 标样配置按电解铝厂行业标准（任务清单补充）：标准样 3 块（2–4）、控制样 6 块低/中/高各 2（3–6）、
+    /// 控样 8 个合金系列（5–10），总 17 块（12–25）；架位全部落在货架示意 A01–E05（RackDirectory 5×5）。
     /// </summary>
     public void SeedDemo()
     {
         var samples = new List<SctSample>
         {
-            // 设置样（Setting-up/漂移校正样）×3：适中含量、稳定性好，日常标准化用
+            // 标准样（Setting-up/漂移校正样）×3：适中含量、稳定性好，日常标准化用
             new() { SampleId = "SUS-101", SampleType = SampleType.SettingUp, RackPosition = "A01", InitialThickness = 12.0, CurrentThickness = 11.8, MinThickness = 8.0, UsageCount = 18, MaxUsageCount = 50, Status = SampleStatus.Normal, LastUseTime = DateTime.Parse("2026-11-09 08:02"), LastHeightCheckTime = DateTime.Parse("2026-11-08 08:00") },
             new() { SampleId = "SUS-102", SampleType = SampleType.SettingUp, RackPosition = "A02", InitialThickness = 11.5, CurrentThickness = 11.4, MinThickness = 8.0, UsageCount = 12, MaxUsageCount = 50, Status = SampleStatus.Normal, LastUseTime = DateTime.Parse("2026-11-09 09:40"), LastHeightCheckTime = DateTime.Parse("2026-11-07 08:00") },
             new() { SampleId = "SUS-103", SampleType = SampleType.SettingUp, RackPosition = "A03", InitialThickness = 12.0, CurrentThickness = 8.5, MinThickness = 8.0, UsageCount = 48, MaxUsageCount = 50, Status = SampleStatus.NeedMeasure, LastUseTime = DateTime.Parse("2026-11-09 10:12"), LastHeightCheckTime = DateTime.Parse("2026-11-05 14:20") },
-            // 控制样/检查样（Control Sample）×6：覆盖纯铝/变形铝/铸造铝三大类别牌号，与生产样/类型标准化样一致
+            // 控制样/检查样（Control Sample）×6：覆盖纯铝/变形铝/铸造铝三大类别牌号，与生产样/控样一致
             new() { SampleId = "CTL-101", SampleType = SampleType.Control, AlloyType = "纯铝-Al99.85", RackPosition = "B01", InitialThickness = 17.0, CurrentThickness = 16.9, MinThickness = 6.0, UsageCount = 22, MaxUsageCount = 60, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-06 08:00") },
             new() { SampleId = "CTL-102", SampleType = SampleType.Control, AlloyType = "纯铝-Al99.70", RackPosition = "B02", InitialThickness = 17.5, CurrentThickness = 17.5, MinThickness = 6.0, UsageCount = 0, MaxUsageCount = 60, Status = SampleStatus.Normal },
             new() { SampleId = "CTL-103", SampleType = SampleType.Control, AlloyType = "变形铝-1060", RackPosition = "B03", InitialThickness = 19.0, CurrentThickness = 18.6, MinThickness = 6.0, UsageCount = 41, MaxUsageCount = 60, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-08 08:00") },
             new() { SampleId = "CTL-104", SampleType = SampleType.Control, AlloyType = "变形铝-3003", RackPosition = "B04", InitialThickness = 18.5, CurrentThickness = 18.2, MinThickness = 6.0, UsageCount = 15, MaxUsageCount = 60, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-04 08:00") },
             new() { SampleId = "CTL-105", SampleType = SampleType.Control, AlloyType = "铸造铝-ZL101-S", RackPosition = "B05", InitialThickness = 18.0, CurrentThickness = 17.8, MinThickness = 6.0, UsageCount = 9, MaxUsageCount = 60, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-08 08:00") },
             new() { SampleId = "CTL-106", SampleType = SampleType.Control, AlloyType = "铸造铝-ZL104-S", RackPosition = "C01", InitialThickness = 18.0, CurrentThickness = 17.6, MinThickness = 6.0, UsageCount = 30, MaxUsageCount = 60, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-03 08:00") },
-            // 类型标准化样（Type Standardization）×8：覆盖纯铝/变形铝/铸造铝三大类别，AlloyType 与
+            // 控样（Type Standardization）×8：覆盖纯铝/变形铝/铸造铝三大类别，AlloyType 与
             // 注册表单合成格式一致（"类别-牌号"，如"纯铝-Al99.70"/"铸造铝-ZL104-S"），保证生产样合金切换可精确匹配
             new() { SampleId = "TS-AL9985", SampleType = SampleType.TypeStd, AlloyType = "纯铝-Al99.85", RackPosition = "C02", InitialThickness = 15.0, CurrentThickness = 14.7, MinThickness = 7.0, UsageCount = 28, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-10-30 16:00") },
             new() { SampleId = "TS-AL9970", SampleType = SampleType.TypeStd, AlloyType = "纯铝-Al99.70", RackPosition = "C03", InitialThickness = 16.0, CurrentThickness = 15.5, MinThickness = 7.0, UsageCount = 8, MaxUsageCount = 40, Status = SampleStatus.Normal, LastHeightCheckTime = DateTime.Parse("2026-11-02 09:30") },
@@ -107,7 +107,7 @@ public sealed class SeedData
             cmd.ExecuteNonQuery();
         }
 
-        // 设置样-102 标准值（演示）
+        // 标准样-102 标准值（演示）
         InsertCertifiedValue(conn, tx, "SUS-102", "Si", 0.0812, 0.0008);
         InsertCertifiedValue(conn, tx, "SUS-102", "Fe", 0.2045, 0.0015);
         InsertCertifiedValue(conn, tx, "SUS-102", "Cu", 0.0018, 0.0002);
@@ -130,7 +130,7 @@ public sealed class SeedData
     /// 批量生成子表演示数据（确定性：按索引取模，每次种子一致；标样为 17 块行业标配，见 SeedDemo）：
     /// 标准值 = 每样品 2 个元素 × 17 样品 = 34 行；
     /// 控制限 = 6 块控制样 × 5 元素（轮转）= 30 行；
-    /// 校正系数 = 4 方法 × 10 元素 × 125 版本 = 5000 行（来源轮转设置样/类型标准化样共 11 块）；
+    /// 校正系数 = 4 方法 × 10 元素 × 125 版本 = 5000 行（来源轮转标准样/控样共 11 块）；
     /// 操作日志 = 80000 行（轮转类型/结果状态，时间递减，样品轮转 17 块）。
     /// </summary>
     private static void SeedBulkSubTables(SqliteConnection conn, SqliteTransaction tx, List<SctSample> samples)
@@ -162,7 +162,7 @@ public sealed class SeedData
             }
         }
 
-        // 校正系数：4 方法 × 10 元素 × 125 版本 = 5000 行（来源必填，轮转控样/类型标准化样）
+        // 校正系数：4 方法 × 10 元素 × 125 版本 = 5000 行（来源必填，轮转标准样/控样）
         SeedCoefficients(conn, tx, samples);
 
         // 操作日志：80000 行（类型/结果轮转，时间按小时递减，关联样品轮转；无外键表承担主要数据量）
@@ -183,7 +183,7 @@ public sealed class SeedData
     }
 
     /// <summary>
-    /// 校正系数表为空时重填演示系数（幂等）：来源仅控样/类型标准化样两类、必填（轮转分配），
+    /// 校正系数表为空时重填演示系数（幂等）：来源仅标准样/控样两类、必填（轮转分配），
     /// 有效性仅生效时间最新版本为当前有效（IsCurrent）。配合 DbInitializer 的一次性旧表重建使用。
     /// </summary>
     public void SeedCoefficientsIfEmpty()
@@ -198,7 +198,7 @@ public sealed class SeedData
             }
         }
 
-        // 来源样品：仅控样与类型标准化样（任务清单硬性约束；DB 触发器同规则强制）
+        // 来源样品：仅标准样与控样（任务清单硬性约束；DB 触发器同规则强制）
         var sources = new List<SctSample>();
         using (var query = conn.CreateCommand())
         {
@@ -224,10 +224,10 @@ public sealed class SeedData
         tx.Commit();
     }
 
-    /// <summary>生成演示校正系数：4 方法 × 10 元素 × 125 版本 = 5000 行；来源必填（控样/类型标准化样轮转）；IsCurrent 仅最新版本为 1。</summary>
+    /// <summary>生成演示校正系数：4 方法 × 10 元素 × 125 版本 = 5000 行；来源必填（标准样/控样轮转）；IsCurrent 仅最新版本为 1。</summary>
     private static void SeedCoefficients(SqliteConnection conn, SqliteTransaction tx, List<SctSample> candidates)
     {
-        // 来源仅允许控样/类型标准化样（任务清单硬性约束；DB 触发器同规则强制）
+        // 来源仅允许标准样/控样（任务清单硬性约束；DB 触发器同规则强制）
         var sources = candidates.Where(s => s.SampleType is SampleType.SettingUp or SampleType.TypeStd).ToList();
         if (sources.Count == 0)
         {
@@ -343,7 +343,7 @@ public sealed class SeedData
     /// </summary>
     private static void SeedProductionSamples(SqliteConnection conn, SqliteTransaction tx)
     {
-        // 牌号轮转：与类型标准化样 8 个系列一致（"类别-牌号"格式，纯铝/变形铝/铸造铝），保证合金切换类型标准化可匹配
+        // 牌号轮转：与控样 8 个系列一致（"类别-牌号"格式，纯铝/变形铝/铸造铝），保证合金切换类型标准化可匹配
         var alloys = new[]
         {
             "纯铝-Al99.85", "纯铝-Al99.70", "变形铝-1060", "变形铝-3003",

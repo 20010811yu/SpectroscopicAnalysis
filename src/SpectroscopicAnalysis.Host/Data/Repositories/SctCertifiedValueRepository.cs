@@ -54,10 +54,25 @@ public sealed class SctCertifiedValueRepository : ISctCertifiedValueRepository
     public void Delete(long id)
     {
         using var conn = _db.Open();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.CommandText = "DELETE FROM SCT_CertifiedValue WHERE ID = $id";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    public void DeleteBySampleId(string sampleId)
+    {
+        using var conn = _db.Open();
+        using var tx = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "DELETE FROM SCT_CertifiedValue WHERE SampleID = $sampleId";
+        cmd.Parameters.AddWithValue("$sampleId", sampleId);
+        cmd.ExecuteNonQuery();
+        tx.Commit();
     }
 
     public void ReplaceBySampleId(string sampleId, IReadOnlyList<SctCertifiedValue> values)

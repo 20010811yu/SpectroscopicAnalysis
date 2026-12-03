@@ -133,6 +133,17 @@ internal sealed class FakeDialogService : IDialogService
         OnGradingStandardShown?.Invoke(form).GetAwaiter().GetResult();
         return form.Confirmed;
     }
+
+    /// <summary>编辑/补录认证标准值弹窗调用记录与回调。</summary>
+    public List<CertifiedValueFormViewModel> CertifiedValueForms { get; } = new();
+    public Func<CertifiedValueFormViewModel, Task>? OnCertifiedValueShown { get; set; }
+
+    public bool ShowEditCertifiedValues(CertifiedValueFormViewModel form)
+    {
+        CertifiedValueForms.Add(form);
+        OnCertifiedValueShown?.Invoke(form).GetAwaiter().GetResult();
+        return form.Confirmed;
+    }
 }
 
 /// <summary>Fake 判定标准仓储（内存列表，供样品档案判定标准表测试用）。</summary>
@@ -206,11 +217,17 @@ internal sealed class FakeCertifiedValueRepository : ISctCertifiedValueRepositor
     private long _nextId = 1;
     public List<SctCertifiedValue> Store { get; } = new();
     public List<long> Deleted { get; } = new();
+    public List<string> DeletedSampleIds { get; } = new();
 
     public IReadOnlyList<SctCertifiedValue> GetAll() => Store.ToList();
     public IReadOnlyList<SctCertifiedValue> GetBySampleId(string sampleId) =>
         Store.Where(v => v.SampleId == sampleId).OrderBy(v => v.Element).ToList();
     public void Delete(long id) { Deleted.Add(id); Store.RemoveAll(v => v.Id == id); }
+    public void DeleteBySampleId(string sampleId)
+    {
+        DeletedSampleIds.Add(sampleId);
+        Store.RemoveAll(v => string.Equals(v.SampleId, sampleId, StringComparison.OrdinalIgnoreCase));
+    }
 
     public void ReplaceBySampleId(string sampleId, IReadOnlyList<SctCertifiedValue> values)
     {

@@ -74,8 +74,8 @@ public sealed class SamplesSubTablePagingTests
         vm.SearchText = "Fe";
         vm.SearchCommand.Execute(null);
 
-        Assert.Equal(15, vm.TotalCount);                        // 仅 Fe 行
-        Assert.All(vm.CertifiedValues, r => Assert.Equal("Fe", r.Element));
+        Assert.Equal(15, vm.TotalCount);                        // 仅含 Fe 元素的样品行
+        Assert.All(vm.CertifiedValues, r => Assert.True(r.Fe.HasValue));
         Assert.Equal(15, vm.CertifiedValues.Count);             // 15 条不超过页大小，全在本页
         Assert.Equal(1, vm.TotalPages);
     }

@@ -15,16 +15,89 @@ public interface ILocateHighlightRow
 /// 与 SampleRowItem 同模式：数值格式化 / 枚举中文化在 VM 层完成，View 只做绑定。
 /// </summary>
 
-/// <summary>标准值行（SCT_CertifiedValue）。</summary>
+/// <summary>标准值明细行（SCT_CertifiedValue；右侧样品详情面板只读子表用）。</summary>
 public sealed class CertifiedValueRowItem
 {
-    /// <summary>主键（删除命令参数）。</summary>
+    /// <summary>主键（单条删除用）。</summary>
     public long Id { get; init; }
     public string SampleId { get; init; } = string.Empty;
     public string Element { get; init; } = string.Empty;
     public string ValueText { get; init; } = string.Empty;
     public string Unit { get; init; } = string.Empty;
     public string UncertaintyText { get; init; } = "—";
+}
+
+/// <summary>标准值矩阵表的单元素展示单元（双行紧凑：上行主值 + 下行灰字 ±不确定度；纯展示模型，不含 WPF 类型）。</summary>
+public sealed class CertifiedElementCell
+{
+    public string ValueText { get; init; } = "—";
+    public string UncertaintyText { get; init; } = string.Empty;
+    public bool HasValue { get; init; }
+    public bool HasUncertainty { get; init; }
+    public string ToolTipText { get; init; } = string.Empty;
+
+    public static CertifiedElementCell Empty(string element) => new()
+    {
+        ValueText = "—",
+        UncertaintyText = string.Empty,
+        HasValue = false,
+        HasUncertainty = false,
+        ToolTipText = $"{element}：未录入",
+    };
+
+    public static CertifiedElementCell From(Data.Models.SctCertifiedValue value)
+    {
+        var valText = value.CertifiedValue.ToString("0.####");
+        var unit = string.IsNullOrWhiteSpace(value.Unit) ? "%" : value.Unit;
+        var hasUnc = value.Uncertainty.HasValue;
+        var uncText = hasUnc ? $"±{value.Uncertainty!.Value:0.####}" : string.Empty;
+        return new CertifiedElementCell
+        {
+            ValueText = valText,
+            UncertaintyText = uncText,
+            HasValue = true,
+            HasUncertainty = hasUnc,
+            ToolTipText = hasUnc
+                ? $"{value.Element}：{valText} {unit}（不确定度 {uncText}）"
+                : $"{value.Element}：{valText} {unit}",
+        };
+    }
+}
+
+/// <summary>标准值矩阵行（SCT_CertifiedValue 按样品聚合：每行一个样品，横向展开 Al 及 9 元素与类型/牌号上下文）。</summary>
+public sealed class CertifiedValueMatrixRowItem
+{
+    public string SampleId { get; init; } = string.Empty;
+    /// <summary>主样类型键（SettingUp/Control/TypeStd；无档案为空串）。</summary>
+    public string SampleTypeKey { get; init; } = string.Empty;
+    /// <summary>主样类型中文展示（控样/检查样/类型标准化样；无档案为 —）。</summary>
+    public string SampleTypeText { get; init; } = "—";
+    /// <summary>兼任孪生档案编号（无则 null）。</summary>
+    public string? PairSampleId { get; init; }
+    /// <summary>兼任孪生类型键（筛选匹配用，如检查样兼任类型标准化样时为 TypeStd）。</summary>
+    public string? PairSampleTypeKey { get; init; }
+    /// <summary>兼任孪生下行提示（如「兼任 CTL-01-T」，无则 null）。</summary>
+    public string? TwinHintText { get; init; }
+    /// <summary>关联牌号展示（无则 —）。</summary>
+    public string AlloyTypeText { get; init; } = "—";
+
+    public CertifiedElementCell Al { get; init; } = CertifiedElementCell.Empty("Al");
+    public CertifiedElementCell Si { get; init; } = CertifiedElementCell.Empty("Si");
+    public CertifiedElementCell Fe { get; init; } = CertifiedElementCell.Empty("Fe");
+    public CertifiedElementCell Cu { get; init; } = CertifiedElementCell.Empty("Cu");
+    public CertifiedElementCell Mg { get; init; } = CertifiedElementCell.Empty("Mg");
+    public CertifiedElementCell Zn { get; init; } = CertifiedElementCell.Empty("Zn");
+    public CertifiedElementCell Mn { get; init; } = CertifiedElementCell.Empty("Mn");
+    public CertifiedElementCell Ti { get; init; } = CertifiedElementCell.Empty("Ti");
+    public CertifiedElementCell V { get; init; } = CertifiedElementCell.Empty("V");
+    public CertifiedElementCell Ga { get; init; } = CertifiedElementCell.Empty("Ga");
+
+    /// <summary>除 Al+9 元素外的额外元素摘要（兼容历史/种子数据中的 Cr/Ni 等；无则 null）。</summary>
+    public string? ExtraElementsText { get; init; }
+    /// <summary>样品编号单元格完整悬停说明（含编号/类型/牌号/孪生/额外元素）。</summary>
+    public string SampleToolTipText { get; init; } = string.Empty;
+    /// <summary>已录入元素符号拼接索引（供搜索框按元素名检索）。</summary>
+    public string ElementsSearchIndex { get; init; } = string.Empty;
 }
 
 /// <summary>控制限行（ControlLimit）。</summary>

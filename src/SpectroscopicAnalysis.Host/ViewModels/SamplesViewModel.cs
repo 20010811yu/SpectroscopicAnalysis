@@ -200,12 +200,13 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     private readonly IUiDispatcher _ui;
     private readonly IDialogService _dialogs;
     private readonly IErrorCollector _errors;
+    private readonly SampleManager.ISampleDataChangeNotifier? _sampleDataChanged;
 
     /// <summary>全部台账行（非生产样品），未筛选。</summary>
     private List<SampleRowItem> _allSctRows = new();
 
     /// <summary>子表全量行缓存（未筛选；分页/搜索在 RefreshView 统一切片）。</summary>
-    private List<CertifiedValueRowItem> _allCertified = new();
+    private List<CertifiedValueMatrixRowItem> _allCertified = new();
     private List<ControlLimitRowItem> _allLimits = new();
     private List<CoefficientRowItem> _allCoeffs = new();
     private List<OperationLogRowItem> _allLogs = new();
@@ -238,7 +239,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     /// <summary>搜索框水印提示词（随激活数据表切换，描述该表的可搜索字段）。</summary>
     public string SearchHint => ActiveTable switch
     {
-        TableCertifiedValue => "搜索标准值（编号 / 元素）",
+        TableCertifiedValue => "搜索标准值（编号 / 牌号 / 元素）",
         TableControlLimit => "搜索控制限（编号 / 元素）",
         TableCoefficient => "搜索校正系数（方法 / 元素 / 来源样品）",
         TableOperationLog => "搜索操作日志（编号 / 操作类型 / 触发原因）",
@@ -255,6 +256,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     {
         SelectedRow = null;                     // 切表清空选中与详情面板
         CurrentPage = 1;                        // 切表回到第 1 页
+        OnPropertyChanged(nameof(IsCertifiedValueTable));     // 标准值表筛选与新增按钮显隐随表切换
         OnPropertyChanged(nameof(IsProductionSampleTable));   // 生产样筛选控件显隐随表切换
         OnPropertyChanged(nameof(IsGradingStandardTable));    // 判定标准新增按钮显隐随表切换
         _activeTableLoad = LoadActiveTableAsync();
@@ -295,6 +297,9 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     /// <summary>是否处于样品台账表（控制录入按钮/类型筛选/状态筛选的显隐）。</summary>
     public bool IsSampleTable => ActiveTable == TableSample;
 
+    /// <summary>是否处于标准值表（控制顶栏类型筛选与「＋ 新增标准值」按钮的显隐）。</summary>
+    public bool IsCertifiedValueTable => ActiveTable == TableCertifiedValue;
+
     /// <summary>是否处于判定标准表（控制顶栏「＋ 新增判定标准」按钮的显隐）。</summary>
     public bool IsGradingStandardTable => ActiveTable == TableGradingStandard;
 
@@ -302,7 +307,23 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
     public string ActiveTableDisplay => TableOptions.First(o => o.Key == ActiveTable).DisplayName;
 
     [ObservableProperty]
-    private ObservableCollection<CertifiedValueRowItem> _certifiedValues = new();
+    private ObservableCollection<CertifiedValueMatrixRowItem> _certifiedValues = new();
+
+    /// <summary>标准值表类型筛选键（All/SettingUp/Control/TypeStd；独立于样品台账的 FilterKey）。</summary>
+    [ObservableProperty]
+    private string _certifiedTypeFilterKey = FilterAll;
+
+    /// <summary>切换标准值表类型筛选（药丸按钮命令；选「全部」同时清空标准值表搜索词）。</summary>
+    [RelayCommand]
+    private void SetCertifiedTypeFilter(string? key)
+    {
+        CertifiedTypeFilterKey = key ?? FilterAll;
+        if (CertifiedTypeFilterKey == FilterAll)
+        {
+            SearchText = string.Empty;
+        }
+        RefreshView(resetPage: true);
+    }
 
     [ObservableProperty]
     private ObservableCollection<ControlLimitRowItem> _controlLimitRows = new();
@@ -1049,6 +1070,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         _ui = ui;
         _dialogs = dialogs;
         _errors = errors;
+        _sampleDataChanged = sampleDataChanged;
         // 订阅样品数据变更（SCT 维护操作/编排任务回喂），当前激活表即时重载（LoadCommand 内含 IsLoading 防重入）
         var notifier = sampleDataChanged ?? new SampleManager.SampleDataChangeNotifier();
         notifier.SampleDataChanged += () => _ui.Invoke(() => LoadCommand.Execute(null));
@@ -1088,24 +1110,120 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         });
     }
 
-    /// <summary>加载标准值表（全量入缓存后统一分页/搜索视图）。</summary>
+    /// <summary>加载标准值表（按样品聚合为横向矩阵行，关联样品类型/牌号/兼任孪生信息；全量入缓存后统一分页/筛选/搜索）。</summary>
     private async Task LoadCertifiedValuesAsync()
     {
-        var rows = await Task.Run(() => _certRepo.GetAll().Select(s => new CertifiedValueRowItem
+        var rows = await Task.Run(() =>
         {
-            Id = s.Id,
-            SampleId = s.SampleId,
-            Element = s.Element,
-            ValueText = s.CertifiedValue.ToString("0.####"),
-            Unit = s.Unit,
-            UncertaintyText = s.Uncertainty?.ToString("0.####") ?? "—",
-        }).ToList());
+            var allCerts = _certRepo.GetAll();
+            var sampleMap = _samples.GetAll().ToDictionary(s => s.SampleId, StringComparer.OrdinalIgnoreCase);
+            return allCerts
+                .GroupBy(c => c.SampleId, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => BuildCertifiedMatrixRow(g.Key, g.ToList(), sampleMap))
+                .ToList();
+        });
         _ui.Invoke(() =>
         {
             _allCertified = rows;
             RefreshView();
         });
     }
+
+    private static CertifiedValueMatrixRowItem BuildCertifiedMatrixRow(
+        string sampleId,
+        IReadOnlyList<SctCertifiedValue> items,
+        IReadOnlyDictionary<string, SctSample> sampleMap)
+    {
+        sampleMap.TryGetValue(sampleId, out var sample);
+        var typeKey = sample?.SampleType ?? string.Empty;
+        var typeText = string.IsNullOrEmpty(typeKey) ? "—" : FormatSampleType(typeKey);
+        var alloyText = string.IsNullOrWhiteSpace(sample?.AlloyType) ? "—" : sample!.AlloyType!;
+
+        string? pairId = string.IsNullOrWhiteSpace(sample?.PairSampleId) ? null : sample!.PairSampleId;
+        string? pairTypeKey = null;
+        if (pairId is not null && sampleMap.TryGetValue(pairId, out var pairSample))
+        {
+            pairTypeKey = pairSample.SampleType;
+        }
+        var twinHint = pairId is not null ? $"兼任 {pairId}" : null;
+
+        var byElement = new Dictionary<string, SctCertifiedValue>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+        {
+            if (!string.IsNullOrWhiteSpace(item.Element))
+            {
+                byElement[item.Element] = item;
+            }
+        }
+
+        CertifiedElementCell Cell(string element) =>
+            byElement.TryGetValue(element, out var v)
+                ? CertifiedElementCell.From(v)
+                : CertifiedElementCell.Empty(element);
+
+        var coreSet = new HashSet<string>(CertifiedValueFormViewModel.CoreElements, StringComparer.OrdinalIgnoreCase);
+        var extras = items
+            .Where(i => !string.IsNullOrWhiteSpace(i.Element) && !coreSet.Contains(i.Element))
+            .OrderBy(i => i.Element, StringComparer.OrdinalIgnoreCase)
+            .Select(i =>
+            {
+                var unit = string.IsNullOrWhiteSpace(i.Unit) ? "%" : i.Unit;
+                return i.Uncertainty.HasValue
+                    ? $"{i.Element}: {i.CertifiedValue:0.####}{unit}(±{i.Uncertainty.Value:0.####})"
+                    : $"{i.Element}: {i.CertifiedValue:0.####}{unit}";
+            })
+            .ToList();
+        var extraText = extras.Count > 0 ? $"另含：{string.Join("，", extras)}" : null;
+
+        var tipParts = new List<string> { $"编号：{sampleId}", $"类型：{typeText}", $"牌号：{alloyText}" };
+        if (pairId is not null)
+        {
+            tipParts.Add($"孪生共用：{pairId}");
+        }
+        if (extraText is not null)
+        {
+            tipParts.Add(extraText);
+        }
+
+        var searchElements = string.Join(" ", items
+            .Where(i => !string.IsNullOrWhiteSpace(i.Element))
+            .Select(i => i.Element)
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+
+        return new CertifiedValueMatrixRowItem
+        {
+            SampleId = sampleId,
+            SampleTypeKey = typeKey,
+            SampleTypeText = typeText,
+            PairSampleId = pairId,
+            PairSampleTypeKey = pairTypeKey,
+            TwinHintText = twinHint,
+            AlloyTypeText = alloyText,
+            Al = Cell("Al"),
+            Si = Cell("Si"),
+            Fe = Cell("Fe"),
+            Cu = Cell("Cu"),
+            Mg = Cell("Mg"),
+            Zn = Cell("Zn"),
+            Mn = Cell("Mn"),
+            Ti = Cell("Ti"),
+            V = Cell("V"),
+            Ga = Cell("Ga"),
+            ExtraElementsText = extraText,
+            SampleToolTipText = string.Join("\n", tipParts),
+            ElementsSearchIndex = searchElements,
+        };
+    }
+
+    private static string FormatSampleType(string sampleType) => sampleType switch
+    {
+        SampleType.SettingUp => "控样",
+        SampleType.Control => "检查样",
+        SampleType.TypeStd => "类型标准化样",
+        SampleType.Production => "生产样",
+        _ => sampleType,
+    };
 
     /// <summary>加载控制限表（全量入缓存后统一分页/搜索视图）。</summary>
     private async Task LoadControlLimitsAsync()
@@ -1324,9 +1442,30 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         await _activeTableLoad;
     }
 
-    /// <summary>删除标准值（弹窗二次确认；失败经统一错误链上报）。</summary>
+    /// <summary>打开「新增 / 补录认证标准值」弹窗；保存成功后重载标准值表并广播变更。</summary>
     [RelayCommand]
-    private async Task DeleteCertifiedValueAsync(CertifiedValueRowItem? row)
+    private async Task OpenAddCertifiedValuesAsync()
+    {
+        DeleteError = null;
+        var options = await Task.Run(BuildCertifiedSampleOptions);
+        var initial = options.FirstOrDefault();
+        var form = new CertifiedValueFormViewModel(
+            isEditMode: false,
+            sampleOptions: options,
+            initialSample: initial,
+            loadExisting: id => _certRepo.GetBySampleId(id),
+            submitAsync: SubmitCertifiedValuesAsync);
+
+        if (_dialogs.ShowEditCertifiedValues(form))
+        {
+            await LoadCertifiedValuesAsync();
+            _sampleDataChanged?.NotifySampleDataChanged();
+        }
+    }
+
+    /// <summary>打开「编辑认证标准值」弹窗（锁定当前样品，自动回填已有标准值）。</summary>
+    [RelayCommand]
+    private async Task EditCertifiedValuesAsync(CertifiedValueMatrixRowItem? row)
     {
         if (row is null || IsLoading)
         {
@@ -1334,15 +1473,113 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         }
 
         DeleteError = null;
-        if (!_dialogs.Confirm("删除标准值", $"确认删除样品「{row.SampleId}」元素「{row.Element}」的标准值？"))
+        var twinHint = row.PairSampleId is not null
+            ? $"该样品与孪生档案「{row.PairSampleId}」为同一物理样品，保存后自动共用此套认证标准值。"
+            : null;
+        var option = new CertifiedSampleOption(
+            row.SampleId,
+            row.SampleId,
+            row.SampleTypeText,
+            row.AlloyTypeText,
+            twinHint);
+        var form = new CertifiedValueFormViewModel(
+            isEditMode: true,
+            sampleOptions: new[] { option },
+            initialSample: option,
+            loadExisting: id => _certRepo.GetBySampleId(id),
+            submitAsync: SubmitCertifiedValuesAsync);
+
+        if (_dialogs.ShowEditCertifiedValues(form))
+        {
+            await LoadCertifiedValuesAsync();
+            _sampleDataChanged?.NotifySampleDataChanged();
+        }
+    }
+
+    /// <summary>构建新增/补录弹窗的可选 SCT 主样列表（过滤孪生副样以免双写；未录标准值优先排前）。</summary>
+    private IReadOnlyList<CertifiedSampleOption> BuildCertifiedSampleOptions()
+    {
+        var samples = _samples.GetAll();
+        var byId = samples.ToDictionary(s => s.SampleId, StringComparer.OrdinalIgnoreCase);
+        var existingSampleIds = new HashSet<string>(
+            _certRepo.GetAll().Select(c => c.SampleId),
+            StringComparer.OrdinalIgnoreCase);
+
+        var list = new List<(bool HasCert, CertifiedSampleOption Option)>();
+        foreach (var s in samples)
+        {
+            // 兼任孪生共享主样一份标准值：跳过孪生副样，避免出现双份标准值
+            if (!string.IsNullOrWhiteSpace(s.PairSampleId) && byId.TryGetValue(s.PairSampleId, out var pair))
+            {
+                var selfHasCert = existingSampleIds.Contains(s.SampleId);
+                var pairHasCert = existingSampleIds.Contains(pair.SampleId);
+                var isSecondaryTwin = (!selfHasCert && pairHasCert)
+                    || (!selfHasCert && !pairHasCert
+                        && s.SampleType == SampleType.TypeStd
+                        && pair.SampleType == SampleType.Control);
+                if (isSecondaryTwin)
+                {
+                    continue;
+                }
+            }
+
+            var hasCert = existingSampleIds.Contains(s.SampleId);
+            var typeText = FormatSampleType(s.SampleType);
+            var alloyText = string.IsNullOrWhiteSpace(s.AlloyType) ? "—" : s.AlloyType!;
+            var twinHint = !string.IsNullOrWhiteSpace(s.PairSampleId)
+                ? $"该样品与孪生档案「{s.PairSampleId}」为同一物理样品，保存后自动共用此套认证标准值。"
+                : null;
+            var statusSuffix = hasCert ? "（已有标准值）" : "";
+            var alloySegment = string.IsNullOrWhiteSpace(s.AlloyType) ? "" : $" · {s.AlloyType}";
+            var display = $"{s.SampleId} · {typeText}{alloySegment}{statusSuffix}";
+
+            list.Add((hasCert, new CertifiedSampleOption(s.SampleId, display, typeText, alloyText, twinHint)));
+        }
+
+        return list
+            .OrderBy(x => x.HasCert)
+            .ThenBy(x => x.Option.SampleId, StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.Option)
+            .ToList();
+    }
+
+    private async Task<string?> SubmitCertifiedValuesAsync(string sampleId, IReadOnlyList<SctCertifiedValue> values)
+    {
+        try
+        {
+            await Task.Run(() => _certRepo.ReplaceBySampleId(sampleId, values));
+            return null;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        {
+            _errors.Collect(ErrorCodes.SctSampleMaintainFailed, "认证标准值保存失败", sampleId, ex);
+            return $"保存失败：{ex.Message}";
+        }
+    }
+
+    /// <summary>按样品批量清空全部标准值（弹窗二次确认；失败经统一错误链上报）。</summary>
+    [RelayCommand]
+    private async Task DeleteCertifiedValueAsync(CertifiedValueMatrixRowItem? row)
+    {
+        if (row is null || IsLoading)
+        {
+            return;
+        }
+
+        DeleteError = null;
+        var twinNotice = row.PairSampleId is not null
+            ? $"\n该样品与孪生档案「{row.PairSampleId}」共用标准值，删除后将同步清空展示。"
+            : string.Empty;
+        if (!_dialogs.Confirm("清空认证标准值", $"确认删除样品「{row.SampleId}」的全部认证标准值？\n删除后不可恢复。{twinNotice}"))
         {
             return;
         }
 
         try
         {
-            await Task.Run(() => _certRepo.Delete(row.Id));
+            await Task.Run(() => _certRepo.DeleteBySampleId(row.SampleId));
             await LoadCertifiedValuesAsync();
+            _sampleDataChanged?.NotifySampleDataChanged();
         }
         catch (Microsoft.Data.Sqlite.SqliteException ex)
         {
@@ -1614,8 +1851,24 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
         switch (ActiveTable)
         {
             case TableCertifiedValue:
-                ApplyPagedView(_allCertified, r => Matches(r.SampleId, keyword) || Matches(r.Element, keyword), resetPage, keepPageWhenEmpty,
-                    page => CertifiedValues = new ObservableCollection<CertifiedValueRowItem>(page));
+                IEnumerable<CertifiedValueMatrixRowItem> certQuery = _allCertified;
+                if (CertifiedTypeFilterKey != FilterAll)
+                {
+                    certQuery = certQuery.Where(r =>
+                        string.Equals(r.SampleTypeKey, CertifiedTypeFilterKey, StringComparison.Ordinal)
+                        || string.Equals(r.PairSampleTypeKey, CertifiedTypeFilterKey, StringComparison.Ordinal));
+                }
+
+                ApplyPagedView(
+                    certQuery.ToList(),
+                    r => Matches(r.SampleId, keyword)
+                         || Matches(r.PairSampleId, keyword)
+                         || Matches(r.SampleTypeText, keyword)
+                         || Matches(r.AlloyTypeText, keyword)
+                         || Matches(r.ElementsSearchIndex, keyword),
+                    resetPage,
+                    keepPageWhenEmpty,
+                    page => CertifiedValues = new ObservableCollection<CertifiedValueMatrixRowItem>(page));
                 break;
             case TableControlLimit:
                 ApplyPagedView(_allLimits, r => Matches(r.SampleId, keyword) || Matches(r.Element, keyword), resetPage, keepPageWhenEmpty,

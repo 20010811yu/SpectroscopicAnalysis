@@ -339,6 +339,13 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+    <!-- 双行紧凑数据行与单元格（标准值矩阵表用：主值 14px + 下行 ±不确定度 12px，避免 44px 行高裁切下行） -->
+    <Style x:Key="GridRow.CompactTwoLine" TargetType="DataGridRow" BasedOn="{StaticResource GridRow}">
+        <Setter Property="Height" Value="48" />
+    </Style>
+    <Style x:Key="GridCell.Compact" TargetType="DataGridCell" BasedOn="{StaticResource GridCell}">
+        <Setter Property="Padding" Value="0,4" />
+    </Style>
     <!-- 文本单元格内容：垂直居中、水平靠左（界面规范 5.2） -->
     <Style x:Key="GridCellText" TargetType="TextBlock">
         <Setter Property="VerticalAlignment" Value="Center" />

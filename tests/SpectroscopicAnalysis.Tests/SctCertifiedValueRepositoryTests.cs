@@ -69,6 +69,22 @@ public sealed class SctCertifiedValueRepositoryTests
             Assert.Equal("Fe", only.Element);
             Assert.Equal(0.14, only.CertifiedValue);
             Assert.Equal(0.005, only.Uncertainty);
+
+            // 再插入第二个样品并验证 DeleteBySampleId 仅清空目标样品
+            sampleRepo.Insert(new SctSample
+            {
+                SampleId = "HC-100", SampleType = SampleType.SettingUp, RackPosition = "A02",
+                InitialThickness = 15, CurrentThickness = 15, MinThickness = 5, MaxUsageCount = 100,
+                Status = SampleStatus.Normal, IsActive = true,
+            });
+            certRepo.ReplaceBySampleId("HC-100", new[]
+            {
+                new SctCertifiedValue { SampleId = "HC-100", Element = "Si", CertifiedValue = 0.21, Unit = "%" },
+            });
+
+            certRepo.DeleteBySampleId("HC-99");
+            Assert.Empty(certRepo.GetBySampleId("HC-99"));
+            Assert.Single(certRepo.GetBySampleId("HC-100"));
         }
         finally
         {

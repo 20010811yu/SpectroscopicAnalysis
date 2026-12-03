@@ -37,23 +37,48 @@ public sealed class SamplesTableSwitchTests
     }
 
     [Fact]
-    public async Task SetTable_标准值表_加载并映射()
+    public async Task SetTable_标准值表_按样品一行横向聚合并映射()
     {
-        var certs = new FakeCertifiedValueRepository();
-        certs.Store.Add(new SctCertifiedValue { Id = 1, SampleId = "SUS-001", Element = "Si", CertifiedValue = 0.6, Unit = "%", Uncertainty = 0.05 });
-        certs.Store.Add(new SctCertifiedValue { Id = 2, SampleId = "SUS-001", Element = "Fe", CertifiedValue = 0.3, Unit = "%" });
+        var samples = new FakeSampleRepository();
+        samples.Store.Add(new SctSample
+        {
+            SampleId = "CTL-001", SampleType = SampleType.Control, AlloyType = "铸造铝-ZL101A",
+            PairSampleId = "CTL-001-T", Status = SampleStatus.Normal, IsActive = true,
+        });
+        samples.Store.Add(new SctSample
+        {
+            SampleId = "CTL-001-T", SampleType = SampleType.TypeStd, AlloyType = "铸造铝-ZL101A",
+            PairSampleId = "CTL-001", Status = SampleStatus.Normal, IsActive = true,
+        });
 
-        var vm = Create(certs: certs);
+        var certs = new FakeCertifiedValueRepository();
+        certs.Store.Add(new SctCertifiedValue { Id = 1, SampleId = "CTL-001", Element = "Si", CertifiedValue = 6.85, Unit = "%", Uncertainty = 0.05 });
+        certs.Store.Add(new SctCertifiedValue { Id = 2, SampleId = "CTL-001", Element = "Fe", CertifiedValue = 0.12, Unit = "%" });
+        certs.Store.Add(new SctCertifiedValue { Id = 3, SampleId = "CTL-001", Element = "Cr", CertifiedValue = 0.015, Unit = "%" });
+
+        var vm = Create(repo: samples, certs: certs);
         await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableCertifiedValue);
         await vm.LoadCommand.ExecuteAsync(null);
 
         Assert.Equal(SamplesViewModel.TableCertifiedValue, vm.ActiveTable);
-        Assert.False(vm.IsSampleTable);                          // 非样品表：录入/筛选控件隐藏
+        Assert.False(vm.IsSampleTable);                          // 非样品表：台账筛选隐藏
+        Assert.True(vm.IsCertifiedValueTable);                   // 标准值表：类型筛选与新增按钮显示
         Assert.Equal("标准值（SCT_CertifiedValue）", vm.ActiveTableDisplay);
-        Assert.Equal(2, vm.CertifiedValues.Count);
-        Assert.Equal("0.6", vm.CertifiedValues[0].ValueText);
-        Assert.Equal("0.05", vm.CertifiedValues[0].UncertaintyText);
-        Assert.Equal("—", vm.CertifiedValues[1].UncertaintyText); // 可空显示占位
+
+        // 同一样品 3 条元素记录聚合为 1 行
+        var row = Assert.Single(vm.CertifiedValues);
+        Assert.Equal("CTL-001", row.SampleId);
+        Assert.Equal("检查样", row.SampleTypeText);
+        Assert.Equal("兼任 CTL-001-T", row.TwinHintText);
+        Assert.Equal("铸造铝-ZL101A", row.AlloyTypeText);
+        Assert.Equal("6.85", row.Si.ValueText);
+        Assert.Equal("±0.05", row.Si.UncertaintyText);
+        Assert.True(row.Si.HasUncertainty);
+        Assert.Equal("0.12", row.Fe.ValueText);
+        Assert.False(row.Fe.HasUncertainty);
+        Assert.Equal("—", row.Al.ValueText);                     // 未录入元素显示占位
+        Assert.False(row.Al.HasValue);
+        Assert.Contains("Cr", row.ExtraElementsText);            // 非 10 核心元素保留摘要
     }
 
     [Fact]
@@ -95,17 +120,19 @@ public sealed class SamplesTableSwitchTests
     }
 
     [Fact]
-    public async Task DeleteCertifiedValue_确认后删除并刷新()
+    public async Task DeleteCertifiedValue_确认后按样品批量删除并刷新()
     {
         var certs = new FakeCertifiedValueRepository();
         certs.Store.Add(new SctCertifiedValue { Id = 1, SampleId = "SUS-001", Element = "Si", CertifiedValue = 0.6, Unit = "%" });
+        certs.Store.Add(new SctCertifiedValue { Id = 2, SampleId = "SUS-001", Element = "Fe", CertifiedValue = 0.2, Unit = "%" });
         var vm = await CreateWithSubTables(certs, new FakeControlLimitRepository());
         await vm.LoadCommand.ExecuteAsync(null);
 
         await vm.DeleteCertifiedValueCommand.ExecuteAsync(vm.CertifiedValues[0]);
 
-        Assert.Equal(new long[] { 1 }, certs.Deleted);                          // 主键正确传入仓储
-        Assert.Empty(vm.CertifiedValues);                         // 删除后表格刷新
+        Assert.Equal(new[] { "SUS-001" }, certs.DeletedSampleIds); // 按样品编号批量删除
+        Assert.Empty(certs.Store);                                 // 该样品下所有元素均清空
+        Assert.Empty(vm.CertifiedValues);                          // 删除后表格刷新
         Assert.Null(vm.DeleteError);
     }
 
@@ -135,8 +162,67 @@ public sealed class SamplesTableSwitchTests
 
         await vm.DeleteCertifiedValueCommand.ExecuteAsync(vm.CertifiedValues[0]);
 
-        Assert.Empty(certs.Deleted);                              // 未调用仓储删除
+        Assert.Empty(certs.DeletedSampleIds);                     // 未调用仓储批量删除
         Assert.Single(vm.CertifiedValues);                        // 行保持原样
+    }
+
+    [Fact]
+    public async Task 标准值表_类型筛选与兼任孪生匹配_及弹窗编辑补录()
+    {
+        var samples = new FakeSampleRepository();
+        samples.Store.Add(new SctSample { SampleId = "SUS-1", SampleType = SampleType.SettingUp, Status = SampleStatus.Normal, IsActive = true });
+        samples.Store.Add(new SctSample { SampleId = "CTL-1", SampleType = SampleType.Control, AlloyType = "纯铝-Al99.70", PairSampleId = "CTL-1-T", Status = SampleStatus.Normal, IsActive = true });
+        samples.Store.Add(new SctSample { SampleId = "CTL-1-T", SampleType = SampleType.TypeStd, AlloyType = "纯铝-Al99.70", PairSampleId = "CTL-1", Status = SampleStatus.Normal, IsActive = true });
+        samples.Store.Add(new SctSample { SampleId = "TS-2", SampleType = SampleType.TypeStd, AlloyType = "铸造铝-ZL101", Status = SampleStatus.Normal, IsActive = true });
+
+        var certs = new FakeCertifiedValueRepository();
+        certs.Store.Add(new SctCertifiedValue { Id = 1, SampleId = "SUS-1", Element = "Si", CertifiedValue = 0.08, Unit = "%" });
+        certs.Store.Add(new SctCertifiedValue { Id = 2, SampleId = "CTL-1", Element = "Al", CertifiedValue = 99.72, Unit = "%", Uncertainty = 0.01 });
+
+        var dialogs = new FakeDialogService();
+        var vm = Create(repo: samples, certs: certs, dialogs: dialogs);
+        await vm.SetTableCommand.ExecuteAsync(SamplesViewModel.TableCertifiedValue);
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.CertifiedValues.Count);
+
+        // 筛选「类型标准化样」应同时命中兼任类型标准化样的 CTL-1
+        vm.SetCertifiedTypeFilterCommand.Execute(SampleType.TypeStd);
+        var twinHit = Assert.Single(vm.CertifiedValues);
+        Assert.Equal("CTL-1", twinHit.SampleId);
+
+        // 筛选「控样」仅剩 SUS-1
+        vm.SetCertifiedTypeFilterCommand.Execute(SampleType.SettingUp);
+        Assert.Equal("SUS-1", Assert.Single(vm.CertifiedValues).SampleId);
+
+        // 切回「全部」，通过「新增标准值」弹窗为 TS-2 补录标准值（确认孪生副样 CTL-1-T 被自动过滤）
+        vm.SetCertifiedTypeFilterCommand.Execute(SamplesViewModel.FilterAll);
+        dialogs.OnCertifiedValueShown = async form =>
+        {
+            Assert.DoesNotContain(form.SampleOptions, o => o.SampleId == "CTL-1-T");
+            form.SelectedSample = form.SampleOptions.Single(o => o.SampleId == "TS-2");
+            form.ElementValueInputs.Single(r => r.Element == "Si").ValueText = "7.12";
+            form.ElementValueInputs.Single(r => r.Element == "Si").UncertaintyText = "0.04";
+            await form.ConfirmCommand.ExecuteAsync(null);
+        };
+        await vm.OpenAddCertifiedValuesCommand.ExecuteAsync(null);
+        Assert.Equal(3, vm.CertifiedValues.Count);
+        var tsRow = vm.CertifiedValues.Single(r => r.SampleId == "TS-2");
+        Assert.Equal("7.12", tsRow.Si.ValueText);
+        Assert.Equal("±0.04", tsRow.Si.UncertaintyText);
+
+        // 通过行内「编辑」按钮修改 TS-2 的 Si 值并新增 Fe
+        dialogs.OnCertifiedValueShown = async form =>
+        {
+            Assert.True(form.IsEditMode);
+            Assert.Equal("7.12", form.ElementValueInputs.Single(r => r.Element == "Si").ValueText);
+            form.ElementValueInputs.Single(r => r.Element == "Si").ValueText = "7.25";
+            form.ElementValueInputs.Single(r => r.Element == "Fe").ValueText = "0.18";
+            await form.ConfirmCommand.ExecuteAsync(null);
+        };
+        await vm.EditCertifiedValuesCommand.ExecuteAsync(tsRow);
+        var updated = vm.CertifiedValues.Single(r => r.SampleId == "TS-2");
+        Assert.Equal("7.25", updated.Si.ValueText);
+        Assert.Equal("0.18", updated.Fe.ValueText);
     }
 
     [Fact]

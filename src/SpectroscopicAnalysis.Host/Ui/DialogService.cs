@@ -53,4 +53,16 @@ public sealed class DialogService : IDialogService
         window.ShowDialog();
         return form.Confirmed;
     }
+
+    /// <inheritdoc />
+    public bool ShowEditCertifiedValues(ViewModels.CertifiedValueFormViewModel form)
+    {
+        var window = new Views.EditCertifiedValuesDialogWindow
+        {
+            Owner = Application.Current.MainWindow,
+            DataContext = form,
+        };
+        window.ShowDialog();
+        return form.Confirmed;
+    }
 }

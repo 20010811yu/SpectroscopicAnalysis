@@ -23,4 +23,7 @@ public interface IDialogService
 
     /// <summary>弹出新增判定标准对话框（模态）；确认保存成功返回 true，取消返回 false。</summary>
     bool ShowAddGradingStandard(ViewModels.GradingStandardFormViewModel form);
+
+    /// <summary>弹出编辑/补录认证标准值对话框（模态）；确认保存成功返回 true，取消返回 false。</summary>
+    bool ShowEditCertifiedValues(ViewModels.CertifiedValueFormViewModel form);
 }

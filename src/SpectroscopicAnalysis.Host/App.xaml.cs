@@ -87,6 +87,13 @@ public partial class App
                 context.Configuration.GetSection("Plc").Bind(plcConnectionOptions);
                 plcConnectionOptions.Validate();
                 services.AddSingleton(plcConnectionOptions);
+                // GNR 光谱仪协议客户端（协议 v1.3：JSON over TCP；OES 为服务器；含独立通信日志 logs/gnr/）
+                // 独立于现有 StubDeviceGateway 的 ISpectrometer 注册——Workflow 编排接入前先经本客户端联调协议
+                var gnrConnectionOptions = new DeviceInterface.Gnr.GnrConnectionOptions();
+                context.Configuration.GetSection("Gnr").Bind(gnrConnectionOptions);
+                gnrConnectionOptions.Validate();
+                services.AddSingleton(gnrConnectionOptions);
+                services.AddSingleton<DeviceInterface.Gnr.IGnrOesClient, DeviceInterface.Gnr.GnrOesClient>();
                 services.AddSingleton<DeviceInterface.StubDeviceGateway>();
                 services.AddSingleton<DeviceInterface.ISendTask>(sp => sp.GetRequiredService<DeviceInterface.StubDeviceGateway>());
                 services.AddSingleton<DeviceInterface.IGetTaskStatus>(sp => sp.GetRequiredService<DeviceInterface.StubDeviceGateway>());

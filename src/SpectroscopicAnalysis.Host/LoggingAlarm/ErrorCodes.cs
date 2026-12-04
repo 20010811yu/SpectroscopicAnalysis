@@ -46,6 +46,21 @@ public static class ErrorCodes
     /// <summary>4005 PLC 连接配置非法（appsettings.json "Plc" 节校验失败：端口/超时/重试越界，启动快速失败）。</summary>
     public const int PlcConnectionConfigInvalid = 4005;
 
+    /// <summary>4014 GNR 连接配置非法（appsettings.json "Gnr" 节校验失败：端口/超时/重试越界，启动快速失败）。</summary>
+    public const int GnrConnectionConfigInvalid = 4014;
+
+    /// <summary>4010 GNR 连接失败（TCP 建连异常/拒绝）。</summary>
+    public const int GnrConnectFailed = 4010;
+
+    /// <summary>4011 GNR 请求超时或重试耗尽（单命令超时上限取集中配置，耗尽走报警链路）。</summary>
+    public const int GnrRequestTimeout = 4011;
+
+    /// <summary>4012 GNR 响应解析失败（非 JSON/JSON 结构不符/命令号不匹配）。</summary>
+    public const int GnrResponseParseFailed = 4012;
+
+    /// <summary>4013 GNR 命令被拒绝（响应 RESPONSE ≠ 1：拒绝/未知样品/未知方法/未知标样/错误）。</summary>
+    public const int GnrCommandRejected = 4013;
+
     // 9xxx 系统/急停
     /// <summary>9001 急停（按钮/PLC 信号/通信中断升级）。</summary>
     public const int EmergencyStop = 9001;

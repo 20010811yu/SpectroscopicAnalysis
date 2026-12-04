@@ -1251,7 +1251,7 @@ public sealed partial class SctViewModel : ObservableObject, IPageLifecycle
             SampleStatus.Disabled => "✖ 过薄",
             _ => s.Status,
         },
-        LastHeightText = s.LastHeightCheckTime?.ToString("MM-dd HH:mm") ?? "—",
+        LastHeightText = s.LastHeightCheckTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
         LastUseText = s.LastUseTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
         IsActive = s.IsActive,
         ActiveText = s.IsActive ? "启用" : "已禁用",

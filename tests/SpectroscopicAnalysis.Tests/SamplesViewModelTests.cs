@@ -391,7 +391,7 @@ public sealed class SamplesViewModelTests
         Assert.Equal("标准样", sus.TypeDisplay);
         Assert.Equal("9.8 / 12.0", sus.ThicknessText);
         Assert.Equal("50/50", sus.UsageText);
-        Assert.Equal("11-07 08:00", sus.LastHeightText);
+        Assert.Equal("2026-11-07 08:00:00", sus.LastHeightText);
         Assert.Equal("● 正常", sus.StatusText);
 
         var disabled = vm.SctSamples.First(r => r.SampleId == "SUS-003");

@@ -1372,7 +1372,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
             ? "✓ 已完成"
             : p.FailureReason is null ? "● 待分析" : "✖ 分析失败",
         FailureReason = p.FailureReason,
-        CreatedText = p.CreatedTime?.ToString("MM-dd HH:mm") ?? "—",
+        CreatedText = p.CreatedTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
         Remark = p.Remark ?? "—",
         RawCreated = p.CreatedTime,
     };
@@ -1552,7 +1552,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
                 _ => r.ResultStatus,
             },
             ArchiveText = r.ArchivePosition ?? "—（未归档）",
-            TimeText = r.OperationTime?.ToString("MM-dd HH:mm") ?? "—",
+            TimeText = r.OperationTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
             RawTime = r.OperationTime,
         };
     }
@@ -2280,7 +2280,7 @@ public sealed partial class SamplesViewModel : ObservableObject, IPageLifecycle
             SampleStatus.Disabled => "✖ 过薄",
             _ => "● 正常",
         },
-        LastHeightText = s.LastHeightCheckTime?.ToString("MM-dd HH:mm") ?? "—",
+        LastHeightText = s.LastHeightCheckTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
         LastUseText = s.LastUseTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
         LastHeightFullText = s.LastHeightCheckTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",
         LastUseFullText = s.LastUseTime?.ToString("yyyy-MM-dd HH:mm:ss") ?? "—",

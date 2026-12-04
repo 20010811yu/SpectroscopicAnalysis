@@ -107,12 +107,19 @@ public sealed class SeedBulkTests
             var productionBefore = Count("Production_Sample");
             var resultBefore = Count("Analysis_Result");
 
-            // 重建：仅清空并重生成生产样与分析结果两表，其他表行数不变；同一种子确定性 → 两表行数不变
+            // 重建：清空生产样与分析结果两表并重生成，同时重写生产分析轨迹日志（LogID 高位段），
+            // SCT 日志种子的低位 LogID 行数不变；同一种子确定性 → 各表行数不变
             seed.RebuildProductionDemoData();
             Assert.Equal(sctSampleCount, Count("SCT_Sample"));
             Assert.Equal(logCount, Count("SCT_OperationLog"));
             Assert.Equal(productionBefore, Count("Production_Sample"));
             Assert.Equal(resultBefore, Count("Analysis_Result"));
+            // 每条分析结果带一条生产分析日志（复刻运行时写轨迹语义），样品与结果时间对应
+            using (var prodLogCmd = conn.CreateCommand())
+            {
+                prodLogCmd.CommandText = "SELECT COUNT(*) FROM SCT_OperationLog WHERE OperationType = 'Production' AND LogID >= 900000";
+                Assert.Equal(resultBefore, (long)prodLogCmd.ExecuteScalar()!);
+            }
 
             // 完整 10 元素最终浓度：所有结果行的 Corrected_* 全部非空
             using (var cmd = conn.CreateCommand())

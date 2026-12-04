@@ -364,7 +364,10 @@ public sealed class SeedData
         {
             // 全部为已完成样：演示数据不含待分析/分析失败场景，每样均带分析结果
             var status = ProductionStatus.Completed;
-            var created = baseTime.AddDays(-(seq % 30)).AddSeconds(-(seq % 86400));
+            // 最近 6 条样落在当日（其余近 30 天分布）：保证生产日志"今日"始终有演示数据
+            var created = seq > ProductionSeedTargetCount - 6
+                ? baseTime.AddHours(-(ProductionSeedTargetCount - seq) * 3)
+                : baseTime.AddDays(-(seq % 30)).AddSeconds(-(seq % 86400));
             var alloy = alloys[seq % alloys.Length];
             var sampleId = $"PRD-G{seq:000}";
             using (var cmd = conn.CreateCommand())
@@ -436,6 +439,31 @@ public sealed class SeedData
                     updateSample.Parameters.AddWithValue("$id", sampleId);
                     updateSample.Parameters.AddWithValue("$alloy", gradedAlloy);
                     updateSample.ExecuteNonQuery();
+                }
+
+                // 生产分析轨迹日志（复刻 WorkflowOrchestrator 写日志语义）：每条分析结果一条生产日志，
+                // 生产监控"生产样日志"分表据此展示合格/不合格徽章与纯铝判级；LogID 用高位段避免与 SCT 日志种子冲突
+                var resultTime = created.AddMinutes(5 + r).ToString("yyyy-MM-dd HH:mm:ss");
+                using (var logCmd = conn.CreateCommand())
+                {
+                    logCmd.Transaction = tx;
+                    logCmd.CommandText = """
+                        INSERT OR IGNORE INTO SCT_OperationLog (LogID, SampleID, OperationType, TriggerReason,
+                            RawIntensity, MeasuredConc, CorrectedConc, IsPass,
+                            StartTime, OperationTime, ResultStatus)
+                        VALUES ($logId, $sid, 'Production', '生产分析',
+                            $raw, $measured, $corrected, $isPass, $start, $time, $status)
+                        """;
+                    logCmd.Parameters.AddWithValue("$logId", 900_000L + seq * 10 + r);
+                    logCmd.Parameters.AddWithValue("$sid", sampleId);
+                    logCmd.Parameters.AddWithValue("$raw", $"{{\"Si\":{1000 + seq % 500}.5,\"Fe\":{200 + seq % 90}.2}}");
+                    logCmd.Parameters.AddWithValue("$measured", $"{{\"Si\":{0.1 + seq % 50 / 100.0:0.00}}}");
+                    logCmd.Parameters.AddWithValue("$corrected", $"{{\"Si\":{0.1 + seq % 45 / 100.0:0.00}}}");
+                    logCmd.Parameters.AddWithValue("$isPass", isPass ? 1 : 0);
+                    logCmd.Parameters.AddWithValue("$start", resultTime);
+                    logCmd.Parameters.AddWithValue("$time", resultTime);
+                    logCmd.Parameters.AddWithValue("$status", resultStatus);
+                    logCmd.ExecuteNonQuery();
                 }
             }
         }

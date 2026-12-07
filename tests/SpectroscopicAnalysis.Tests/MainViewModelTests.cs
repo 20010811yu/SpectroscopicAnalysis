@@ -46,7 +46,7 @@ public sealed class MainViewModelTests
         new SctViewModel(new FakeSampleRepository(), new FakeOperationLogRepository(), new FakeSctPolicyStore(),
             new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector()),
         new CoefficientsViewModel(new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeUiDispatcher(), new FakeErrorCollector()),
-        new SettingsViewModel(),
+        new SettingsViewModel(new FakeDeviceSettingsService(), new FakeConnectionTester()),
         controller,
         new FakeSctStrategyEngine(),
         new FakeUiDispatcher());
@@ -167,7 +167,7 @@ public sealed class MainViewModelTests
             new SctViewModel(new FakeSampleRepository(), new FakeOperationLogRepository(), new FakeSctPolicyStore(),
                 new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector()),
             new CoefficientsViewModel(new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeUiDispatcher(), new FakeErrorCollector()),
-            new SettingsViewModel(),
+            new SettingsViewModel(new FakeDeviceSettingsService(), new FakeConnectionTester()),
             controller,
             engine,
             new FakeUiDispatcher());

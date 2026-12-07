@@ -1,0 +1,49 @@
+using System.Net;
+using System.Net.Sockets;
+using Microsoft.Extensions.Logging.Abstractions;
+using SpectroscopicAnalysis.Host.DeviceInterface;
+
+namespace SpectroscopicAnalysis.Tests;
+
+/// <summary>
+/// TCP 连通性测试用例：内存 TcpListener 模拟服务器（成功/拒绝/超时），结果描述与耗时字段断言。
+/// </summary>
+public class ConnectionTesterTests
+{
+    private static ConnectionTester CreateTester() => new(NullLogger<ConnectionTester>.Instance);
+
+    [Fact]
+    public async Task 监听端口_测试成功()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        // 后台接受连接（仅建连，不收发）
+        var acceptTask = listener.AcceptTcpClientAsync();
+
+        var result = await CreateTester().TestTcpAsync("127.0.0.1", port, 3000, CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Contains("成功", result.Message);
+        Assert.True(result.ElapsedMs >= 0);
+        await acceptTask;
+    }
+
+    [Fact]
+    public async Task 未监听端口_测试失败()
+    {
+        // 取一个大概率无监听的端口（本机高位端口，连不上即失败；不同网络栈可能表现为拒绝或超时，均属失败）
+        var result = await CreateTester().TestTcpAsync("127.0.0.1", 59999, 1000, CancellationToken.None);
+        Assert.False(result.Success);
+        Assert.Matches("连接失败|连接超时", result.Message);
+    }
+
+    [Fact]
+    public async Task 超时上限_返回超时失败()
+    {
+        // 不可路由地址（RFC1918 保留网段测试地址）触发建连超时，不依赖端口扫描行为
+        var result = await CreateTester().TestTcpAsync("10.255.255.1", 81, 500, CancellationToken.None);
+        Assert.False(result.Success);
+        Assert.True(result.ElapsedMs < 5000);
+    }
+}

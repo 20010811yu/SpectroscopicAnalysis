@@ -96,29 +96,47 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="仪器状态" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding InstrumentStatusText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="流程类型" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CycleTypeText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="错误信息" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ErrorInfoText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="当前样品" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentSampleCode}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        <!-- 左组：100 响应主体四项（独立子 Grid：Auto 标签 + Star 值列，值域约束在本组内不跨列溢出） -->
+                        <Grid Grid.Column="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="仪器状态" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding InstrumentStatusText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="流程类型" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CycleTypeText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="错误信息" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ErrorInfoText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="当前样品" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentSampleCode}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" TextTrimming="CharacterEllipsis" />
+                        </Grid>
 
-                        <TextBlock Grid.Row="0" Grid.Column="2" Text="激发进度" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="16,4,8,4" />
-                        <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding SparkProgressText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="样品进度" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="16,4,8,4" />
-                        <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding SampleProgressText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="连接状态" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="16,4,8,4" />
-                        <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding IsConnected}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        <!-- 右组：进度与连接状态三项 -->
+                        <Grid Grid.Column="1" Margin="12,0,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="激发进度" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SparkProgressText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="样品进度" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SampleProgressText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="连接状态" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding IsConnectedText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
                     </Grid>
 
                     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
@@ -194,8 +212,8 @@
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="方法 ID" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
                             <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding MethodId, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="流程类型" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                            <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding CycleTypeOptions}" SelectedItem="{Binding SelectedCycleType}"
-                                      VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding CycleTypeOptions}" SelectedValue="{Binding SelectedCycleType}"
+                                      SelectedValuePath="Value" DisplayMemberPath="Label" VerticalAlignment="Center" Margin="0,4,0,4" />
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="标样 ID / 激发序号" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
                             <Grid Grid.Row="4" Grid.Column="1" Margin="0,4,0,4">
                                 <Grid.ColumnDefinitions>

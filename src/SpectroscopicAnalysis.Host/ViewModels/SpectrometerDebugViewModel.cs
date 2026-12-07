@@ -171,6 +171,9 @@ public sealed partial class SpectrometerDebugViewModel : ObservableObject
     /// <summary>是否已建立与 OES 的 TCP 连接。</summary>
     public bool IsConnected => _gnrClient.IsConnected;
 
+    /// <summary>连接状态中文文本（与 IsConnected 同源；状态查询后刷新）。</summary>
+    public string IsConnectedText => _gnrClient.IsConnected ? "已连接" : "未连接";
+
     /// <summary>轮询开关状态（开 = 循环 100 命令）。</summary>
     [ObservableProperty]
     private bool _isPolling;
@@ -270,6 +273,7 @@ public sealed partial class SpectrometerDebugViewModel : ObservableObject
             SparkProgressText = $"{response.SparkCount}/{response.TotalSparks}";
             SampleProgressText = $"{response.SampleIndex}/{response.TotalSamples}";
             OnPropertyChanged(nameof(IsConnected));
+            OnPropertyChanged(nameof(IsConnectedText));
         });
     }
 
@@ -317,9 +321,13 @@ public sealed partial class SpectrometerDebugViewModel : ObservableObject
     [ObservableProperty]
     private GnrCycleType _selectedCycleType = GnrCycleType.Analysis;
 
-    /// <summary>流程类型下拉数据源（绑定 SelectedValue）。</summary>
-    public IReadOnlyList<GnrCycleType> CycleTypeOptions { get; } =
-        [GnrCycleType.Analysis, GnrCycleType.Standardization, GnrCycleType.ControlCheck];
+    /// <summary>流程类型下拉数据源（中文标签，绑定 SelectedValue 取枚举值）。</summary>
+    public IReadOnlyList<GnrCycleTypeOption> CycleTypeOptions { get; } =
+    [
+        new(GnrCycleType.Analysis, "分析（生产样品）"),
+        new(GnrCycleType.Standardization, "标准化"),
+        new(GnrCycleType.ControlCheck, "控样检查"),
+    ];
 
     /// <summary>120 命令·当前火花激发序号。</summary>
     [ObservableProperty]
@@ -554,3 +562,6 @@ public sealed record GnrMethodOption(string MethodId, string MethodName, int Off
     /// <summary>下拉显示文本（方法 ID + 名称）。</summary>
     public string Display => $"{MethodId}（{MethodName}）";
 }
+
+/// <summary>流程类型下拉选项（枚举值 + 中文标签，纯数据记录）。</summary>
+public sealed record GnrCycleTypeOption(GnrCycleType Value, string Label);

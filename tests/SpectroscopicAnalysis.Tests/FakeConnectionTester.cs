@@ -16,4 +16,13 @@ public sealed class FakeConnectionTester : IConnectionTester
         LastCall = (host, port, timeoutMs);
         return Task.FromResult(Result);
     }
+
+    /// <summary>最近一次 TestTcpListenerAsync 入参。</summary>
+    public int? LastListenerPort { get; private set; }
+
+    public Task<ConnectionTestResult> TestTcpListenerAsync(int port, CancellationToken ct)
+    {
+        LastListenerPort = port;
+        return Task.FromResult(new ConnectionTestResult(true, $"端口 {port} 可监听（未被占用）", 0));
+    }
 }

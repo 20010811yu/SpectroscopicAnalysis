@@ -182,7 +182,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>测试机器人连通性（TCP 建连探测）。</summary>
+    /// <summary>测试机器人监听（上位机为 TCP 服务端：验证 Abb 端口可绑定，机器人侧主动接入）。</summary>
     [RelayCommand]
     private async Task TestAbbAsync()
     {
@@ -195,7 +195,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         AbbTestStatus = "正在测试…";
         try
         {
-            var result = await _connectionTester.TestTcpAsync(AbbHost, AbbPort, AbbConnectTimeoutMs, CancellationToken.None);
+            var result = await _connectionTester.TestTcpListenerAsync(AbbPort, CancellationToken.None);
             AbbTestStatus = result.Message;
         }
         finally

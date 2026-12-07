@@ -3,14 +3,14 @@ using SpectroscopicAnalysis.Host.LoggingAlarm;
 namespace SpectroscopicAnalysis.Host.DeviceInterface.Abb;
 
 /// <summary>
-/// ABB 机器人直连集中配置（TCP Socket + RAPID Socket，控制器 PC Interface；AGENTS 规则 5：超时与重试上限取集中配置）。
-/// appsettings.json "Abb" 节绑定（Bind + 单例 POCO，与 GnrConnectionOptions 同模式）；
-/// 字段与 Gnr 节同构，机器人通信客户端后续接入时以此作构造注入。
+/// ABB 机器人直连集中配置（TCP/IP Socket：上位机作 TCP 服务端监听，机器人侧 RAPID SocketConnect 主动接入；
+/// 换行分帧 JSON 文本报文；AGENTS 规则 5：超时与重试上限取集中配置）。
+/// appsettings.json "Abb" 节绑定（Bind + 单例 POCO，与 GnrConnectionOptions 同模式）。
 /// </summary>
 public sealed class AbbConnectionOptions
 {
-    /// <summary>ABB 机器人控制器地址（占位，待现场确认）。</summary>
-    public string Host { get; set; } = "127.0.0.1";
+    /// <summary>TCP 服务端监听地址（0.0.0.0 表示监听所有网卡；机器人接入需要跨网卡时用此默认）。</summary>
+    public string Host { get; set; } = "0.0.0.0";
 
     /// <summary>RAPID SocketServer 监听端口（占位，待现场确认）。</summary>
     public int Port { get; set; } = 9100;

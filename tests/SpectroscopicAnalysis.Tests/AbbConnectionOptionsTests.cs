@@ -18,10 +18,10 @@ public class AbbConnectionOptionsTests
     }
 
     [Fact]
-    public void 默认值_为ABB直连常规取值()
+    public void 默认值_为ABB服务端常规取值()
     {
         var options = new AbbConnectionOptions();
-        Assert.Equal("127.0.0.1", options.Host);
+        Assert.Equal("0.0.0.0", options.Host); // 服务端模式：监听所有网卡
         Assert.Equal(9100, options.Port);
         Assert.Equal(1000, options.PollIntervalMs);
     }

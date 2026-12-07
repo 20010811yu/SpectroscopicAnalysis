@@ -39,6 +39,21 @@ public class ConnectionTesterTests
     }
 
     [Fact]
+    public async Task 监听探测_空闲端口成功_占用端口失败()
+    {
+        var tester = CreateTester();
+        var ok = await tester.TestTcpListenerAsync(0, CancellationToken.None); // 端口 0=系统分配，必可绑定
+        Assert.True(ok.Success);
+
+        // 占用一个端口（Any 网卡）后，同端口探测应失败（探测同样绑 Any，必然冲突）
+        using var listener = new TcpListener(IPAddress.Any, 0);
+        listener.Start();
+        var occupied = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var bad = await tester.TestTcpListenerAsync(occupied, CancellationToken.None);
+        Assert.False(bad.Success);
+    }
+
+    [Fact]
     public async Task 超时上限_返回超时失败()
     {
         // 不可路由地址（RFC1918 保留网段测试地址）触发建连超时，不依赖端口扫描行为

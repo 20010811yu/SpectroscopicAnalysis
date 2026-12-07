@@ -213,10 +213,9 @@ public class InovancePlcClientTests
             using var cts = new CancellationTokenSource();
             var runTask = client.StartAsync(cts.Token);
 
-            // 连接成功后应在 logs/plc 下生成地址数据表（PlcAddressTable 设计约定）
+            // 连接成功后应在 logs/plc 下生成地址数据表（PlcAddressTable 设计约定；重连循环会重写，读取加 IO 重试）
             var csvPath = Path.Combine(AppContext.BaseDirectory, "logs", "plc", "地址数据表.csv");
-            await WaitForAsync(errors, () => File.Exists(csvPath));
-            Assert.Contains("MX1000.0", File.ReadAllText(csvPath));
+            await WaitForAsync(errors, () => TryReadContaining(csvPath, "MX1000.0"));
 
             cts.Cancel();
             await Task.WhenAny(runTask, Task.Delay(2000));
@@ -224,6 +223,19 @@ public class InovancePlcClientTests
         finally
         {
             listener.Stop();
+        }
+    }
+
+    /// <summary>安全读取文件内容并判断包含目标文本（读期间可能被重连循环重写，IO 冲突按未命中重试）。</summary>
+    private static bool TryReadContaining(string path, string expected)
+    {
+        try
+        {
+            return File.Exists(path) && File.ReadAllText(path).Contains(expected);
+        }
+        catch (IOException)
+        {
+            return false;
         }
     }
 }

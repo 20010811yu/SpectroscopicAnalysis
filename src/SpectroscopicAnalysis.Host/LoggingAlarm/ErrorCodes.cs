@@ -58,6 +58,9 @@ public static class ErrorCodes
     /// <summary>4015 ABB 连接配置非法（appsettings.json "Abb" 节校验失败：端口/超时/重试越界，启动/保存快速失败）。</summary>
     public const int AbbConnectionConfigInvalid = 4015;
 
+    /// <summary>4016 ABB 机器人通信失败（TCP 服务端监听/收发/JSON 解析异常）。</summary>
+    public const int AbbRobotCommFailed = 4016;
+
     /// <summary>4010 GNR 连接失败（TCP 建连异常/拒绝）。</summary>
     public const int GnrConnectFailed = 4010;
 

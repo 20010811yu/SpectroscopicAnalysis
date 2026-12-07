@@ -11,4 +11,10 @@ public interface IConnectionTester
 {
     /// <summary>探测 host:port TCP 建连；返回成功/失败、中文结果描述与耗时（毫秒）。</summary>
     Task<ConnectionTestResult> TestTcpAsync(string host, int port, int timeoutMs, CancellationToken ct);
+
+    /// <summary>
+    /// 探测本机 port 是否可绑定监听（TCP 服务端模式用：验证端口未被占用）；
+    /// 探测完毕立即释放监听，返回成功/失败与中文描述。
+    /// </summary>
+    Task<ConnectionTestResult> TestTcpListenerAsync(int port, CancellationToken ct);
 }

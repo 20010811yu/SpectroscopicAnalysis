@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Sockets;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
@@ -38,6 +39,31 @@ public sealed class ConnectionTester : IConnectionTester
             sw.Stop();
             _logger.LogWarning(ex, "连接测试失败：{Host}:{Port}", host, port);
             return new ConnectionTestResult(false, $"连接失败：{ex.Message}", (int)sw.ElapsedMilliseconds);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<ConnectionTestResult> TestTcpListenerAsync(int port, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        TcpListener? listener = null;
+        try
+        {
+            listener = new TcpListener(IPAddress.Any, port);
+            listener.Start();
+            sw.Stop();
+            _logger.LogInformation("监听探测成功：端口 {Port} 可绑定", port);
+            return new ConnectionTestResult(true, $"端口 {port} 可监听（未被占用）", (int)sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            _logger.LogWarning(ex, "监听探测失败：端口 {Port}", port);
+            return new ConnectionTestResult(false, $"端口 {port} 不可监听：{ex.Message}", (int)sw.ElapsedMilliseconds);
+        }
+        finally
+        {
+            listener?.Stop();
         }
     }
 }

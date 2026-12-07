@@ -100,6 +100,11 @@ public partial class App
                 context.Configuration.GetSection("Abb").Bind(abbConnectionOptions);
                 abbConnectionOptions.Validate();
                 services.AddSingleton(abbConnectionOptions);
+                // ABB 机器人 TCP 服务端（上位机监听，机器人主动接入；换行分帧 JSON；随宿主启动），
+                // 单实例双注册（托管服务 + IAbbRobotServer 控制接口），指令集接线 Workflow 待机器人侧就绪
+                services.AddSingleton<DeviceInterface.Abb.AbbRobotServer>();
+                services.AddHostedService(sp => sp.GetRequiredService<DeviceInterface.Abb.AbbRobotServer>());
+                services.AddSingleton<DeviceInterface.Abb.IAbbRobotServer>(sp => sp.GetRequiredService<DeviceInterface.Abb.AbbRobotServer>());
                 // 设备连接配置服务（设置页保存：校验→写回 appsettings.json→热更新 PLC/ABB Options 单例）
                 services.AddSingleton<DeviceInterface.Settings.IDeviceSettingsService, DeviceInterface.Settings.DeviceSettingsService>();
                 // TCP 连通性测试（设置页"测试连接"：PLC/机器人共用，设备无关探测）

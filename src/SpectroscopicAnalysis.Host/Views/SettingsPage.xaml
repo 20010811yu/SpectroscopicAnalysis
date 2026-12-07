@@ -74,7 +74,7 @@
 
                         <StackPanel Grid.Row="0">
                             <TextBlock Text="机器人配置（ABB TCP 直连）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
-                            <TextBlock Text="RAPID Socket 直连通道（控制器 PC Interface）；通信客户端后续接入，当前支持配置维护与连通性测试；IP/端口类修改保存后需重启程序生效。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                            <TextBlock Text="TCP/IP Socket（上位机作服务端监听，机器人主动接入；换行分帧 JSON）；通信客户端后续接线 Workflow，当前支持配置维护与端口探测；监听地址/端口修改保存后需重启程序生效。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
                         </StackPanel>
 
                         <Grid Grid.Row="1" Margin="0,12,0,0">
@@ -91,7 +91,7 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="地址" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="监听地址" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
                             <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding AbbHost, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="端口" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
                             <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding AbbPort, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />

@@ -1,89 +1,70 @@
 <UserControl x:Class="SpectroscopicAnalysis.Host.Views.SettingsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- 设置页：PLC 与机器人连接配置模块（校验/持久化经 IDeviceSettingsService，测试经 IConnectionTester） -->
+    <!-- 设置页：PLC 与机器人连接配置模块（校验/持久化经 IDeviceSettingsService，测试经 IConnectionTester）；
+         两个配置模块同一行左右分布（Grid+Star 弹性分栏） -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="16">
 
-            <!-- PLC 配置模块（Modbus TCP，"Plc" 节） -->
-            <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="2*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+            <Grid Margin="{DynamicResource Spacing.CardGap}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Row="0" Grid.ColumnSpan="2">
-                        <TextBlock Text="PLC 配置（Modbus TCP）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
-                        <TextBlock Text="任务下发与状态反馈通道；IP/端口类修改保存后需重启程序对已建立连接生效。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
-                    </StackPanel>
-
-                    <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                <!-- PLC 配置模块（Modbus TCP，"Plc" 节）：左列 -->
+                <Border Grid.Column="0" Style="{StaticResource Card}">
+                    <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="地址" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PlcHost, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,16,4" />
-                        <TextBlock Grid.Row="0" Grid.Column="2" Text="端口" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding PlcPort, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        <StackPanel Grid.Row="0">
+                            <TextBlock Text="PLC 配置（Modbus TCP）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
+                            <TextBlock Text="任务下发与状态反馈通道；IP/端口类修改保存后需重启程序对已建立连接生效。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                        </StackPanel>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="连接超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PlcConnectTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,16,4" />
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="读写超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding PlcReadWriteTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        <Grid Grid.Row="1" Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="重试上限" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding PlcRetryCount, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,16,4" />
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="重连间隔(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding PlcReconnectIntervalMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="地址" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PlcHost, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="端口" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PlcPort, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="连接超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding PlcConnectTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="读写超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PlcReadWriteTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="重试上限" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding PlcRetryCount, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="重连间隔(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding PlcReconnectIntervalMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
 
-                        <StackPanel Grid.Row="3" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,8,0,0">
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
                             <Button Content="测试连接" Command="{Binding TestPlcCommand}" Style="{StaticResource PrimaryBtn}" IsEnabled="{Binding IsNotBusy}" />
                             <Button Content="保存" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
                             <TextBlock Text="{Binding PlcTestStatus}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
-                </Grid>
-            </Border>
+                </Border>
 
-            <!-- 机器人配置模块（ABB TCP 直连，"Abb" 节） -->
-            <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="2*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <StackPanel Grid.Row="0" Grid.ColumnSpan="2">
-                        <TextBlock Text="机器人配置（ABB TCP 直连）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
-                        <TextBlock Text="RAPID Socket 直连通道（控制器 PC Interface）；通信客户端后续接入，当前支持配置维护与连通性测试；IP/端口类修改保存后需重启程序生效。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
-                    </StackPanel>
-
-                    <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                <!-- 机器人配置模块（ABB TCP 直连，"Abb" 节）：右列 -->
+                <Border Grid.Column="1" Style="{StaticResource Card}" Margin="12,0,0,0">
+                    <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -91,39 +72,56 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="地址" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding AbbHost, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,16,4" />
-                        <TextBlock Grid.Row="0" Grid.Column="2" Text="端口" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding AbbPort, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        <StackPanel Grid.Row="0">
+                            <TextBlock Text="机器人配置（ABB TCP 直连）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
+                            <TextBlock Text="RAPID Socket 直连通道（控制器 PC Interface）；通信客户端后续接入，当前支持配置维护与连通性测试；IP/端口类修改保存后需重启程序生效。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                        </StackPanel>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="连接超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding AbbConnectTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,16,4" />
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="读写超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding AbbReadWriteTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        <Grid Grid.Row="1" Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="重试上限" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding AbbRetryCount, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,16,4" />
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="重连间隔(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                        <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding AbbReconnectIntervalMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="地址" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding AbbHost, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="端口" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding AbbPort, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="连接超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding AbbConnectTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="读写超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding AbbReadWriteTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="重试上限" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding AbbRetryCount, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="重连间隔(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding AbbReconnectIntervalMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
 
-                        <StackPanel Grid.Row="3" Grid.ColumnSpan="4" Margin="0,8,0,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="状态轮询周期(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                                <TextBox Grid.Column="1" Text="{Binding AbbPollIntervalMs, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,4,0,4" />
-                            </Grid>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                <Button Content="测试连接" Command="{Binding TestAbbCommand}" Style="{StaticResource PrimaryBtn}" IsEnabled="{Binding IsNotBusy}" />
-                                <Button Content="保存" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
-                                <TextBlock Text="{Binding AbbTestStatus}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
+                        <Grid Grid.Row="2" Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="状态轮询周期(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Column="1" Text="{Binding AbbPollIntervalMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
+
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="测试连接" Command="{Binding TestAbbCommand}" Style="{StaticResource PrimaryBtn}" IsEnabled="{Binding IsNotBusy}" />
+                            <Button Content="保存" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
+                            <TextBlock Text="{Binding AbbTestStatus}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
-                </Grid>
-            </Border>
+                </Border>
+            </Grid>
 
             <!-- GNR/全局策略：占位（后续任务接入） -->
             <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">

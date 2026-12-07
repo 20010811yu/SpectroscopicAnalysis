@@ -49,6 +49,9 @@ public static class ErrorCodes
     /// <summary>4014 GNR 连接配置非法（appsettings.json "Gnr" 节校验失败：端口/超时/重试越界，启动快速失败）。</summary>
     public const int GnrConnectionConfigInvalid = 4014;
 
+    /// <summary>4015 ABB 连接配置非法（appsettings.json "Abb" 节校验失败：端口/超时/重试越界，启动/保存快速失败）。</summary>
+    public const int AbbConnectionConfigInvalid = 4015;
+
     /// <summary>4010 GNR 连接失败（TCP 建连异常/拒绝）。</summary>
     public const int GnrConnectFailed = 4010;
 

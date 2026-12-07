@@ -94,6 +94,16 @@ public partial class App
                 gnrConnectionOptions.Validate();
                 services.AddSingleton(gnrConnectionOptions);
                 services.AddSingleton<DeviceInterface.Gnr.IGnrOesClient, DeviceInterface.Gnr.GnrOesClient>();
+                // ABB 机器人直连集中配置（TCP Socket + RAPID Socket；客户端后续接入时作构造注入；
+                // 非法值启动即快速失败并报错误码 4015）
+                var abbConnectionOptions = new DeviceInterface.Abb.AbbConnectionOptions();
+                context.Configuration.GetSection("Abb").Bind(abbConnectionOptions);
+                abbConnectionOptions.Validate();
+                services.AddSingleton(abbConnectionOptions);
+                // 设备连接配置服务（设置页保存：校验→写回 appsettings.json→热更新 PLC/ABB Options 单例）
+                services.AddSingleton<DeviceInterface.Settings.IDeviceSettingsService, DeviceInterface.Settings.DeviceSettingsService>();
+                // TCP 连通性测试（设置页"测试连接"：PLC/机器人共用，设备无关探测）
+                services.AddSingleton<DeviceInterface.IConnectionTester, DeviceInterface.ConnectionTester>();
                 services.AddSingleton<DeviceInterface.StubDeviceGateway>();
                 services.AddSingleton<DeviceInterface.ISendTask>(sp => sp.GetRequiredService<DeviceInterface.StubDeviceGateway>());
                 services.AddSingleton<DeviceInterface.IGetTaskStatus>(sp => sp.GetRequiredService<DeviceInterface.StubDeviceGateway>());

@@ -541,6 +541,11 @@ public sealed partial class SpectrometerDebugViewModel : ObservableObject
     /// <summary>流程运行取消源（停止流程/页面级取消用）。</summary>
     private CancellationTokenSource? _flowCts;
 
+    /// <summary>启动生产分析流程（ID_CYCLE=1；结束时自动取 160 详细分析数据，含各火花点原始数据供离群点检测）。</summary>
+    [RelayCommand]
+    private Task RunProductionFlowAsync(CancellationToken ct) =>
+        RunFlowAsync(GnrCycleType.Analysis, "生产分析流程", ct);
+
     /// <summary>启动标准化流程（ID_CYCLE=2；常规标准化与类型标准化共用同一协议流程）。</summary>
     [RelayCommand]
     private Task RunStandardizationFlowAsync(CancellationToken ct) =>
@@ -649,7 +654,7 @@ public sealed partial class SpectrometerDebugViewModel : ObservableObject
         }
         else
         {
-            // 控样检查：160 详细分析数据（上位机对照证书值/限值判定通过性）
+            // 生产分析与控样检查：160 详细分析数据（上位机负责离群点检测；控样另对照证书值/限值判定通过性）
             var analysis = await _gnrClient.GetAnalysisResultAsync(SampleCode, ct);
             LastResponseJson = JsonSerializer.Serialize(analysis, GnrJsonOptions.Serializer);
         }

@@ -237,6 +237,37 @@ public sealed class SpectrometerDebugViewModelTests
     }
 
     [Fact]
+    public async Task 生产分析流程_全时序自动执行并取160()
+    {
+        var client = new FakeGnrOesClient
+        {
+            CycleStartResponse = new GnrCycleStartResponseMessage
+            {
+                Response = GnrCycleStartResponse.Ok,
+                TotalSparks = 1,
+            },
+        };
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyNewCycle);
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyWaitingSample);
+        client.EnqueueStatus(GnrInstrumentStatus.Processing);
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyWaitingSample, sparkCount: 1);
+        var options = new GnrConnectionOptions { PollIntervalMs = 10 };
+        var vm = Create(client: client, options: options);
+        vm.SampleCode = "P20261118001";
+
+        await vm.RunProductionFlowCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, client.CallCounts[110]);
+        Assert.Equal(1, client.CallCounts[120]);
+        Assert.Equal(1, client.CallCounts[160]);
+        Assert.Equal(0, client.CallCounts.GetValueOrDefault(161));
+        // 生产分析走 ID_CYCLE=1
+        Assert.Equal(GnrCycleType.Analysis, client.LastCycleStart?.CycleType);
+        Assert.Contains("\"METHOD_ID\":\"FE00\"", vm.LastResponseJson);
+        Assert.Null(vm.LastError);
+    }
+
+    [Fact]
     public async Task 控样检查流程_全时序自动执行并取160()
     {
         var client = new FakeGnrOesClient

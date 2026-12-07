@@ -264,12 +264,13 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Grid.Row="0">
-                        <TextBlock Text="流程调试（110 → 放样/120 → 轮询 → 161/160 全自动时序）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
-                        <TextBlock Text="使用上方样品代码/方法入参一键执行完整流程：流程运行到「等待放置样品」时请人工放样，软件自动发就位通知并按 TOT_SPARKS 循环至激发完成，结束自动取结果数据。标准化与类型标准化同为标准化流程（ID_CYCLE=2），仅按样品类型区分标注。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                        <TextBlock Text="流程调试（110 → 放样/120 → 轮询 → 160/161 全自动时序）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
+                        <TextBlock Text="使用上方样品代码/方法入参一键执行完整流程：流程运行到「等待放置样品」时请人工放样，软件自动发就位通知并按 TOT_SPARKS 循环至激发完成，结束自动取结果数据。生产分析 ID_CYCLE=1、标准化/类型标准化 ID_CYCLE=2、控样检查 ID_CYCLE=3。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="标准化流程（161）" Command="{Binding RunStandardizationFlowCommand}" Style="{StaticResource PrimaryBtn}" IsEnabled="{Binding IsNotBusy}" />
+                        <Button Content="生产分析流程（160）" Command="{Binding RunProductionFlowCommand}" Style="{StaticResource PrimaryBtn}" IsEnabled="{Binding IsNotBusy}" />
+                        <Button Content="标准化流程（161）" Command="{Binding RunStandardizationFlowCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
                         <Button Content="类型标准化流程（161）" Command="{Binding RunTypeStdFlowCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
                         <Button Content="控样检查流程（160）" Command="{Binding RunControlCheckFlowCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
                         <Button Content="停止流程" Command="{Binding StopFlowCommand}" Margin="8,0,0,0">

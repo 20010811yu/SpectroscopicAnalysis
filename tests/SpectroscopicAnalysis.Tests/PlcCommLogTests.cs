@@ -56,7 +56,7 @@ public sealed class PlcCommLogTests
         Assert.Equal(2, log.Entries.Count);
         Assert.All(log.Entries, e => Assert.Equal(PlcCommDirection.Receive, e.Direction));
         Assert.Contains(log.Entries, e => e.Address.Contains("状态寄存器") && e.Content.Contains("状态="));
-        var safety = log.Entries.Single(e => e.Address.Contains("安全寄存器"));
+        var safety = log.Entries.Single(e => e.Address.Contains("MX1000.1"));
         Assert.Contains("SafetyOK=True", safety.Content);
         Assert.Contains("位置一致=True", safety.Content);
     }
@@ -72,7 +72,7 @@ public sealed class PlcCommLogTests
 
         Assert.Equal(2, log.Entries.Count);
         Assert.All(log.Entries, e => Assert.Equal(PlcCommDirection.Send, e.Direction));
-        Assert.Contains("心跳寄存器", log.Entries[0].Address);
+        Assert.Contains("MX1000.0", log.Entries[0].Address);
         Assert.Contains($"计数值={c1}", log.Entries[0].Content);
         Assert.Contains($"计数值={c2}", log.Entries[1].Content);
     }

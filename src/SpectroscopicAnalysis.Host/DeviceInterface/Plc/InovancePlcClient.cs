@@ -1,0 +1,261 @@
+using System.IO;
+using System.Net.Sockets;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using NModbus;
+using SpectroscopicAnalysis.Host.LoggingAlarm;
+
+namespace SpectroscopicAnalysis.Host.DeviceInterface.Plc;
+
+/// <summary>
+/// 汇川 PLC Modbus TCP 真实客户端（本期范围：心跳 + 系统状态；任务下发/状态/安全/光谱仪仍走 StubDeviceGateway）。
+/// - 心跳 MX1000.0（线圈，功能码 05）：上位机每 <see cref="PlcConnectionOptions.HeartbeatIntervalMs"/> 翻转一次写，PLC 监测上位机存活；
+///   连续写失败达 <see cref="PlcConnectionOptions.HeartbeatLostThreshold"/> 触发 <see cref="IHeartbeat.HeartbeatLost"/>（错误码 4007）。
+/// - 系统状态 MX1000.1（线圈，功能码 01）：周期读轮询 + 变化检测，1=系统正常，变化触发 <see cref="IPlcSystemStatus.SystemStatusChanged"/>。
+/// - 断线按 <see cref="PlcConnectionOptions.ReconnectIntervalMs"/> 自动重连；MX 地址换算与偏移见 <see cref="MxAddressParser"/>。
+/// </summary>
+public sealed class InovancePlcClient : BackgroundService, IHeartbeat, IPlcSystemStatus
+{
+    private readonly PlcConnectionOptions _options;
+    private readonly IPlcCommLogger _commLog;
+    private readonly IErrorCollector _errorCollector;
+    private readonly ISystemLogCollector _systemLog;
+    private readonly ILogger<InovancePlcClient> _logger;
+
+    /// <summary>IO 串行化（心跳写与状态读共用一条 TCP 连接，禁止并发报文）。</summary>
+    private readonly SemaphoreSlim _ioGate = new(1, 1);
+
+    /// <summary>心跳位当前值（每周期翻转）。</summary>
+    private bool _heartbeatValue;
+
+    /// <summary>心跳连续失败计数（成功写清零；达阈值触发一次 HeartbeatLost）。</summary>
+    private int _heartbeatFailures;
+
+    /// <summary>心跳丢失已触发标志（同一中断期只触发一次；重连成功后复位）。</summary>
+    private bool _heartbeatLostRaised;
+
+    private TcpClient? _tcpClient;
+    private IModbusMaster? _master;
+
+    /// <inheritdoc />
+    public event EventHandler<HeartbeatLostEventArgs>? HeartbeatLost;
+
+    /// <inheritdoc />
+    public event EventHandler<PlcSystemStatusEventArgs>? SystemStatusChanged;
+
+    /// <summary>最近一次系统状态（变化检测基准；启动期 null 不触发事件）。</summary>
+    private bool? _lastSystemStatus;
+
+    public InovancePlcClient(PlcConnectionOptions options, IPlcCommLogger commLog,
+        IErrorCollector errorCollector, ISystemLogCollector systemLog,
+        ILogger<InovancePlcClient> logger)
+    {
+        _options = options;
+        _commLog = commLog;
+        _errorCollector = errorCollector;
+        _systemLog = systemLog;
+        _logger = logger;
+    }
+
+    /// <summary>主循环：建连 → 连接成功回写地址数据表 → 心跳写 + 状态读轮询 → 异常断线按重连间隔重试。</summary>
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _systemLog.Log("PLC连接", $"汇川 Modbus TCP 客户端启动（{_options.Host}:{_options.Port}，心跳 MX1000.0 / 系统状态 MX1000.1）");
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await ConnectAsync(stoppingToken);
+                // 连接成功：生成/更新地址数据表 CSV（PlcAddressTable 设计约定）
+                PlcAddressTable.WriteCsv(Path.Combine(AppContext.BaseDirectory, "logs", "plc"));
+                _systemLog.Log("PLC连接", $"汇川 PLC 连接成功（{_options.Host}:{_options.Port}）");
+                await RunPollLoopAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _errorCollector.Collect(ErrorCodes.PlcConnectFailed,
+                    $"PLC 通信异常，将于 {_options.ReconnectIntervalMs}ms 后重连：{ex.Message}", exception: ex);
+            }
+            DisposeConnection();
+            try
+            {
+                await Task.Delay(_options.ReconnectIntervalMs, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+        DisposeConnection();
+    }
+
+    /// <summary>建立 TCP 连接并创建 Modbus 主站（重试上限取集中配置；超时取 ConnectTimeoutMs）。</summary>
+    private async Task ConnectAsync(CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= _options.RetryCount; attempt++)
+        {
+            try
+            {
+                DisposeConnection();
+                var client = new TcpClient();
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeoutCts.CancelAfter(_options.ConnectTimeoutMs);
+                await client.ConnectAsync(_options.Host, _options.Port, timeoutCts.Token);
+                client.SendTimeout = client.ReceiveTimeout = _options.ReadWriteTimeoutMs;
+
+                var master = new ModbusFactory().CreateMaster(client);
+                _tcpClient = client;
+                _master = master;
+                _logger.LogInformation("汇川 PLC 已连接：{Host}:{Port}（UnitId={UnitId}，AddressOffset={Offset}）",
+                    _options.Host, _options.Port, _options.UnitId, _options.AddressOffset);
+                return;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning("汇川 PLC 建连超时（第 {Attempt}/{Total} 次）：{Host}:{Port}",
+                    attempt, _options.RetryCount, _options.Host, _options.Port);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "汇川 PLC 建连失败（第 {Attempt}/{Total} 次）：{Host}:{Port}",
+                    attempt, _options.RetryCount, _options.Host, _options.Port);
+            }
+        }
+        throw new InvalidOperationException(
+            $"[{ErrorCodes.PlcConnectFailed}] 汇川 PLC 建连失败（重试 {_options.RetryCount} 次耗尽）：{_options.Host}:{_options.Port}");
+    }
+
+    /// <summary>轮询主循环：心跳写 MX1000.0 + 系统状态读 MX1000.1（各按独立周期，共用 IO 锁）。</summary>
+    private async Task RunPollLoopAsync(CancellationToken ct)
+    {
+        var lastHeartbeat = DateTime.MinValue;
+        var lastStatusPoll = DateTime.MinValue;
+        while (!ct.IsCancellationRequested && _master is not null)
+        {
+            var now = DateTime.UtcNow;
+            var heartbeatDue = (now - lastHeartbeat).TotalMilliseconds >= _options.HeartbeatIntervalMs;
+            var statusDue = (now - lastStatusPoll).TotalMilliseconds >= _options.StatusPollIntervalMs;
+
+            if (heartbeatDue)
+            {
+                lastHeartbeat = now;
+                await WriteHeartbeatAsync(ct);
+            }
+            if (statusDue)
+            {
+                lastStatusPoll = now;
+                await PollSystemStatusAsync(ct);
+            }
+
+            // 20ms 粒度休眠（周期均 ≥100ms，误差可忽略；保证停机令牌及时响应）
+            await Task.Delay(20, ct);
+        }
+    }
+
+    /// <summary>心跳：翻转 MX1000.0 并写线圈（功能码 05）；失败计连续次数，达阈值触发 HeartbeatLost（一次/中断期）。</summary>
+    private async Task WriteHeartbeatAsync(CancellationToken ct)
+    {
+        await _ioGate.WaitAsync(ct);
+        try
+        {
+            var master = _master ?? throw new InvalidOperationException("Modbus 主站未连接");
+            _heartbeatValue = !_heartbeatValue;
+            var coil = MxAddressParser.ParseCoil(PlcAddressTable.AddrHeartbeat, _options.AddressOffset);
+            await master.WriteSingleCoilAsync(_options.UnitId, (ushort)coil, _heartbeatValue);
+            _commLog.Log(PlcCommDirection.Send, PlcAddressTable.AddrHeartbeat,
+                $"心跳位={( _heartbeatValue ? 1 : 0)}（协议地址 {coil}）");
+            // 写成功：计数清零；同一中断期结束，复位触发标志
+            _heartbeatFailures = 0;
+            _heartbeatLostRaised = false;
+        }
+        catch (Exception ex)
+        {
+            _heartbeatFailures++;
+            _commLog.Log(PlcCommDirection.Send, PlcAddressTable.AddrHeartbeat,
+                $"心跳写失败（第 {_heartbeatFailures}/{_options.HeartbeatLostThreshold} 次）：{ex.Message}");
+            if (_heartbeatFailures >= _options.HeartbeatLostThreshold && !_heartbeatLostRaised)
+            {
+                _heartbeatLostRaised = true;
+                var reason = $"心跳位 MX1000.0 连续 {_heartbeatFailures} 次写失败：{ex.Message}";
+                _errorCollector.Collect(ErrorCodes.PlcHeartbeatLost, reason, exception: ex);
+                _systemLog.Log("PLC连接", reason, "Failed");
+                HeartbeatLost?.Invoke(this, new HeartbeatLostEventArgs(reason));
+            }
+        }
+        finally
+        {
+            _ioGate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> ReadSystemStatusAsync(CancellationToken ct)
+    {
+        await _ioGate.WaitAsync(ct);
+        try
+        {
+            var master = _master ?? throw new InvalidOperationException("Modbus 主站未连接");
+            var coil = MxAddressParser.ParseCoil(PlcAddressTable.AddrSafety, _options.AddressOffset);
+            var coils = await master.ReadCoilsAsync(_options.UnitId, (ushort)coil, 1);
+            var normal = coils.Length > 0 && coils[0];
+            _commLog.Log(PlcCommDirection.Receive, PlcAddressTable.AddrSafety,
+                $"系统状态={(normal ? 1 : 0)}（协议地址 {coil}）");
+            return normal;
+        }
+        finally
+        {
+            _ioGate.Release();
+        }
+    }
+
+    /// <summary>轮询系统状态：变化检测后触发 SystemStatusChanged；读失败进错误链（不中断轮询，交由重连机制兜底）。</summary>
+    private async Task PollSystemStatusAsync(CancellationToken ct)
+    {
+        try
+        {
+            var normal = await ReadSystemStatusAsync(ct);
+            if (_lastSystemStatus is null || _lastSystemStatus != normal)
+            {
+                _lastSystemStatus = normal;
+                _systemLog.Log("PLC连接", $"系统状态变化：{(normal ? "正常" : "异常")}（MX1000.1={(normal ? 1 : 0)}）", normal ? "Information" : "Warning");
+                SystemStatusChanged?.Invoke(this, new PlcSystemStatusEventArgs(normal));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _commLog.Log(PlcCommDirection.Receive, PlcAddressTable.AddrSafety, $"系统状态读取失败：{ex.Message}");
+            _errorCollector.Collect(ErrorCodes.PlcConnectFailed, $"系统状态位 MX1000.1 读取失败：{ex.Message}", exception: ex);
+        }
+    }
+
+    /// <summary>释放连接（断线与停机统一走此清理，幂等）。</summary>
+    private void DisposeConnection()
+    {
+        try
+        {
+            _master?.Dispose();
+        }
+        catch
+        {
+            // 主站释放失败不影响后续重连（底层 socket 由 TcpClient.Dispose 兜底）
+        }
+        _master = null;
+        _tcpClient?.Dispose();
+        _tcpClient = null;
+    }
+
+    /// <summary>停机：取消主循环并释放连接。</summary>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        DisposeConnection();
+    }
+}

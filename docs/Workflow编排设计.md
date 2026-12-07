@@ -168,7 +168,7 @@ public interface ISpectrometer
     Task<SparkResult> ReadResultAsync(CancellationToken ct);          // 读取原始强度
 }
 
-/// <summary>心跳维护（递增计数寄存器，1–2 秒）。</summary>
+/// <summary>心跳维护（汇川心跳位 MX1000.0 周期翻转写入（上位机写，PLC 监测））。</summary>
 public interface IHeartbeat : IDisposable
 {
     event EventHandler<HeartbeatLostEventArgs>? HeartbeatLost;        // 中断超阈值 → 安全状态

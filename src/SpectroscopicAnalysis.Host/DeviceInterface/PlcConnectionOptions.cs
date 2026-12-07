@@ -28,6 +28,24 @@ public sealed class PlcConnectionOptions
     /// <summary>连接中断后重连间隔（毫秒）。</summary>
     public int ReconnectIntervalMs { get; set; } = 5_000;
 
+    /// <summary>Modbus Unit ID（从站地址，汇川默认 1）。</summary>
+    public byte UnitId { get; set; } = 1;
+
+    /// <summary>
+    /// 地址偏移量（协议地址 = 解析地址 + 本值；plc-address-offset 技能：以往项目经验偏移 2，本项目未实测确认）。
+    /// 由通信层统一应用，禁止调用点手工加减；联调探针实测后回填 appsettings.json 与 SKILL.md。
+    /// </summary>
+    public int AddressOffset { get; set; } = 0;
+
+    /// <summary>心跳位写周期（毫秒；MX1000.0 每周期翻转一次，PLC 监测上位机存活）。</summary>
+    public int HeartbeatIntervalMs { get; set; } = 1_000;
+
+    /// <summary>系统状态位轮询周期（毫秒；MX1000.1，1=系统正常）。</summary>
+    public int StatusPollIntervalMs { get; set; } = 1_000;
+
+    /// <summary>心跳连续失败次数阈值（连续写失败达本次数触发 HeartbeatLost，错误码 4007）。</summary>
+    public int HeartbeatLostThreshold { get; set; } = 3;
+
     /// <summary>
     /// 启动时快速失败校验：端口/超时/重试越界抛 <see cref="InvalidOperationException"/>
     /// （携带错误码 <see cref="ErrorCodes.PlcConnectionConfigInvalid"/>，"Plc" 前缀标明配置节上下文）。
@@ -46,6 +64,12 @@ public sealed class PlcConnectionOptions
             Throw($"RetryCount 须 ≥1（当前 {RetryCount}）");
         if (ReconnectIntervalMs <= 0)
             Throw($"ReconnectIntervalMs 须 >0（当前 {ReconnectIntervalMs}）");
+        if (HeartbeatIntervalMs <= 0)
+            Throw($"HeartbeatIntervalMs 须 >0（当前 {HeartbeatIntervalMs}）");
+        if (StatusPollIntervalMs <= 0)
+            Throw($"StatusPollIntervalMs 须 >0（当前 {StatusPollIntervalMs}）");
+        if (HeartbeatLostThreshold < 1)
+            Throw($"HeartbeatLostThreshold 须 ≥1（当前 {HeartbeatLostThreshold}）");
 
         void Throw(string detail) =>
             throw new InvalidOperationException(

@@ -46,6 +46,12 @@ public static class ErrorCodes
     /// <summary>4005 PLC 连接配置非法（appsettings.json "Plc" 节校验失败：端口/超时/重试越界，启动快速失败）。</summary>
     public const int PlcConnectionConfigInvalid = 4005;
 
+    /// <summary>4006 PLC 连接/通信失败（汇川 Modbus TCP 建连异常/拒绝、心跳写或状态读失败）。</summary>
+    public const int PlcConnectFailed = 4006;
+
+    /// <summary>4007 PLC 心跳连续失败超阈值（心跳位 MX1000.0 连续写失败达 HeartbeatLostThreshold，触发 HeartbeatLost 进安全状态评估）。</summary>
+    public const int PlcHeartbeatLost = 4007;
+
     /// <summary>4014 GNR 连接配置非法（appsettings.json "Gnr" 节校验失败：端口/超时/重试越界，启动快速失败）。</summary>
     public const int GnrConnectionConfigInvalid = 4014;
 

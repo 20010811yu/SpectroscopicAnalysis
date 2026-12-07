@@ -12,11 +12,11 @@ namespace SpectroscopicAnalysis.Host.DeviceInterface;
 /// </summary>
 public static class PlcAddressTable
 {
-    /// <summary>逻辑寄存器地址（Stub 阶段占位名；Modbus 真实现后在此替换为真实寄存器地址，网关与表格自动同步）。</summary>
-    public const string AddrCommand = "命令寄存器 4xxxx";
-    public const string AddrStatus = "状态寄存器 4xxxx";
-    public const string AddrSafety = "安全寄存器 4xxxx";
-    public const string AddrHeartbeat = "心跳寄存器 4xxxx";
+    /// <summary>逻辑寄存器地址（汇川 MX 位地址，纯地址供解析器消费；说明文字仅在 Entries 条目中）。</summary>
+    public const string AddrCommand = "命令寄存器 4xxxx（待现场确认）";
+    public const string AddrStatus = "状态寄存器 4xxxx（待现场确认）";
+    public const string AddrSafety = "MX1000.1"; // 系统状态位，1=系统正常
+    public const string AddrHeartbeat = "MX1000.0"; // 心跳位
 
     /// <summary>生成目标文件名（位于 PLC 日志目录 logs\plc\ 下）。</summary>
     private const string FileName = "地址数据表.csv";
@@ -30,8 +30,8 @@ public static class PlcAddressTable
         (AddrCommand, PlcCommDirection.Send, "循环任务下发：命令字(1生产/2标准化/3检查样)+样品编号+抓取高度"),
         (AddrCommand, PlcCommDirection.Send, "测高指令：命令字+样品编号"),
         (AddrStatus, PlcCommDirection.Receive, "任务状态轮询：任务状态/样品编号/测得厚度"),
-        (AddrSafety, PlcCommDirection.Receive, "预检信号：SafetyOK/RobotReady/SparkStandReady/样品位置一致"),
-        (AddrHeartbeat, PlcCommDirection.Send, "心跳递增计数（1–2 秒节拍）"),
+        (AddrSafety, PlcCommDirection.Receive, "系统状态位轮询：MX1000.1（1 为系统正常，汇川 MX 线圈区，功能码 01）"),
+        (AddrHeartbeat, PlcCommDirection.Send, "心跳位翻转：MX1000.0，上位机每周期翻转一次（功能码 05），PLC 监测上位机存活"),
     ];
 
     /// <summary>

@@ -60,7 +60,11 @@ public class PlcAddressTableTests
             PlcAddressTable.AddrSafety, PlcAddressTable.AddrHeartbeat,
         }.ToHashSet(), addresses);
         // 网关日志埋点引用的常量必须来自同一单一来源
-        Assert.Equal("命令寄存器 4xxxx", PlcAddressTable.AddrCommand);
+        Assert.Equal("命令寄存器 4xxxx（待现场确认）", PlcAddressTable.AddrCommand);
+        // 汇川真实地址：心跳位与系统状态位（纯地址，供解析器消费）
+        Assert.Equal("MX1000.0", PlcAddressTable.AddrHeartbeat);
+        Assert.Equal("MX1000.1", PlcAddressTable.AddrSafety);
+        Assert.DoesNotContain("（", PlcAddressTable.AddrHeartbeat);
     }
 
     private static IReadOnlyList<(string Address, string Direction, string Description)> Entries() =>

@@ -109,6 +109,12 @@ public sealed class DeviceSettingsService : IDeviceSettingsService
         ["ReadWriteTimeoutMs"] = o.ReadWriteTimeoutMs,
         ["RetryCount"] = o.RetryCount,
         ["ReconnectIntervalMs"] = o.ReconnectIntervalMs,
+        // 以下为汇川真实链路参数（设置页暂不暴露表单，写回时保留运行值防丢）
+        ["UnitId"] = o.UnitId,
+        ["AddressOffset"] = o.AddressOffset,
+        ["HeartbeatIntervalMs"] = o.HeartbeatIntervalMs,
+        ["StatusPollIntervalMs"] = o.StatusPollIntervalMs,
+        ["HeartbeatLostThreshold"] = o.HeartbeatLostThreshold,
     };
 
     private static JsonObject ToNode(Abb.AbbConnectionOptions o) => new()
@@ -130,6 +136,11 @@ public sealed class DeviceSettingsService : IDeviceSettingsService
         to.ReadWriteTimeoutMs = from.ReadWriteTimeoutMs;
         to.RetryCount = from.RetryCount;
         to.ReconnectIntervalMs = from.ReconnectIntervalMs;
+        to.UnitId = from.UnitId;
+        to.AddressOffset = from.AddressOffset;
+        to.HeartbeatIntervalMs = from.HeartbeatIntervalMs;
+        to.StatusPollIntervalMs = from.StatusPollIntervalMs;
+        to.HeartbeatLostThreshold = from.HeartbeatLostThreshold;
     }
 
     private static void CopyAbb(Abb.AbbConnectionOptions from, Abb.AbbConnectionOptions to)
@@ -151,6 +162,11 @@ public sealed class DeviceSettingsService : IDeviceSettingsService
         ReadWriteTimeoutMs = o.ReadWriteTimeoutMs,
         RetryCount = o.RetryCount,
         ReconnectIntervalMs = o.ReconnectIntervalMs,
+        UnitId = o.UnitId,
+        AddressOffset = o.AddressOffset,
+        HeartbeatIntervalMs = o.HeartbeatIntervalMs,
+        StatusPollIntervalMs = o.StatusPollIntervalMs,
+        HeartbeatLostThreshold = o.HeartbeatLostThreshold,
     };
 
     private static Abb.AbbConnectionOptions CloneAbb(Abb.AbbConnectionOptions o) => new()

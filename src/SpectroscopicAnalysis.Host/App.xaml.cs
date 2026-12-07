@@ -111,6 +111,12 @@ public partial class App
                 services.AddSingleton<DeviceInterface.ISpectrometer>(sp => sp.GetRequiredService<DeviceInterface.StubDeviceGateway>());
                 services.AddSingleton<DeviceInterface.IHeartbeat>(sp => sp.GetRequiredService<DeviceInterface.StubDeviceGateway>());
                 services.AddSingleton<DeviceInterface.INotifyTaskEnd>(sp => sp.GetRequiredService<DeviceInterface.StubDeviceGateway>());
+                // 汇川 PLC Modbus TCP 真实客户端（本期仅心跳 MX1000.0 + 系统状态 MX1000.1；
+                // 任务下发/状态/安全/光谱仪仍走上方 Stub——寄存器地址待现场确认后接入）
+                // 单实例多接口注册（与 Stub 同模式）；随宿主启动为托管服务（自驱动心跳与轮询）
+                services.AddSingleton<DeviceInterface.Plc.InovancePlcClient>();
+                services.AddHostedService(sp => sp.GetRequiredService<DeviceInterface.Plc.InovancePlcClient>());
+                services.AddSingleton<DeviceInterface.Plc.IPlcSystemStatus>(sp => sp.GetRequiredService<DeviceInterface.Plc.InovancePlcClient>());
                 services.AddSingleton<Workflow.IWorkflowOrchestrator, Workflow.WorkflowOrchestrator>();
                 services.AddSingleton<SeedData>();
 
@@ -182,7 +188,7 @@ public partial class App
         // 全流程日志开场：应用启动 + 设备网关模式（Stub；PLC/GNR 真实实现接入后自动为真实链路）
         var systemLog = _host.Services.GetRequiredService<LoggingAlarm.ISystemLogCollector>();
         systemLog.Log("应用", "上位机启动（Generic Host 就绪）");
-        systemLog.Log("PLC连接", "设备网关为 Stub 模拟器（Modbus TCP 实现接入后切换）", "Warning");
+        systemLog.Log("PLC连接", "汇川 Modbus TCP 客户端已随宿主启动（心跳 MX1000.0/系统状态 MX1000.1）；任务下发/状态/安全仍为 Stub 模拟器（寄存器地址待现场确认）", "Warning");
         systemLog.Log("VM方案加载", "海康 VM 视觉方案加载流程待集成（集成后此处记录方案文件加载）", "Warning");
 
         // 建库（幂等，轻量）——失败记录并终止启动（启动期硬失败）

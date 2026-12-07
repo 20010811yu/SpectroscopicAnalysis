@@ -82,4 +82,33 @@ public class PlcConnectionOptionsTests
         Assert.Equal(8000, options.ReconnectIntervalMs);
         options.Validate();
     }
+
+    [Fact]
+    public void 新字段_默认值合法()
+    {
+        var options = new PlcConnectionOptions();
+        Assert.Equal((byte)1, options.UnitId);
+        Assert.Equal(0, options.AddressOffset);
+        Assert.Equal(1000, options.HeartbeatIntervalMs);
+        Assert.Equal(1000, options.StatusPollIntervalMs);
+        Assert.Equal(3, options.HeartbeatLostThreshold);
+        options.Validate();
+    }
+
+    [Theory]
+    [InlineData(0)]   // 心跳周期非法
+    public void 心跳周期非正数_校验抛出(int heartbeatIntervalMs)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            new PlcConnectionOptions { HeartbeatIntervalMs = heartbeatIntervalMs }.Validate());
+        Assert.Contains("HeartbeatIntervalMs", ex.Message);
+    }
+
+    [Fact]
+    public void 心跳失败阈值小于1_校验抛出()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            new PlcConnectionOptions { HeartbeatLostThreshold = 0 }.Validate());
+        Assert.Contains("HeartbeatLostThreshold", ex.Message);
+    }
 }

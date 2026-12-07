@@ -26,6 +26,24 @@ public sealed class FakeGnrOesClient : IGnrOesClient
     /// <summary>预设 100 状态响应（null 时返回默认就绪响应）。</summary>
     public GnrStatusResponse? StatusResponse { get; set; }
 
+    /// <summary>状态脚本队列：非空时每次 100 调用按序出队（耗尽后回落 StatusResponse/默认），供流程时序用例编排。</summary>
+    public Queue<GnrStatusResponse>? StatusQueue { get; set; }
+
+    /// <summary>预设 110 启动流程响应（null 时返回默认 OK / TOT_SPARKS=3）。</summary>
+    public GnrCycleStartResponseMessage? CycleStartResponse { get; set; }
+
+    /// <summary>便捷入队：按（状态, 激发计数）依次添加状态脚本。</summary>
+    public void EnqueueStatus(GnrInstrumentStatus status, int sparkCount = 0)
+    {
+        StatusQueue ??= new Queue<GnrStatusResponse>();
+        StatusQueue.Enqueue(new GnrStatusResponse
+        {
+            Status = status,
+            ErrorInfo = GnrSparkErrorInfo.NoError,
+            SparkCount = sparkCount,
+        });
+    }
+
     /// <summary>模拟连接状态（IsConnected 属性数据源）。</summary>
     public bool Connected { get; set; }
 
@@ -37,6 +55,10 @@ public sealed class FakeGnrOesClient : IGnrOesClient
     {
         Count(100);
         ThrowIfSet();
+        if (StatusQueue is { Count: > 0 })
+        {
+            return Task.FromResult(StatusQueue.Dequeue());
+        }
         return Task.FromResult(StatusResponse ?? new GnrStatusResponse
         {
             Status = GnrInstrumentStatus.ReadyNewCycle,
@@ -49,7 +71,7 @@ public sealed class FakeGnrOesClient : IGnrOesClient
         Count(110);
         ThrowIfSet();
         LastCycleStart = request;
-        return Task.FromResult(new GnrCycleStartResponseMessage
+        return Task.FromResult(CycleStartResponse ?? new GnrCycleStartResponseMessage
         {
             Response = GnrCycleStartResponse.Ok,
             MethodId = request.MethodId,

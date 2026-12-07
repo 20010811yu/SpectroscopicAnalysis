@@ -522,6 +522,191 @@ public sealed partial class SpectrometerDebugViewModel : ObservableObject
         }
     }
 
+    // ===== 流程调试（标准化 / 类型标准化 / 控样检查 全自动时序） =====
+
+    /// <summary>等待放置样品超时（毫秒；人工放样动作预留 5 分钟）。</summary>
+    private const int SampleWaitTimeoutMs = 300_000;
+
+    /// <summary>单次激发完成等待超时（毫秒）。</summary>
+    private const int SparkTimeoutMs = 120_000;
+
+    /// <summary>流程运行中标志（停止按钮可用性绑定；流程期间其余命令按钮经 IsBusy 一并禁用）。</summary>
+    [ObservableProperty]
+    private bool _isFlowRunning;
+
+    /// <summary>流程执行状态文本（当前步骤/进度提示）。</summary>
+    [ObservableProperty]
+    private string _flowStatusText = "未启动";
+
+    /// <summary>流程运行取消源（停止流程/页面级取消用）。</summary>
+    private CancellationTokenSource? _flowCts;
+
+    /// <summary>启动标准化流程（ID_CYCLE=2；常规标准化与类型标准化共用同一协议流程）。</summary>
+    [RelayCommand]
+    private Task RunStandardizationFlowAsync(CancellationToken ct) =>
+        RunFlowAsync(GnrCycleType.Standardization, "标准化流程", ct);
+
+    /// <summary>启动类型标准化流程（协议同为 ID_CYCLE=2；方法 ID 请按类型标样合金在上方选择）。</summary>
+    [RelayCommand]
+    private Task RunTypeStdFlowAsync(CancellationToken ct) =>
+        RunFlowAsync(GnrCycleType.Standardization, "类型标准化流程", ct);
+
+    /// <summary>启动控样检查流程（ID_CYCLE=3；结束时自动取 160 分析数据做通过性判定依据）。</summary>
+    [RelayCommand]
+    private Task RunControlCheckFlowAsync(CancellationToken ct) =>
+        RunFlowAsync(GnrCycleType.ControlCheck, "控样检查流程", ct);
+
+    /// <summary>停止流程（流程运行中可随时取消；等待中的轮询立即退出）。</summary>
+    [RelayCommand]
+    private void StopFlow() => _flowCts?.Cancel();
+
+    /// <summary>
+    /// 全自动流程时序：100 确认就绪 → 110 启动（携带流程类型与方法/标样入参）→ 按 TOT_SPARKS 循环
+    /// 【100 轮询等待"就绪等待放置样品" → 120 样品就位（需人工放样）→ 100 轮询等待本次激发完成】
+    /// → 标准化取 161 / 分析与控样检查取 160。任一步失败写 LastError 并终止流程。
+    /// </summary>
+    private async Task RunFlowAsync(GnrCycleType cycleType, string label, CancellationToken ct)
+    {
+        if (IsBusy || IsFlowRunning)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        IsFlowRunning = true;
+        LastError = null;
+        _flowCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            await RunFlowCoreAsync(cycleType, label, _flowCts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            SetFlow($"{label}：已停止");
+        }
+        catch (Exception ex)
+        {
+            LastError = $"{label}失败：{ex.Message}";
+            SetFlow($"{label}：失败");
+        }
+        finally
+        {
+            _flowCts.Dispose();
+            _flowCts = null;
+            IsFlowRunning = false;
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>流程主体（异常/取消直接向上传播，由 RunFlowAsync 统一收尾）。</summary>
+    private async Task RunFlowCoreAsync(GnrCycleType cycleType, string label, CancellationToken ct)
+    {
+        SetFlow($"{label}：查询仪器状态（100）…");
+        var initial = await _gnrClient.GetStatusAsync(ct);
+        if (initial.Status != GnrInstrumentStatus.ReadyNewCycle)
+        {
+            throw new InvalidOperationException(
+                $"仪器未就绪（当前：{DescribeStatus(initial.Status)}），不能开始新流程");
+        }
+
+        SetFlow($"{label}：发送启动流程命令（110）…");
+        var start = await _gnrClient.StartCycleAsync(new GnrCycleStartRequest
+        {
+            SampleCode = SampleCode,
+            MethodId = MethodId,
+            OffsetTypeId = OffsetTypeId,
+            CycleType = cycleType,
+        }, ct);
+        SetFlow($"{label}：流程已接受，共需激发 {start.TotalSparks} 次");
+
+        for (var i = 1; i <= start.TotalSparks; i++)
+        {
+            // ① 等待仪器进入"就绪（等待放置样品）"——此时人工放样
+            SetFlow($"{label}：第 {i}/{start.TotalSparks} 次激发——等待放置样品（请将样品放到激发位）…");
+            await WaitStatusAsync(
+                status => status == GnrInstrumentStatus.ReadyWaitingSample,
+                SampleWaitTimeoutMs, ct);
+
+            // ② 放置就绪 → 通知仪器开始激发
+            SetFlow($"{label}：第 {i}/{start.TotalSparks} 次激发——发送样品就位通知（120）…");
+            await _gnrClient.NotifySamplePositionedAsync(new GnrSamplePositionedRequest
+            {
+                SampleCode = SampleCode,
+                SparkIndex = i,
+            }, ct);
+
+            // ③ 等待本次激发完成（状态回到等待放置样品且激发计数已达 i；ERROR_INFO 异常即失败）
+            SetFlow($"{label}：第 {i}/{start.TotalSparks} 次激发——等待激发完成…");
+            await WaitSparkCompletedAsync(i, ct);
+        }
+
+        SetFlow($"{label}：激发全部完成，获取结果数据…");
+        if (cycleType == GnrCycleType.Standardization)
+        {
+            // 标准化/类型标准化：161 详细标准化数据（对照证书值校验 RSD 和偏倚的原始依据）
+            var std = await _gnrClient.GetStdResultAsync(SampleCode, ct);
+            LastResponseJson = JsonSerializer.Serialize(std, GnrJsonOptions.Serializer);
+        }
+        else
+        {
+            // 控样检查：160 详细分析数据（上位机对照证书值/限值判定通过性）
+            var analysis = await _gnrClient.GetAnalysisResultAsync(SampleCode, ct);
+            LastResponseJson = JsonSerializer.Serialize(analysis, GnrJsonOptions.Serializer);
+        }
+        SetFlow($"{label}：完成");
+    }
+
+    /// <summary>轮询等待仪器状态满足条件（每周期同步更新状态展示区；火花异常即抛出；超时抛出）。</summary>
+    private async Task WaitStatusAsync(Func<GnrInstrumentStatus, bool> predicate, int timeoutMs, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (true)
+        {
+            var response = await _gnrClient.GetStatusAsync(ct);
+            ApplyStatusResponse(response);
+            if (response.ErrorInfo is GnrSparkErrorInfo.SparkInterrupted or GnrSparkErrorInfo.SparkAbnormal)
+            {
+                throw new InvalidOperationException($"仪器报告火花异常：{DescribeErrorInfo(response.ErrorInfo)}");
+            }
+            if (predicate(response.Status))
+            {
+                return;
+            }
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException($"等待仪器状态超时（{timeoutMs / 1000} s，当前：{DescribeStatus(response.Status)}）");
+            }
+            await Task.Delay(_gnrOptions.PollIntervalMs, ct);
+        }
+    }
+
+    /// <summary>等待单次激发完成：状态回到"等待放置样品"且激发计数达到本次序号（超时/火花异常即抛出）。</summary>
+    private async Task WaitSparkCompletedAsync(int sparkIndex, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(SparkTimeoutMs);
+        while (true)
+        {
+            var response = await _gnrClient.GetStatusAsync(ct);
+            ApplyStatusResponse(response);
+            if (response.ErrorInfo is GnrSparkErrorInfo.SparkInterrupted or GnrSparkErrorInfo.SparkAbnormal)
+            {
+                throw new InvalidOperationException($"仪器报告火花异常：{DescribeErrorInfo(response.ErrorInfo)}");
+            }
+            if (response.Status == GnrInstrumentStatus.ReadyWaitingSample && response.SparkCount >= sparkIndex)
+            {
+                return;
+            }
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException($"等待激发完成超时（{SparkTimeoutMs / 1000} s，当前：{DescribeStatus(response.Status)}）");
+            }
+            await Task.Delay(_gnrOptions.PollIntervalMs, ct);
+        }
+    }
+
+    /// <summary>流程状态文本更新（经 UI 调度器）。</summary>
+    private void SetFlow(string text) => _ui.Invoke(() => FlowStatusText = text);
+
     // ===== 枚举中文描述（协议表 1-1/1-2/1-3） =====
 
     /// <summary>仪器状态中文描述。</summary>

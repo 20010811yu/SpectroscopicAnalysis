@@ -202,6 +202,118 @@ public sealed class SpectrometerDebugViewModelTests
     }
 
     [Fact]
+    public async Task 标准化流程_全时序自动执行并取161()
+    {
+        var client = new FakeGnrOesClient
+        {
+            CycleStartResponse = new GnrCycleStartResponseMessage
+            {
+                Response = GnrCycleStartResponse.Ok,
+                TotalSparks = 1,
+            },
+        };
+        // 状态脚本：初始就绪(4) → 等待放置(2) → 激发中(3) → 激发完成回到等待放置且计数=1
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyNewCycle);
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyWaitingSample);
+        client.EnqueueStatus(GnrInstrumentStatus.Processing);
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyWaitingSample, sparkCount: 1);
+        var options = new GnrConnectionOptions { PollIntervalMs = 10 };
+        var vm = Create(client: client, options: options);
+        vm.SampleCode = "STD01";
+        vm.MethodId = "FE00";
+
+        await vm.RunStandardizationFlowCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, client.CallCounts[110]);
+        Assert.Equal(1, client.CallCounts[120]);
+        Assert.Equal(1, client.CallCounts[161]);
+        Assert.Equal(0, client.CallCounts.GetValueOrDefault(160));
+        Assert.Equal("STD01", client.LastPositioned?.SampleCode);
+        Assert.Equal(1, client.LastPositioned?.SparkIndex);
+        Assert.Contains("完成", vm.FlowStatusText);
+        Assert.Contains("\"METHOD_ID\":\"FE00\"", vm.LastResponseJson);
+        Assert.Contains("\"SAMPLECODE\":\"STD01\"", vm.LastResponseJson);
+        Assert.Null(vm.LastError);
+    }
+
+    [Fact]
+    public async Task 控样检查流程_全时序自动执行并取160()
+    {
+        var client = new FakeGnrOesClient
+        {
+            CycleStartResponse = new GnrCycleStartResponseMessage
+            {
+                Response = GnrCycleStartResponse.Ok,
+                TotalSparks = 1,
+            },
+        };
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyNewCycle);
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyWaitingSample);
+        client.EnqueueStatus(GnrInstrumentStatus.Processing);
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyWaitingSample, sparkCount: 1);
+        var options = new GnrConnectionOptions { PollIntervalMs = 10 };
+        var vm = Create(client: client, options: options);
+        vm.SampleCode = "CTRL01";
+
+        await vm.RunControlCheckFlowCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, client.CallCounts[110]);
+        Assert.Equal(1, client.CallCounts[120]);
+        Assert.Equal(1, client.CallCounts[160]);
+        Assert.Equal(0, client.CallCounts.GetValueOrDefault(161));
+        // 控样检查走 ID_CYCLE=3
+        Assert.Equal(GnrCycleType.ControlCheck, client.LastCycleStart?.CycleType);
+        Assert.Null(vm.LastError);
+    }
+
+    [Fact]
+    public async Task 流程启动_仪器未就绪_报错且不发110()
+    {
+        var client = new FakeGnrOesClient();
+        client.EnqueueStatus(GnrInstrumentStatus.NotReady);
+        var options = new GnrConnectionOptions { PollIntervalMs = 10 };
+        var vm = Create(client: client, options: options);
+
+        await vm.RunTypeStdFlowCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, client.CallCounts.GetValueOrDefault(110));
+        Assert.NotNull(vm.LastError);
+        Assert.Contains("未就绪", vm.LastError);
+        Assert.False(vm.IsFlowRunning);
+    }
+
+    [Fact]
+    public async Task 流程启动_火花异常_报错终止()
+    {
+        var client = new FakeGnrOesClient
+        {
+            CycleStartResponse = new GnrCycleStartResponseMessage
+            {
+                Response = GnrCycleStartResponse.Ok,
+                TotalSparks = 1,
+            },
+        };
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyNewCycle);
+        client.EnqueueStatus(GnrInstrumentStatus.ReadyWaitingSample);
+        // 放置通知后轮询到火花异常
+        client.StatusQueue ??= new Queue<GnrStatusResponse>();
+        client.StatusQueue.Enqueue(new GnrStatusResponse
+        {
+            Status = GnrInstrumentStatus.Processing,
+            ErrorInfo = GnrSparkErrorInfo.SparkAbnormal,
+        });
+        var options = new GnrConnectionOptions { PollIntervalMs = 10 };
+        var vm = Create(client: client, options: options);
+        vm.SampleCode = "P001";
+
+        await vm.RunStandardizationFlowCommand.ExecuteAsync(null);
+
+        Assert.NotNull(vm.LastError);
+        Assert.Contains("火花异常", vm.LastError);
+        Assert.Equal(0, client.CallCounts.GetValueOrDefault(161));
+    }
+
+    [Fact]
     public async Task 轮询开关_开启后按周期轮询关闭后停止()
     {
         var client = new FakeGnrOesClient();

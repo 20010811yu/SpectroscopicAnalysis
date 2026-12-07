@@ -140,6 +140,8 @@ public partial class App
                 services.AddSingleton<ViewModels.SamplesViewModel>();
                 services.AddSingleton<ViewModels.SctViewModel>();
                 services.AddSingleton<ViewModels.CoefficientsViewModel>();
+                // 调试页·光谱仪调试面板（GNR 协议命令手动联调入口）
+                services.AddSingleton<ViewModels.SpectrometerDebugViewModel>();
                 services.AddSingleton<ViewModels.SettingsViewModel>();
                 services.AddSingleton<ViewModels.LaserMarkingViewModel>();
                 // 激光打标：打标文本内容读取服务（页面经接口消费，后续打标指令下发在同接口扩展）

@@ -15,6 +15,7 @@ public sealed class DeviceSettingsServiceTests : IDisposable
     private readonly string _filePath;
     private readonly PlcConnectionOptions _plc;
     private readonly AbbConnectionOptions _abb;
+    private readonly Host.DeviceInterface.Gnr.GnrConnectionOptions _gnr = new();
     private readonly DeviceSettingsService _service;
 
     public DeviceSettingsServiceTests()
@@ -44,7 +45,7 @@ public sealed class DeviceSettingsServiceTests : IDisposable
         _plc = new PlcConnectionOptions();
         _abb = new AbbConnectionOptions();
         _filePath = Path.Combine(_dir, "appsettings.json");
-        _service = new DeviceSettingsService(_plc, _abb, NullLogger<DeviceSettingsService>.Instance, _filePath);
+        _service = new DeviceSettingsService(_plc, _abb, _gnr, NullLogger<DeviceSettingsService>.Instance, _filePath);
     }
 
     public void Dispose()

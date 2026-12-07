@@ -1,0 +1,556 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using SpectroscopicAnalysis.Host.DeviceInterface;
+using SpectroscopicAnalysis.Host.DeviceInterface.Gnr;
+using SpectroscopicAnalysis.Host.DeviceInterface.Settings;
+using SpectroscopicAnalysis.Host.Ui;
+
+namespace SpectroscopicAnalysis.Host.ViewModels;
+
+/// <summary>
+/// 调试页·光谱仪调试面板（GNR OES 协议 v1.3 手动联调入口）。
+/// 职责：GNR 连接配置（测试连接/保存热更新）+ 7 个协议命令（100/110/120/140/150/160/161）手动触发
+/// 与响应 JSON 展示 + 100 命令固定周期轮询开关。所有设备交互经 IGnrOesClient/IDeviceSettingsService/
+/// IConnectionTester 接口，VM 不持有 WPF 类型（开发规范 3.3），异常统一写 LastError 展示不吞异常。
+/// </summary>
+public sealed partial class SpectrometerDebugViewModel : ObservableObject
+{
+    private readonly IGnrOesClient _gnrClient;
+    private readonly IDeviceSettingsService _settingsService;
+    private readonly IConnectionTester _connectionTester;
+    private readonly GnrConnectionOptions _gnrOptions;
+    private readonly IUiDispatcher _ui;
+    private CancellationTokenSource? _pollCts;
+
+    public SpectrometerDebugViewModel(IGnrOesClient gnrClient, IDeviceSettingsService settingsService,
+        IConnectionTester connectionTester, GnrConnectionOptions gnrOptions, IUiDispatcher ui)
+    {
+        _gnrClient = gnrClient;
+        _settingsService = settingsService;
+        _connectionTester = connectionTester;
+        _gnrOptions = gnrOptions;
+        _ui = ui;
+        ReloadFromOptions();
+    }
+
+    // ===== GNR 连接配置（appsettings.json "Gnr" 节字段，保存热更新） =====
+
+    /// <summary>GNR OES 软件（TCP 服务器）地址。</summary>
+    [ObservableProperty]
+    private string _gnrHost = string.Empty;
+
+    /// <summary>GNR OES 监听端口。</summary>
+    [ObservableProperty]
+    private int _gnrPort;
+
+    /// <summary>建立 TCP 连接超时（毫秒）。</summary>
+    [ObservableProperty]
+    private int _gnrConnectTimeoutMs;
+
+    /// <summary>单次命令请求-响应超时（毫秒）。</summary>
+    [ObservableProperty]
+    private int _gnrReadWriteTimeoutMs;
+
+    /// <summary>通信失败重试上限。</summary>
+    [ObservableProperty]
+    private int _gnrRetryCount;
+
+    /// <summary>连接中断后重连间隔（毫秒）。</summary>
+    [ObservableProperty]
+    private int _gnrReconnectIntervalMs;
+
+    /// <summary>100 命令状态轮询周期（毫秒，同时是本页轮询开关的周期）。</summary>
+    [ObservableProperty]
+    private int _gnrPollIntervalMs;
+
+    /// <summary>GNR 测试连接结果文本（null 隐藏）。</summary>
+    [ObservableProperty]
+    private string? _gnrTestStatus;
+
+    /// <summary>GNR 保存结果文本（成功时显示，null 隐藏）。</summary>
+    [ObservableProperty]
+    private string? _gnrSaveStatus;
+
+    /// <summary>GNR 保存/命令失败红字提示（null 隐藏）。</summary>
+    [ObservableProperty]
+    private string? _lastError;
+
+    /// <summary>任一操作执行中标志（测试/保存/命令按钮统一禁用，防重入）。</summary>
+    [ObservableProperty]
+    private bool _isBusy;
+
+    /// <summary>IsBusy 反向绑定（按钮 IsEnabled 用）。</summary>
+    public bool IsNotBusy => !IsBusy;
+
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(IsNotBusy));
+
+    /// <summary>从 Options 单例快照填充配置表单（构造与保存成功后调用）。</summary>
+    private void ReloadFromOptions()
+    {
+        var gnr = _settingsService.GetGnrOptions();
+        GnrHost = gnr.Host;
+        GnrPort = gnr.Port;
+        GnrConnectTimeoutMs = gnr.ConnectTimeoutMs;
+        GnrReadWriteTimeoutMs = gnr.ReadWriteTimeoutMs;
+        GnrRetryCount = gnr.RetryCount;
+        GnrReconnectIntervalMs = gnr.ReconnectIntervalMs;
+        GnrPollIntervalMs = gnr.PollIntervalMs;
+    }
+
+    /// <summary>收集配置表单为 Options 对象（交由设置服务校验与写回）。</summary>
+    private GnrConnectionOptions CollectGnr() => new()
+    {
+        Host = GnrHost,
+        Port = GnrPort,
+        ConnectTimeoutMs = GnrConnectTimeoutMs,
+        ReadWriteTimeoutMs = GnrReadWriteTimeoutMs,
+        RetryCount = GnrRetryCount,
+        ReconnectIntervalMs = GnrReconnectIntervalMs,
+        PollIntervalMs = GnrPollIntervalMs,
+    };
+
+    /// <summary>测试 GNR TCP 连通性（设备无关探测，不进报警错误链；结果写 GnrTestStatus）。</summary>
+    [RelayCommand]
+    private async Task TestGnrConnectionAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        GnrTestStatus = null;
+        LastError = null;
+        try
+        {
+            var result = await _connectionTester.TestTcpAsync(GnrHost, GnrPort, GnrConnectTimeoutMs, ct);
+            GnrTestStatus = $"{result.Message}（{result.ElapsedMs} ms）";
+        }
+        catch (Exception ex)
+        {
+            LastError = $"测试连接失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>保存 GNR 连接配置（校验失败就地红字提示不落盘；成功后热更新并刷新表单）。</summary>
+    [RelayCommand]
+    private async Task SaveGnrAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        GnrSaveStatus = null;
+        LastError = null;
+        try
+        {
+            await _settingsService.SaveGnrAsync(CollectGnr(), ct);
+            GnrSaveStatus = "已保存并生效（已建立连接需重启程序）";
+            ReloadFromOptions();
+        }
+        catch (Exception ex)
+        {
+            LastError = $"保存失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // ===== 仪器状态与轮询 =====
+
+    /// <summary>是否已建立与 OES 的 TCP 连接。</summary>
+    public bool IsConnected => _gnrClient.IsConnected;
+
+    /// <summary>轮询开关状态（开 = 循环 100 命令）。</summary>
+    [ObservableProperty]
+    private bool _isPolling;
+
+    /// <summary>仪器状态中文描述（100 响应 ID_STATUS）。</summary>
+    [ObservableProperty]
+    private string _instrumentStatusText = "未查询";
+
+    /// <summary>流程类型中文描述（100 响应 ID_CYCLE）。</summary>
+    [ObservableProperty]
+    private string _cycleTypeText = "未查询";
+
+    /// <summary>错误信息中文描述（100 响应 ERROR_INFO）。</summary>
+    [ObservableProperty]
+    private string _errorInfoText = "未查询";
+
+    /// <summary>当前样品代码（100 响应 SAMPLECODE）。</summary>
+    [ObservableProperty]
+    private string _currentSampleCode = string.Empty;
+
+    /// <summary>激发进度（N_SPARK/TOT_SPARK）。</summary>
+    [ObservableProperty]
+    private string _sparkProgressText = "-/-";
+
+    /// <summary>样品进度（N_SAMPLE/TOT_SAMPLES）。</summary>
+    [ObservableProperty]
+    private string _sampleProgressText = "-/-";
+
+    /// <summary>最近一次响应 JSON 原文（Text.Mono 展示，联调核对报文用）。</summary>
+    [ObservableProperty]
+    private string _lastResponseJson = string.Empty;
+
+    /// <summary>轮询开关：开 = 按 PollIntervalMs 固定周期发送 100 命令（协议建议轮询兼作心跳）。</summary>
+    [RelayCommand]
+    private void TogglePolling()
+    {
+        if (IsPolling)
+        {
+            StopPolling();
+            return;
+        }
+
+        _pollCts = new CancellationTokenSource();
+        IsPolling = true;
+        _ = PollLoopAsync(_pollCts.Token);
+    }
+
+    /// <summary>停止轮询（释放 CTS；幂等，可重复调用）。</summary>
+    private void StopPolling()
+    {
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = null;
+        IsPolling = false;
+    }
+
+    /// <summary>100 命令轮询循环（单次失败写 LastError 但不停轮询——联调时断线恢复后自动续接）。</summary>
+    private async Task PollLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var response = await _gnrClient.GetStatusAsync(ct);
+                ApplyStatusResponse(response);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _ui.Invoke(() => LastError = $"轮询失败：{ex.Message}");
+            }
+
+            try
+            {
+                await Task.Delay(_gnrOptions.PollIntervalMs, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>将 100 响应应用到状态展示区（经 UI 调度器回线程）。</summary>
+    private void ApplyStatusResponse(GnrStatusResponse response)
+    {
+        _ui.Invoke(() =>
+        {
+            LastResponseJson = JsonSerializer.Serialize(response, GnrJsonOptions.Serializer);
+            CurrentSampleCode = response.SampleCode;
+            InstrumentStatusText = DescribeStatus(response.Status);
+            CycleTypeText = DescribeCycleType(response.CycleType);
+            ErrorInfoText = DescribeErrorInfo(response.ErrorInfo);
+            SparkProgressText = $"{response.SparkCount}/{response.TotalSparks}";
+            SampleProgressText = $"{response.SampleIndex}/{response.TotalSamples}";
+            OnPropertyChanged(nameof(IsConnected));
+        });
+    }
+
+    /// <summary>手动发送一次 100 状态查询。</summary>
+    [RelayCommand]
+    private async Task QueryStatusAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        try
+        {
+            var response = await _gnrClient.GetStatusAsync(ct);
+            ApplyStatusResponse(response);
+        }
+        catch (Exception ex)
+        {
+            LastError = $"状态查询失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // ===== 命令触发（110/120/140/150/160/161） =====
+
+    /// <summary>110 命令·样品代码输入。</summary>
+    [ObservableProperty]
+    private string _sampleCode = string.Empty;
+
+    /// <summary>110 命令·方法 ID（可由 150 响应下拉快捷填充）。</summary>
+    [ObservableProperty]
+    private string _methodId = string.Empty;
+
+    /// <summary>110 命令·偏移/类型标样 ID（可由 150 响应下拉快捷填充）。</summary>
+    [ObservableProperty]
+    private int _offsetTypeId = 1;
+
+    /// <summary>110 命令·流程类型选项（1 分析 / 2 标准化 / 3 控样检查）。</summary>
+    [ObservableProperty]
+    private GnrCycleType _selectedCycleType = GnrCycleType.Analysis;
+
+    /// <summary>流程类型下拉数据源（绑定 SelectedValue）。</summary>
+    public IReadOnlyList<GnrCycleType> CycleTypeOptions { get; } =
+        [GnrCycleType.Analysis, GnrCycleType.Standardization, GnrCycleType.ControlCheck];
+
+    /// <summary>120 命令·当前火花激发序号。</summary>
+    [ObservableProperty]
+    private int _sparkIndex = 1;
+
+    /// <summary>150 响应·可用方法摘要列表（下拉快捷填充 110 入参用）。</summary>
+    public ObservableCollection<GnrMethodOption> MethodOptions { get; } = [];
+
+    /// <summary>当前选中的方法摘要（选中即回填 MethodId/OffsetTypeId）。</summary>
+    [ObservableProperty]
+    private GnrMethodOption? _selectedMethod;
+
+    partial void OnSelectedMethodChanged(GnrMethodOption? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+        MethodId = value.MethodId;
+        OffsetTypeId = value.OffsetTypeId;
+    }
+
+    /// <summary>发送 110 启动流程命令（流程类型/方法随命令下发）。</summary>
+    [RelayCommand]
+    private async Task StartCycleAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        try
+        {
+            var response = await _gnrClient.StartCycleAsync(new GnrCycleStartRequest
+            {
+                SampleCode = SampleCode,
+                MethodId = MethodId,
+                OffsetTypeId = OffsetTypeId,
+                CycleType = SelectedCycleType,
+            }, ct);
+            LastResponseJson = JsonSerializer.Serialize(response, GnrJsonOptions.Serializer);
+        }
+        catch (Exception ex)
+        {
+            LastError = $"启动流程失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>发送 120 样品就位通知（仪器开始火花激发）。</summary>
+    [RelayCommand]
+    private async Task NotifyPositionedAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        try
+        {
+            var response = await _gnrClient.NotifySamplePositionedAsync(new GnrSamplePositionedRequest
+            {
+                SampleCode = SampleCode,
+                SparkIndex = SparkIndex,
+            }, ct);
+            LastResponseJson = JsonSerializer.Serialize(response, GnrJsonOptions.Serializer);
+        }
+        catch (Exception ex)
+        {
+            LastError = $"样品就位通知失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>发送 140 复位命令（中止当前流程）。</summary>
+    [RelayCommand]
+    private async Task HomeAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        try
+        {
+            var response = await _gnrClient.HomeAsync(ct);
+            LastResponseJson = JsonSerializer.Serialize(response, GnrJsonOptions.Serializer);
+        }
+        catch (Exception ex)
+        {
+            LastError = $"复位失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>发送 150 方法信息命令（刷新方法下拉，供 110 入参快捷选择）。</summary>
+    [RelayCommand]
+    private async Task GetMethodInfoAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        try
+        {
+            var response = await _gnrClient.GetMethodInfoAsync(ct);
+            LastResponseJson = JsonSerializer.Serialize(response, GnrJsonOptions.Serializer);
+            MethodOptions.Clear();
+            foreach (var method in response.AvailableMethods)
+            {
+                var firstStd = method.OffsetTypeStds.Count > 0 ? method.OffsetTypeStds[0].Id : 0;
+                MethodOptions.Add(new GnrMethodOption(method.MethodId, method.MethodName, firstStd));
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = $"方法信息获取失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>发送 160 详细分析数据命令。</summary>
+    [RelayCommand]
+    private async Task GetAnalysisDataAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        try
+        {
+            var response = await _gnrClient.GetAnalysisResultAsync(SampleCode, ct);
+            LastResponseJson = JsonSerializer.Serialize(response, GnrJsonOptions.Serializer);
+        }
+        catch (Exception ex)
+        {
+            LastError = $"分析数据获取失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>发送 161 详细标准化数据命令。</summary>
+    [RelayCommand]
+    private async Task GetStdDataAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        try
+        {
+            var response = await _gnrClient.GetStdResultAsync(SampleCode, ct);
+            LastResponseJson = JsonSerializer.Serialize(response, GnrJsonOptions.Serializer);
+        }
+        catch (Exception ex)
+        {
+            LastError = $"标准化数据获取失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // ===== 枚举中文描述（协议表 1-1/1-2/1-3） =====
+
+    /// <summary>仪器状态中文描述。</summary>
+    private static string DescribeStatus(GnrInstrumentStatus status) => status switch
+    {
+        GnrInstrumentStatus.Invalid => "无效",
+        GnrInstrumentStatus.NotReady => "未就绪",
+        GnrInstrumentStatus.ReadyWaitingSample => "就绪（等待放置样品）",
+        GnrInstrumentStatus.Processing => "处理中（火花激发）",
+        GnrInstrumentStatus.ReadyNewCycle => "就绪（可开始新流程）",
+        _ => $"未知（{(int)status}）",
+    };
+
+    /// <summary>流程类型中文描述。</summary>
+    private static string DescribeCycleType(GnrCycleType cycle) => cycle switch
+    {
+        GnrCycleType.Undefined => "未定义",
+        GnrCycleType.Analysis => "分析",
+        GnrCycleType.Standardization => "标准化",
+        GnrCycleType.ControlCheck => "控样检查",
+        _ => $"未知（{(int)cycle}）",
+    };
+
+    /// <summary>错误信息中文描述。</summary>
+    private static string DescribeErrorInfo(GnrSparkErrorInfo error) => error switch
+    {
+        GnrSparkErrorInfo.Invalid => "无效",
+        GnrSparkErrorInfo.NoError => "无错误",
+        GnrSparkErrorInfo.SparkInterrupted => "火花激发中断",
+        GnrSparkErrorInfo.SparkAbnormal => "火花异常",
+        _ => $"未知（{(int)error}）",
+    };
+}
+
+/// <summary>150 响应的方法摘要（110 命令入参快捷选择用；VM 不返回 WPF 类型，纯数据记录）。</summary>
+public sealed record GnrMethodOption(string MethodId, string MethodName, int OffsetTypeId)
+{
+    /// <summary>下拉显示文本（方法 ID + 名称）。</summary>
+    public string Display => $"{MethodId}（{MethodName}）";
+}

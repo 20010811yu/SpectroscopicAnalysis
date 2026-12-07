@@ -128,7 +128,7 @@
                 <StackPanel>
                     <TextBlock Text="其他配置" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
                     <TextBlock Text="GNR 光谱仪（TCP 100–161）· 铣床（预留）· 全局策略：测高触发 / 样品位置一致性校验 / SCT 期间生产队列暂停 / 报警提示音 / 归档标签打印机" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
-                    <TextBlock Text="（OPC UA 为预留升级实现；GNR 与全局策略参数随后续任务接入）" Style="{StaticResource Text.Caption}" Margin="0,8,0,0" />
+                    <TextBlock Text="（OPC UA 为预留升级实现；全局策略参数随后续任务接入，GNR 连接配置与协议命令调试已移至「调试」页）" Style="{StaticResource Text.Caption}" Margin="0,8,0,0" />
                 </StackPanel>
             </Border>
 

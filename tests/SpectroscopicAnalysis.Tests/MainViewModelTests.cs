@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using System.Linq;
 using SpectroscopicAnalysis.Host.LoggingAlarm;
+using SpectroscopicAnalysis.Host.DeviceInterface.Gnr;
 using SpectroscopicAnalysis.Host.SampleManager;
 using SpectroscopicAnalysis.Host.ViewModels;
 using SpectroscopicAnalysis.Host.Vision;
@@ -46,6 +47,7 @@ public sealed class MainViewModelTests
         new SctViewModel(new FakeSampleRepository(), new FakeOperationLogRepository(), new FakeSctPolicyStore(),
             new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector()),
         new CoefficientsViewModel(new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeUiDispatcher(), new FakeErrorCollector()),
+        new SpectrometerDebugViewModel(new FakeGnrOesClient(), new FakeDeviceSettingsService(), new FakeConnectionTester(), new GnrConnectionOptions(), new FakeUiDispatcher()),
         new SettingsViewModel(new FakeDeviceSettingsService(), new FakeConnectionTester()),
         controller,
         new FakeSctStrategyEngine(),
@@ -167,6 +169,7 @@ public sealed class MainViewModelTests
             new SctViewModel(new FakeSampleRepository(), new FakeOperationLogRepository(), new FakeSctPolicyStore(),
                 new FakeUiDispatcher(), new FakeDialogService(), new FakeErrorCollector()),
             new CoefficientsViewModel(new FakeCoefficientRepository(), new FakeOperationLogRepository(), new FakeUiDispatcher(), new FakeErrorCollector()),
+            new SpectrometerDebugViewModel(new FakeGnrOesClient(), new FakeDeviceSettingsService(), new FakeConnectionTester(), new GnrConnectionOptions(), new FakeUiDispatcher()),
             new SettingsViewModel(new FakeDeviceSettingsService(), new FakeConnectionTester()),
             controller,
             engine,

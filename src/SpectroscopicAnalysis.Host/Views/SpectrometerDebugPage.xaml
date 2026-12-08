@@ -204,7 +204,7 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="样品代码" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="样品编号" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
                             <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding SampleCode, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="方法（150）" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
                             <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding MethodOptions}" SelectedItem="{Binding SelectedMethod}"
@@ -265,7 +265,7 @@
 
                     <StackPanel Grid.Row="0">
                         <TextBlock Text="流程调试（110 → 放样/120 → 轮询 → 160/161 全自动时序）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
-                        <TextBlock Text="使用上方样品代码/方法入参一键执行完整流程：流程运行到「等待放置样品」时请人工放样，软件自动发就位通知并按 TOT_SPARKS 循环至激发完成，结束自动取结果数据。生产分析 ID_CYCLE=1、标准化/类型标准化 ID_CYCLE=2、控样检查 ID_CYCLE=3。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                        <TextBlock Text="使用上方样品编号/方法入参一键执行完整流程：流程运行到「等待放置样品」时请人工放样，软件自动发就位通知并按 TOT_SPARKS 循环至激发完成，结束自动取结果数据。生产分析 ID_CYCLE=1、标准化/类型标准化 ID_CYCLE=2、控样检查 ID_CYCLE=3。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12,0,0">

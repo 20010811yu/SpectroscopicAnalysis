@@ -190,7 +190,7 @@ public sealed partial class SpectrometerDebugViewModel : ObservableObject
     [ObservableProperty]
     private string _errorInfoText = "未查询";
 
-    /// <summary>当前样品代码（100 响应 SAMPLECODE）。</summary>
+    /// <summary>当前样品编号（100 响应 SAMPLECODE）。</summary>
     [ObservableProperty]
     private string _currentSampleCode = string.Empty;
 
@@ -305,7 +305,7 @@ public sealed partial class SpectrometerDebugViewModel : ObservableObject
 
     // ===== 命令触发（110/120/140/150/160/161） =====
 
-    /// <summary>110 命令·样品代码输入。</summary>
+    /// <summary>110 命令·样品编号输入（协议字段 SAMPLECODE）。</summary>
     [ObservableProperty]
     private string _sampleCode = string.Empty;
 

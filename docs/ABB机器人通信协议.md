@@ -3,6 +3,8 @@
 > 依据：`docs/上位机任务清单.md` 第二节通信接口与第四节流程编排、`docs/开发规范.md` 第 11 节错误码表、
 > 代码实现 `src/SpectroscopicAnalysis.Host/DeviceInterface/Abb/`（`AbbCommandIds` / `AbbMessage` / `AbbConnectionOptions` / `AbbRobotServer`）。
 > **状态：占位草案**——命令号与负载字段以机器人侧 RAPID 程序联调确认为准，调整须先在 `AbbCommandIds` 登记再使用。
+>
+> **通信通道决策（2026-12-09）**：机器人任务通道采用上位机 TCP 服务端 + 机器人 RAPID SocketClient + 换行分帧 JSON；曾评估 PC SDK（RAPID 变量握手）方案，结论：PC SDK 仅作未来运维/诊断的候选补充（控制器备份/日志/模式事件），**不替代**任务通道。
 
 ## 一、定位与设计原则
 

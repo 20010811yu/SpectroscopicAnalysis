@@ -36,7 +36,7 @@ UI → Workflow → SctStrategyEngine（本文） → DeviceInterface / 数据�
 | `ISctSampleRepository` | 已有 | 标样档案（厚度/次数/状态/合金/架位） |
 | `ISctOperationLogRepository` | 已有 | 审计写入 + 历史查询（轮换选样依据） |
 | `IErrorCollector` + `ErrorCodes` | LoggingAlarm（已有） | 统一错误链；新增错误码先登记开发规范 11.1 |
-| `TimeProvider` | .NET 8 抽象 | 定时触发判定可测（测试注入假时钟） |
+| `TimeProvider` | .NET 8+ 抽象 | 定时触发判定可测（测试注入假时钟） |
 
 ## 4. 核心模型：SctTask
 

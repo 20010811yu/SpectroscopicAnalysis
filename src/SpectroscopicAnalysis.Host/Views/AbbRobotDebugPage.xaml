@@ -1,0 +1,237 @@
+<UserControl x:Class="SpectroscopicAnalysis.Host.Views.AbbRobotDebugPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 调试页·机器人调试面板：ABB 直连 TCP 服务端联调（连接配置 + 手动命令基础收发 + 报文监控）；
+         设备交互全部经 IAbbRobotServer 接口，样式全走 Themes 资源，Grid+Star 弹性布局 -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="16">
+
+            <!-- ① 连接状态卡 -->
+            <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0">
+                        <TextBlock Text="机器人连接状态（上位机作 TCP 服务端）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
+                        <TextBlock Text="机器人侧 RAPID SocketConnect 主动接入；接入/断开与上报报文实时刷新。协议命令号见 docs/ABB机器人通信协议.md（占位草案）。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="1" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Grid Grid.Column="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="监听地址" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ListenAddressText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="最近报文" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LastMessageTime}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
+
+                        <Grid Grid.Column="1" Margin="12,0,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="接入状态" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ConnectionText}" Style="{StaticResource Text.Base}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- ② 连接配置卡 -->
+            <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0">
+                        <TextBlock Text="机器人连接配置（TCP 服务端监听）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
+                        <TextBlock Text="保存即热更新：监听地址/端口在下一次重新监听（机器人断开后）生效；测试连接仅做配置校验，不主动拨号。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="1" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 左列表单 -->
+                        <Grid Grid.Column="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="监听地址" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding AbbHost, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="监听端口" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding AbbPort, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="连接超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding AbbConnectTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="收发超时(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding AbbReadWriteTimeoutMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
+
+                        <!-- 右列表单 -->
+                        <Grid Grid.Column="1" Margin="12,0,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="重试上限" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding AbbRetryCount, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="重监听间隔(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding AbbReconnectIntervalMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="轮询周期(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding AbbPollIntervalMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
+                    </Grid>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="测试连接" Command="{Binding TestAbbConnectionCommand}" Style="{StaticResource PrimaryBtn}" IsEnabled="{Binding IsNotBusy}" />
+                        <Button Content="保存" Command="{Binding SaveAbbCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
+                        <TextBlock Text="{Binding AbbTestStatus}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding AbbSaveStatus}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ③ 手动命令卡（基础收发 + 自定义 JSON） -->
+            <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0">
+                        <TextBlock Text="手动命令（200 / 201 / 202 · 基础收发）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
+                        <TextBlock Text="选择命令并填入任务号/样品编号后发送；负载为最小占位格式，其余字段（动作/抓取高度/货位）待机器人侧联调确认后在自定义 JSON 中覆盖。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="1" Text="{Binding LastError}" Foreground="{DynamicResource Brush.Status.Failed}" TextWrapping="Wrap" Margin="0,8,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LastError}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <Grid Grid.Row="2" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 左列：入参 + 负载预览 -->
+                        <Grid Grid.Column="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="命令" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding CommandOptions}" SelectedItem="{Binding SelectedCommand}"
+                                      DisplayMemberPath="Label" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="任务号" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TaskId, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="样品编号" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SampleId, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="取消原因" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding CancelReason, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="负载预览" Style="{StaticResource Text.Caption}" VerticalAlignment="Top" Margin="0,8,8,0" />
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding PayloadPreview, Mode=OneWay}" FontFamily="Consolas" IsReadOnly="True"
+                                     TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="96" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        </Grid>
+
+                        <!-- 右列：发送按钮 + 自定义 JSON 直发 -->
+                        <Grid Grid.Column="1" Margin="12,0,0,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Button Grid.Row="0" Content="发送命令" Command="{Binding SendCommandCommand}" Style="{StaticResource PrimaryBtn}"
+                                    HorizontalContentAlignment="Left" Margin="0,4,0,4" IsEnabled="{Binding IsNotBusy}" />
+                            <TextBlock Grid.Row="1" Text="自定义 JSON 直发（联调排障；负载须单行，换行将被剔除）" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                            <TextBox Grid.Row="2" Text="{Binding CustomPayload, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
+                                     AcceptsReturn="False" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="96" Margin="0,4,0,4" />
+                            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,4,0,0">
+                                <TextBlock Text="命令号" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBox Text="{Binding CustomCommandId, UpdateSourceTrigger=PropertyChanged}" Width="72" VerticalAlignment="Center" />
+                                <Button Content="发送" Command="{Binding SendCustomJsonCommand}" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- ④ 报文监控卡 -->
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="报文监控（最近收发原文，与 logs/abb/ 通信日志一致）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
+
+                    <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                        <TextBlock Text="最近发送" Style="{StaticResource Text.Caption}" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding LastSentJson, Mode=OneWay}" FontFamily="Consolas" IsReadOnly="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" MaxHeight="160" VerticalAlignment="Top" VerticalContentAlignment="Top" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2">
+                        <TextBlock Text="最近接收（100 状态 / 101 完成 / 102 测高 / 103 回执上报）" Style="{StaticResource Text.Caption}" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding LastReceivedJson, Mode=OneWay}" FontFamily="Consolas" IsReadOnly="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" MaxHeight="160" VerticalAlignment="Top" VerticalContentAlignment="Top" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

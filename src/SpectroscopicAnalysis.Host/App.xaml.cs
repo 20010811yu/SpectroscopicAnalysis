@@ -142,6 +142,9 @@ public partial class App
                 services.AddSingleton<ViewModels.CoefficientsViewModel>();
                 // 调试页·光谱仪调试面板（GNR 协议命令手动联调入口）
                 services.AddSingleton<ViewModels.SpectrometerDebugViewModel>();
+                // 调试页·机器人调试面板（ABB 直连 TCP 服务端联调入口）+ 调试页容器（光谱仪/机器人切换）
+                services.AddSingleton<ViewModels.AbbRobotDebugViewModel>();
+                services.AddSingleton<ViewModels.DebugViewModel>();
                 services.AddSingleton<ViewModels.SettingsViewModel>();
                 services.AddSingleton<ViewModels.LaserMarkingViewModel>();
                 // 激光打标：打标文本内容读取服务（页面经接口消费，后续打标指令下发在同接口扩展）

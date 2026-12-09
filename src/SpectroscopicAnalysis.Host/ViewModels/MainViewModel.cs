@@ -76,7 +76,7 @@ public sealed partial class MainViewModel : ObservableObject
         SamplesViewModel samples,
         SctViewModel sct,
         CoefficientsViewModel coefficients,
-        SpectrometerDebugViewModel spectrometerDebug,
+        DebugViewModel debug,
         SettingsViewModel settings,
         Vision.IEzCad2Controller ezCad2,
         SctStrategy.ISctStrategyEngine sctEngine,
@@ -100,7 +100,7 @@ public sealed partial class MainViewModel : ObservableObject
             samplesNav,
             new() { Title = "SCT 管理", Target = sct },
             new() { Title = "系数管理", Target = coefficients },
-            new() { Title = "调试", Target = spectrometerDebug },
+            new() { Title = "调试", Target = debug },
             new() { Title = "设置", Target = settings },
         };
         NavItems = new ReadOnlyObservableCollection<NavItem>(items);

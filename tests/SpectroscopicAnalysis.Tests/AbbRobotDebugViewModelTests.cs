@@ -34,30 +34,56 @@ public class AbbRobotDebugViewModelTests
     }
 
     [Fact]
-    public void 测试连接_配置合法时显示校验通过与接入状态()
+    public async Task 测试连接_配置合法时显示校验通过与接入状态()
     {
         var server = new FakeAbbRobotServer { Connected = true };
         var vm = Create(server: server);
 
-        vm.TestAbbConnectionCommand.Execute(null);
+        await vm.TestAbbConnectionCommand.ExecuteAsync(null);
 
         Assert.Null(vm.LastError);
         Assert.Contains("配置校验通过", vm.AbbTestStatus);
         Assert.Contains("已接入", vm.AbbTestStatus);
+        Assert.Empty(server.SentRawLines); // 未填测试发送内容时不下发
     }
 
     [Fact]
-    public void 测试连接_配置非法时红字提示且不落盘()
+    public async Task 测试连接_已接入且填发送内容时原文下发()
+    {
+        var server = new FakeAbbRobotServer { Connected = true };
+        var vm = Create(server: server);
+        vm.TestSendText = "Server wrote-";
+
+        await vm.TestAbbConnectionCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.LastError);
+        Assert.Equal(["Server wrote-"], server.SentRawLines);
+        Assert.Contains("发：Server wrote-", vm.ReceivedText);
+    }
+
+    [Fact]
+    public async Task 测试连接_配置非法时红字提示且不落盘()
     {
         var settings = new FakeDeviceSettingsService();
         var vm = Create(settings: settings);
         vm.AbbPort = 0; // 越界
 
-        vm.TestAbbConnectionCommand.Execute(null);
+        await vm.TestAbbConnectionCommand.ExecuteAsync(null);
 
         Assert.NotNull(vm.LastError);
         Assert.Contains("ABB 连接配置非法", vm.LastError);
         Assert.Null(settings.LastSaved);
+    }
+
+    [Fact]
+    public async Task 收到原文行_接收数据区追加时间戳与内容()
+    {
+        var server = new FakeAbbRobotServer();
+        var vm = Create(server: server);
+
+        server.TriggerRawLineReceived("hello");
+
+        Assert.Contains("收：hello", vm.ReceivedText);
     }
 
     [Fact]

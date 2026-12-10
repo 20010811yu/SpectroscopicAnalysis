@@ -28,6 +28,8 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
 
         // 服务端事件可在任意线程触发（机器人接入/断开、上报），统一经 IUiDispatcher 切回
         _abbServer.ConnectionChanged += (_, e) => _ui.Invoke(() => IsRobotConnected = e.Connected);
+        _abbServer.RawLineReceived += (_, e) => _ui.Invoke(() =>
+            ReceivedText += $"[{DateTime.Now:HH:mm:ss}] 收：{e.Line}\r\n");
         _abbServer.MessageReceived += (_, e) => _ui.Invoke(() =>
         {
             LastReceivedJson = e.Message.ToLine();
@@ -99,6 +101,14 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
     [ObservableProperty]
     private string? _lastError;
 
+    /// <summary>测试连接时向客户端（机器人）原文下发的内容。</summary>
+    [ObservableProperty]
+    private string _testSendText = string.Empty;
+
+    /// <summary>接收客户端（机器人）数据显示区（原文行 + 时间戳，持续追加）。</summary>
+    [ObservableProperty]
+    private string _receivedText = string.Empty;
+
     /// <summary>任一操作执行中标志（按钮统一禁用，防重入）。</summary>
     [ObservableProperty]
     private bool _isBusy;
@@ -139,18 +149,34 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
     };
 
     /// <summary>
-    /// 测试连接：配置校验快速失败（4015）+ 当前接入状态展示。服务端模式<b>不做真实 TCP 拨号</b>——
-    /// 测试客户端会被 AbbRobotServer 当作机器人接入，污染单连接状态。
+    /// 测试连接：配置校验快速失败（4015）+ 当前接入状态展示；机器人已接入时将测试发送内容原文下发。
+    /// 服务端模式<b>不做真实 TCP 拨号</b>——测试客户端会被 AbbRobotServer 当作机器人接入，污染单连接状态。
     /// </summary>
     [RelayCommand]
-    private void TestAbbConnection()
+    private async Task TestAbbConnectionAsync(CancellationToken ct)
     {
         AbbTestStatus = null;
         LastError = null;
         try
         {
             CollectAbb().Validate();
-            AbbTestStatus = $"配置校验通过；服务端监听 {ListenAddressText}，机器人{ConnectionText}";
+            var baseStatus = $"配置校验通过；服务端监听 {ListenAddressText}，机器人{ConnectionText}";
+            if (!IsRobotConnected)
+            {
+                AbbTestStatus = baseStatus;
+                return;
+            }
+
+            var line = TestSendText.ReplaceLineEndings("").Trim();
+            if (line.Length == 0)
+            {
+                AbbTestStatus = baseStatus + "；未接入发送内容，跳过下发";
+                return;
+            }
+
+            await _abbServer.SendRawAsync(line, ct);
+            ReceivedText += $"[{DateTime.Now:HH:mm:ss}] 发：{line}\r\n";
+            AbbTestStatus = baseStatus + $"；已原文下发：{line}";
         }
         catch (Exception ex)
         {

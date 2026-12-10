@@ -62,11 +62,12 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <StackPanel Grid.Row="0">
                         <TextBlock Text="机器人连接配置（TCP 服务端监听）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
-                        <TextBlock Text="保存即热更新：监听地址/端口在下一次重新监听（机器人断开后）生效；测试连接仅做配置校验，不主动拨号。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                        <TextBlock Text="保存即热更新：监听地址/端口在下一次重新监听（机器人断开后）生效；测试连接做配置校验，机器人已接入时将测试发送内容原文下发。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <Grid Grid.Row="1" Margin="0,12,0,0">
@@ -115,6 +116,24 @@
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="轮询周期(ms)" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
                             <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding AbbPollIntervalMs, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
                         </Grid>
+                    </Grid>
+
+                    <!-- 测试发送内容 + 接收数据（联调：测试连接已接入时原文下发；接收区实时显示机器人原文行） -->
+                    <Grid Grid.Row="3" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="测试发送内容" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding TestSendText, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
+                                 AcceptsReturn="False" VerticalAlignment="Center" Margin="0,4,0,4" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="接收数据" Style="{StaticResource Text.Caption}" VerticalAlignment="Top" Margin="0,8,8,4" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReceivedText, Mode=OneWay}" FontFamily="Consolas" IsReadOnly="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="96" Margin="0,4,0,4" />
                     </Grid>
 
                     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">

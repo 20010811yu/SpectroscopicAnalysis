@@ -14,6 +14,13 @@ public sealed class AbbMessageReceivedEventArgs(AbbMessage message) : EventArgs
     public AbbMessage Message { get; } = message;
 }
 
+/// <summary>收到机器人原文行事件参数（未做 JSON 解析，联调展示用；一行一条）。</summary>
+public sealed class AbbRawLineReceivedEventArgs(string line) : EventArgs
+{
+    /// <summary>原文行内容。</summary>
+    public string Line { get; } = line;
+}
+
 /// <summary>
 /// ABB 机器人 TCP 服务端抽象（上位机监听，机器人 RAPID SocketConnect 主动接入；
 /// 换行分帧 JSON，收发串行化）。Workflow 编排接入机器人通道时经本接口消费，
@@ -38,4 +45,7 @@ public interface IAbbRobotServer
 
     /// <summary>收到机器人报文事件。</summary>
     event EventHandler<AbbMessageReceivedEventArgs>? MessageReceived;
+
+    /// <summary>收到机器人原文行事件（先于 MessageReceived 触发，非法 JSON 也会触发；可在任意线程触发）。</summary>
+    event EventHandler<AbbRawLineReceivedEventArgs>? RawLineReceived;
 }

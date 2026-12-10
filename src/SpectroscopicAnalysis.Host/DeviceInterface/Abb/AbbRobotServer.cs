@@ -56,6 +56,9 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
     /// <inheritdoc />
     public event EventHandler<AbbMessageReceivedEventArgs>? MessageReceived;
 
+    /// <inheritdoc />
+    public event EventHandler<AbbRawLineReceivedEventArgs>? RawLineReceived;
+
     /// <summary>主循环：监听 → 接入机器人 → 读循环 → 断开后按间隔重新监听（服务端模式不存在退避重连客户端）。</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -165,6 +168,7 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
 
             try
             {
+                RawLineReceived?.Invoke(this, new AbbRawLineReceivedEventArgs(line));
                 var message = JsonSerializer.Deserialize<AbbMessage>(line);
                 if (message is null)
                 {

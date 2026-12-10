@@ -63,7 +63,13 @@ public sealed class FakeAbbRobotServer : IAbbRobotServer
     public void TriggerMessageReceived(AbbMessage message) =>
         MessageReceived?.Invoke(this, new AbbMessageReceivedEventArgs(message));
 
+    /// <summary>手动触发原文行事件（模拟机器人发来任意文本行）。</summary>
+    public void TriggerRawLineReceived(string line) =>
+        RawLineReceived?.Invoke(this, new AbbRawLineReceivedEventArgs(line));
+
     public event EventHandler<AbbConnectionEventArgs>? ConnectionChanged;
 
     public event EventHandler<AbbMessageReceivedEventArgs>? MessageReceived;
+
+    public event EventHandler<AbbRawLineReceivedEventArgs>? RawLineReceived;
 }

@@ -133,6 +133,7 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
         var old = _robot;
         _robot = robot;
         robot.SendTimeout = robot.ReceiveTimeout = _options.ReadWriteTimeoutMs;
+        robot.NoDelay = true; // 禁用 Nagle：小报文立即出网，避免与机器人侧延迟确认叠加造成秒级收发延迟
         if (old is not null)
         {
             try

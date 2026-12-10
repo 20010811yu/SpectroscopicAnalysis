@@ -7,14 +7,7 @@ public sealed class AbbConnectionEventArgs(bool connected) : EventArgs
     public bool Connected { get; } = connected;
 }
 
-/// <summary>收到机器人报文事件参数（换行分帧 JSON 已解析为封装对象）。</summary>
-public sealed class AbbMessageReceivedEventArgs(AbbMessage message) : EventArgs
-{
-    /// <summary>报文内容。</summary>
-    public AbbMessage Message { get; } = message;
-}
-
-/// <summary>收到机器人原文行事件参数（未做 JSON 解析，联调展示用；一行一条）。</summary>
+/// <summary>收到机器人原文行事件参数（纯文本通信，一行一条；未做任何封装解析）。</summary>
 public sealed class AbbRawLineReceivedEventArgs(string line) : EventArgs
 {
     /// <summary>原文行内容。</summary>
@@ -43,9 +36,6 @@ public interface IAbbRobotServer
     /// <summary>机器人接入/断开事件（可在任意线程触发，消费方自行经 IUiDispatcher 切换）。</summary>
     event EventHandler<AbbConnectionEventArgs>? ConnectionChanged;
 
-    /// <summary>收到机器人报文事件。</summary>
-    event EventHandler<AbbMessageReceivedEventArgs>? MessageReceived;
-
-    /// <summary>收到机器人原文行事件（先于 MessageReceived 触发，非法 JSON 也会触发；可在任意线程触发）。</summary>
+    /// <summary>收到机器人原文行事件（纯文本通信；可在任意线程触发，消费方自行经 IUiDispatcher 切换）。</summary>
     event EventHandler<AbbRawLineReceivedEventArgs>? RawLineReceived;
 }

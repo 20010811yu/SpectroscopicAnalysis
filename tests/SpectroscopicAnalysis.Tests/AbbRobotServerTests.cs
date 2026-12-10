@@ -10,7 +10,7 @@ namespace SpectroscopicAnalysis.Tests;
 
 /// <summary>
 /// ABB 机器人 TCP 服务端用例（内存 TcpClient 模拟机器人接入）：
-/// 收到上报事件、下发下发帧（换行分帧 JSON 逐字段断言）、非法 JSON 进错误链 4016 不崩溃、断线后可重接、未接入下发抛 4016。
+/// 收到原文行事件（纯文本，不做 JSON 解析）、下发帧（换行分帧原文逐字段断言）、断线后可重接、未接入下发抛 4016。
 /// </summary>
 public class AbbRobotServerTests
 {
@@ -46,7 +46,7 @@ public class AbbRobotServerTests
     }
 
     [Fact]
-    public async Task 机器人接入_收到上报触发事件_下发帧逐字段断言()
+    public async Task 机器人接入_收到原文行触发事件_下发帧逐字段断言()
     {
         var port = GetFreePort();
         var errors = new FakeErrorCollector();
@@ -54,29 +54,28 @@ public class AbbRobotServerTests
         using var cts = new CancellationTokenSource();
         var runTask = server.StartAsync(cts.Token);
 
-        AbbMessage? received = null;
+        string? received = null;
         var receivedSignal = new TaskCompletionSource();
-        server.MessageReceived += (_, e) =>
+        server.RawLineReceived += (_, e) =>
         {
-            received = e.Message;
+            received = e.Line;
             receivedSignal.TrySetResult();
         };
 
         await WaitForListeningAsync(port);
-        // 模拟机器人：建连 → 上报一行 JSON
+        // 模拟机器人：建连 → 上报一行纯文本
         using var robot = new TcpClient();
         await robot.ConnectAsync(IPAddress.Loopback, port);
         var stream = robot.GetStream();
-        var report = """{"id_command":100,"timestamp":"2026-12-07 10:00:00","data":"{\"task\":1}"}""";
-        var bytes = Encoding.UTF8.GetBytes(report + "\n");
+        var bytes = Encoding.UTF8.GetBytes("hello robot\n");
         await stream.WriteAsync(bytes);
         await stream.FlushAsync();
 
         await receivedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(AbbCommandIds.StatusReport, received!.IdCommand);
-        Assert.Contains("task", received.Data);
+        Assert.Equal("hello robot", received);
+        Assert.Empty(errors.Collected); // 纯文本不做 JSON 解析，无解析错误
 
-        // 下发：机器人侧应收到单行 JSON（换行结尾，字段齐全）
+        // 下发：机器人侧应收到单行原文（换行结尾）
         var recvSignal = new TaskCompletionSource<string>();
         _ = Task.Run(async () =>
         {
@@ -84,44 +83,9 @@ public class AbbRobotServerTests
             var n = await stream.ReadAsync(buffer);
             recvSignal.TrySetResult(Encoding.UTF8.GetString(buffer, 0, n));
         });
-        await server.SendAsync(new AbbMessage { IdCommand = AbbCommandIds.TaskDispatch, Timestamp = "2026-12-07 10:00:01", Data = "{\"sample\":\"S001\"}" }, CancellationToken.None);
+        await server.SendRawAsync("Server wrote-", CancellationToken.None);
         var sent = await recvSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.EndsWith("\n", sent, StringComparison.Ordinal);
-        Assert.Contains("\"id_command\":200", sent);
-        Assert.Contains("S001", sent);
-
-        cts.Cancel();
-        await Task.WhenAny(runTask, Task.Delay(2000));
-    }
-
-    [Fact]
-    public async Task 非法JSON_进错误链4016_连接保持可继续收发()
-    {
-        var port = GetFreePort();
-        var errors = new FakeErrorCollector();
-        var server = CreateServer(CreateOptions(port), errors);
-        using var cts = new CancellationTokenSource();
-        var runTask = server.StartAsync(cts.Token);
-
-        await WaitForListeningAsync(port);
-        using var robot = new TcpClient();
-        await robot.ConnectAsync(IPAddress.Loopback, port);
-        var stream = robot.GetStream();
-
-        // 发一行非法 JSON：应记 4016 且连接不断
-        await stream.WriteAsync(Encoding.UTF8.GetBytes("not-json\n"));
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!errors.Collected.Any(c => c.Code == ErrorCodes.AbbRobotCommFailed) && sw.ElapsedMilliseconds < 5000)
-        {
-            await Task.Delay(20);
-        }
-        Assert.Contains(errors.Collected, c => c.Code == ErrorCodes.AbbRobotCommFailed);
-
-        // 连接仍在：随后合法报文可正常送达
-        var receivedSignal = new TaskCompletionSource();
-        server.MessageReceived += (_, _) => receivedSignal.TrySetResult();
-        await stream.WriteAsync(Encoding.UTF8.GetBytes("{\"id_command\":100,\"timestamp\":\"t\",\"data\":\"{}\"}\n"));
-        await receivedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("Server wrote-\n", sent);
 
         cts.Cancel();
         await Task.WhenAny(runTask, Task.Delay(2000));

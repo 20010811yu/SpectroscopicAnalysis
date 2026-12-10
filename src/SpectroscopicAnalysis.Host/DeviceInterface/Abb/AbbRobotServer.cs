@@ -2,7 +2,6 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SpectroscopicAnalysis.Host.LoggingAlarm;
@@ -11,7 +10,7 @@ namespace SpectroscopicAnalysis.Host.DeviceInterface.Abb;
 
 /// <summary>
 /// ABB 机器人 TCP 服务端实现（上位机 <see cref="TcpListener"/> 监听 AbbConnectionOptions.Host:Port，
-/// 机器人侧 RAPID SocketConnect 主动接入；换行分帧 JSON UTF-8）。
+/// 机器人侧 RAPID SocketConnect 主动接入；纯文本 UTF-8，换行分帧，收发均原文不做 JSON 封装）。
 /// - 单机器人连接假设：新接入替换旧连接（旧连接先关闭），断开后继续监听等待重接；
 /// - 收发各自串行化（发送 SemaphoreSlim；接收为单读循环）；报文经 logs/abb 独立通信日志留痕；
 /// - 解析失败/收发异常进错误链（错误码 4016），监听循环不崩溃。
@@ -52,9 +51,6 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
 
     /// <inheritdoc />
     public event EventHandler<AbbConnectionEventArgs>? ConnectionChanged;
-
-    /// <inheritdoc />
-    public event EventHandler<AbbMessageReceivedEventArgs>? MessageReceived;
 
     /// <inheritdoc />
     public event EventHandler<AbbRawLineReceivedEventArgs>? RawLineReceived;
@@ -150,7 +146,7 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
         }
     }
 
-    /// <summary>读循环：逐行读 JSON → 解析封装 → 抛 MessageReceived；解析失败记错误链不中断；流结束返回。</summary>
+    /// <summary>读循环：逐行读原文 → 触发 RawLineReceived（纯文本通信，不做 JSON 解析）；流结束返回。</summary>
     private async Task ReadLoopAsync(TcpClient robot, CancellationToken ct)
     {
         using var reader = new StreamReader(robot.GetStream(), Encoding.UTF8);
@@ -166,22 +162,8 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
                 continue;
             }
 
-            try
-            {
-                RawLineReceived?.Invoke(this, new AbbRawLineReceivedEventArgs(line));
-                var message = JsonSerializer.Deserialize<AbbMessage>(line);
-                if (message is null)
-                {
-                    throw new JsonException("反序列化结果为空");
-                }
-                _commLog.Write($"[接收] id_command={message.IdCommand} data={message.Data}");
-                MessageReceived?.Invoke(this, new AbbMessageReceivedEventArgs(message));
-            }
-            catch (JsonException ex)
-            {
-                _commLog.Write($"[接收] 非法 JSON：{Truncate(line)}");
-                _errorCollector.Collect(ErrorCodes.AbbRobotCommFailed, $"ABB 报文 JSON 解析失败：{ex.Message}");
-            }
+            _commLog.Write($"[接收] {Truncate(line)}");
+            RawLineReceived?.Invoke(this, new AbbRawLineReceivedEventArgs(line));
         }
     }
 

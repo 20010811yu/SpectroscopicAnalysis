@@ -26,13 +26,12 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
         _settingsService = settingsService;
         _ui = ui;
 
-        // 服务端事件可在任意线程触发（机器人接入/断开、上报），统一经 IUiDispatcher 切回
+        // 服务端事件可在任意线程触发（机器人接入/断开、原文行上报），统一经 IUiDispatcher 切回
         _abbServer.ConnectionChanged += (_, e) => _ui.Invoke(() => IsRobotConnected = e.Connected);
         _abbServer.RawLineReceived += (_, e) => _ui.Invoke(() =>
-            ReceivedText += $"[{DateTime.Now:HH:mm:ss}] 收：{e.Line}\r\n");
-        _abbServer.MessageReceived += (_, e) => _ui.Invoke(() =>
         {
-            LastReceivedJson = e.Message.ToLine();
+            ReceivedText += $"[{DateTime.Now:HH:mm:ss}] 收：{e.Line}\r\n";
+            LastReceivedJson = e.Line;
             LastMessageTime = DateTime.Now.ToString("HH:mm:ss");
         });
 
@@ -393,7 +392,7 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
     [ObservableProperty]
     private string _lastSentJson = string.Empty;
 
-    /// <summary>最近一次收到的报文 JSON 原文（100–103 上报经 MessageReceived 事件刷新）。</summary>
+    /// <summary>最近一次收到的机器人原文行（纯文本通信，经 RawLineReceived 事件刷新）。</summary>
     [ObservableProperty]
     private string _lastReceivedJson = string.Empty;
 }

@@ -228,21 +228,16 @@ public class AbbRobotDebugViewModelTests
     }
 
     [Fact]
-    public void 收到机器人上报_报文监控区更新JSON与时间()
+    public void 收到机器人原文行_报文监控区与接收数据区更新()
     {
         var server = new FakeAbbRobotServer();
         var vm = Create(server: server);
-        var report = new AbbMessage
-        {
-            IdCommand = AbbCommandIds.StatusReport,
-            Timestamp = "2026-12-09 10:15:30",
-            Data = "{\"mode\":\"AUTO\"}",
-        };
 
-        server.TriggerMessageReceived(report);
+        server.TriggerRawLineReceived("hello");
 
-        Assert.Equal(report.ToLine(), vm.LastReceivedJson);
+        Assert.Equal("hello", vm.LastReceivedJson);
         Assert.NotNull(vm.LastMessageTime);
+        Assert.Contains("收：hello", vm.ReceivedText);
     }
 
     [Fact]

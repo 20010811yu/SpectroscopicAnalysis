@@ -80,13 +80,13 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
                     ReplaceRobot(robot);
                     ConnectionChanged?.Invoke(this, new AbbConnectionEventArgs(true));
                     _systemLog.Log("机器人通信", $"机器人已接入（{robot.Client.RemoteEndPoint}）");
-                    _commLog.Write($"[连接] 机器人接入 {robot.Client.RemoteEndPoint}");
+                    _commLog.Write($"[连接 {DateTime.Now:HH:mm:ss.fff}] 机器人接入 {robot.Client.RemoteEndPoint}");
 
                     await ReadLoopAsync(robot, stoppingToken);
                     // ReadLoop 返回即机器人断开
                     ConnectionChanged?.Invoke(this, new AbbConnectionEventArgs(false));
                     _systemLog.Log("机器人通信", "机器人连接断开，继续监听等待重接", "Warning");
-                    _commLog.Write("[断开] 机器人连接断开");
+                    _commLog.Write($"[断开 {DateTime.Now:HH:mm:ss.fff}] 机器人连接断开");
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -192,7 +192,7 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
         {
             return;
         }
-        _commLog.Write($"[接收] {Truncate(line)}");
+        _commLog.Write($"[接收 {DateTime.Now:HH:mm:ss.fff}] {Truncate(line)}");
         RawLineReceived?.Invoke(this, new AbbRawLineReceivedEventArgs(line));
     }
 
@@ -239,7 +239,7 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
             var bytes = Encoding.UTF8.GetBytes(line + "\n");
             await stream.WriteAsync(bytes, ct);
             await stream.FlushAsync(ct);
-            _commLog.Write($"[发送-原文] {Truncate(line)}");
+            _commLog.Write($"[发送-原文 {DateTime.Now:HH:mm:ss.fff}] {Truncate(line)}");
         }
         finally
         {

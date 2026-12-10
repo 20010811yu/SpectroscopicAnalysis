@@ -58,7 +58,7 @@ public class AbbRobotDebugViewModelTests
 
         Assert.Null(vm.LastError);
         Assert.Equal(["Server wrote-"], server.SentRawLines);
-        Assert.Contains("发：Server wrote-", vm.ReceivedText);
+        Assert.DoesNotContain("发：", vm.ReceivedText); // 接收数据区只显示机器人发来的数据
     }
 
     [Fact]

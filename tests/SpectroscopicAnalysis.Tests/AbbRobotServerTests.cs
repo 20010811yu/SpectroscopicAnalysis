@@ -92,6 +92,38 @@ public class AbbRobotServerTests
     }
 
     [Fact]
+    public async Task 机器人发送不带换行符_内容仍即时上报()
+    {
+        var port = GetFreePort();
+        var errors = new FakeErrorCollector();
+        var server = CreateServer(CreateOptions(port), errors);
+        using var cts = new CancellationTokenSource();
+        var runTask = server.StartAsync(cts.Token);
+
+        var lines = new List<string>();
+        var receivedSignal = new TaskCompletionSource();
+        server.RawLineReceived += (_, e) =>
+        {
+            lines.Add(e.Line);
+            receivedSignal.TrySetResult();
+        };
+
+        await WaitForListeningAsync(port);
+        using var robot = new TcpClient();
+        await robot.ConnectAsync(IPAddress.Loopback, port);
+        var stream = robot.GetStream();
+        // 模拟 RAPID SocketSend：发送 "hello" 后不加换行符
+        await stream.WriteAsync(Encoding.UTF8.GetBytes("hello"));
+        await stream.FlushAsync();
+
+        await receivedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(["hello"], lines);
+
+        cts.Cancel();
+        await Task.WhenAny(runTask, Task.Delay(2000));
+    }
+
+    [Fact]
     public async Task 机器人断开_服务端继续监听_可重接()
     {
         var port = GetFreePort();

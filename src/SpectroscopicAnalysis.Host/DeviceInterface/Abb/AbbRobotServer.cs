@@ -146,25 +146,53 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
         }
     }
 
-    /// <summary>读循环：逐行读原文 → 触发 RawLineReceived（纯文本通信，不做 JSON 解析）；流结束返回。</summary>
+    /// <summary>
+    /// 读循环：按到达字节读取，遇换行切一行；机器人侧（RAPID SocketSend）可能不发换行符，
+    /// 未换行的残留内容每次读到即原样上报（纯文本通信，不做 JSON 解析）；流结束返回。
+    /// </summary>
     private async Task ReadLoopAsync(TcpClient robot, CancellationToken ct)
     {
-        using var reader = new StreamReader(robot.GetStream(), Encoding.UTF8);
+        var stream = robot.GetStream();
+        var buffer = new byte[4096];
+        var pending = new StringBuilder();
         while (!ct.IsCancellationRequested)
         {
-            var line = await reader.ReadLineAsync(ct);
-            if (line is null)
+            var n = await stream.ReadAsync(buffer, ct);
+            if (n <= 0)
             {
-                return; // 对端关闭
+                DispatchLine(pending.ToString()); // 对端关闭：残留未换行内容也作为一行处理
+                return;
             }
-            if (string.IsNullOrWhiteSpace(line))
+            pending.Append(Encoding.UTF8.GetString(buffer, 0, n));
+            // 按换行切出完整行
+            var text = pending.ToString();
+            int index;
+            while ((index = text.IndexOf('\n')) >= 0)
             {
-                continue;
+                var line = text[..index].TrimEnd('\r');
+                text = text[(index + 1)..];
+                DispatchLine(line);
             }
-
-            _commLog.Write($"[接收] {Truncate(line)}");
-            RawLineReceived?.Invoke(this, new AbbRawLineReceivedEventArgs(line));
+            pending.Clear();
+            pending.Append(text);
+            // 无换行的残留内容立即上报（机器人侧不发换行符时保证数据可见）
+            if (pending.Length > 0)
+            {
+                DispatchLine(pending.ToString());
+                pending.Clear();
+            }
         }
+    }
+
+    /// <summary>单行分发：空行跳过，其余写通信日志并触发原文行事件。</summary>
+    private void DispatchLine(string line)
+    {
+        if (line.Length == 0)
+        {
+            return;
+        }
+        _commLog.Write($"[接收] {Truncate(line)}");
+        RawLineReceived?.Invoke(this, new AbbRawLineReceivedEventArgs(line));
     }
 
     /// <inheritdoc />

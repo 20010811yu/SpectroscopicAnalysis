@@ -174,7 +174,6 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
             }
 
             await _abbServer.SendRawAsync(line, ct);
-            ReceivedText += $"[{DateTime.Now:HH:mm:ss}] 发：{line}\r\n";
             AbbTestStatus = baseStatus + $"；已原文下发：{line}";
         }
         catch (Exception ex)

@@ -9,7 +9,7 @@ namespace SpectroscopicAnalysis.Host.ViewModels;
 
 /// <summary>
 /// 调试页·机器人调试面板（ABB 机器人直连 TCP 服务端联调入口，协议见 docs/ABB机器人通信协议.md）。
-/// 职责：连接配置（测试连接=配置校验/保存热更新）+ 手动命令（200/201/202 基础收发与自定义 JSON 直发）
+/// 职责：连接配置（测试连接=配置校验/保存热更新）+ 手动命令（200/201/202 基础收发与自定义 JSON 直发、原文直发）
 /// + 收发报文监控（100–103 上报展示）。设备交互经 IAbbRobotServer/IDeviceSettingsService 接口，
 /// VM 不持有 WPF 类型（开发规范 3.3），异常统一写 LastError 展示不吞异常。
 /// </summary>
@@ -315,6 +315,45 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
         catch (Exception ex)
         {
             LastError = $"自定义发送失败：{ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // ===== 原文直发（联调排障：不加 JSON 信封，内容按 UTF-8 + 换行分帧原样下发） =====
+
+    /// <summary>原文直发输入内容（发送时去除首尾换行，内部不得含换行——换行分帧）。</summary>
+    [ObservableProperty]
+    private string _rawInput = string.Empty;
+
+    /// <summary>原文直发（内容不加信封原样发送；未接入时 SendRawAsync 抛 InvalidOperationException，错误码 4016，就地红字）。</summary>
+    [RelayCommand]
+    private async Task SendRawAsync(CancellationToken ct)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        try
+        {
+            var line = RawInput.ReplaceLineEndings("").Trim();
+            if (line.Length == 0)
+            {
+                LastError = "原文发送失败：输入内容为空";
+                return;
+            }
+            await _abbServer.SendRawAsync(line, ct);
+            LastSentJson = line;
+            LastMessageTime = DateTime.Now.ToString("HH:mm:ss");
+        }
+        catch (Exception ex)
+        {
+            LastError = $"原文发送失败：{ex.Message}";
         }
         finally
         {

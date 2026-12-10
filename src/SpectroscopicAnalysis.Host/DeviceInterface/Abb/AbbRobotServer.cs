@@ -207,6 +207,31 @@ public sealed class AbbRobotServer : BackgroundService, IAbbRobotServer
         }
     }
 
+    /// <inheritdoc />
+    public async Task SendRawAsync(string line, CancellationToken ct)
+    {
+        var robot = _robot;
+        if (robot?.Connected != true)
+        {
+            throw new InvalidOperationException(
+                $"[{ErrorCodes.AbbRobotCommFailed}] 机器人未接入，无法原文下发");
+        }
+
+        await _sendGate.WaitAsync(ct);
+        try
+        {
+            var stream = robot.GetStream();
+            var bytes = Encoding.UTF8.GetBytes(line + "\n");
+            await stream.WriteAsync(bytes, ct);
+            await stream.FlushAsync(ct);
+            _commLog.Write($"[发送-原文] {Truncate(line)}");
+        }
+        finally
+        {
+            _sendGate.Release();
+        }
+    }
+
     /// <summary>关闭当前机器人连接（幂等）。</summary>
     private void CloseRobot()
     {

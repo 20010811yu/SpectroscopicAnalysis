@@ -158,6 +158,50 @@ public class AbbRobotDebugViewModelTests
     }
 
     [Fact]
+    public async Task 原文直发_内容去换行原样下发()
+    {
+        var server = new FakeAbbRobotServer { Connected = true };
+        var vm = Create(server: server);
+        vm.RawInput = "hello\r\n";
+
+        await vm.SendRawCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.LastError);
+        Assert.Single(server.SentRawLines);
+        Assert.Equal("hello", server.SentRawLines[0]);
+        Assert.Equal("hello", vm.LastSentJson);
+        Assert.NotNull(vm.LastMessageTime);
+    }
+
+    [Fact]
+    public async Task 原文直发_未接入时红字提示且不发送()
+    {
+        var server = new FakeAbbRobotServer { Connected = false };
+        var vm = Create(server: server);
+        vm.RawInput = "hello";
+
+        await vm.SendRawCommand.ExecuteAsync(null);
+
+        Assert.NotNull(vm.LastError);
+        Assert.Contains("原文发送失败", vm.LastError);
+        Assert.Empty(server.SentRawLines);
+    }
+
+    [Fact]
+    public async Task 原文直发_空输入红字提示且不发送()
+    {
+        var server = new FakeAbbRobotServer { Connected = true };
+        var vm = Create(server: server);
+        vm.RawInput = "   ";
+
+        await vm.SendRawCommand.ExecuteAsync(null);
+
+        Assert.NotNull(vm.LastError);
+        Assert.Contains("输入内容为空", vm.LastError);
+        Assert.Empty(server.SentRawLines);
+    }
+
+    [Fact]
     public void 收到机器人上报_报文监控区更新JSON与时间()
     {
         var server = new FakeAbbRobotServer();

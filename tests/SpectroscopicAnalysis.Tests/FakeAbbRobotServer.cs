@@ -16,6 +16,9 @@ public sealed class FakeAbbRobotServer : IAbbRobotServer
     /// <summary>历史下发报文（按发送顺序）。</summary>
     public List<AbbMessage> SentMessages { get; } = [];
 
+    /// <summary>历史原文直发内容（按发送顺序）。</summary>
+    public List<string> SentRawLines { get; } = [];
+
     public Task SendAsync(AbbMessage message, CancellationToken ct)
     {
         // 与真实现同语义：未接入即抛（错误码 4016 文本由真实现携带，Fake 只模拟异常路径）
@@ -30,6 +33,23 @@ public sealed class FakeAbbRobotServer : IAbbRobotServer
         }
 
         SentMessages.Add(message);
+        return Task.CompletedTask;
+    }
+
+    public Task SendRawAsync(string line, CancellationToken ct)
+    {
+        // 与真实现同语义：未接入即抛
+        if (!Connected)
+        {
+            throw new InvalidOperationException("机器人未接入，无法原文下发");
+        }
+
+        if (SendError is { } factory)
+        {
+            throw factory();
+        }
+
+        SentRawLines.Add(line);
         return Task.CompletedTask;
     }
 

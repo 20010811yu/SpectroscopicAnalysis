@@ -27,6 +27,12 @@ public interface IAbbRobotServer
     /// <summary>下发 JSON 报文给机器人（单连接；未接入抛 InvalidOperationException 走错误链 4016）。</summary>
     Task SendAsync(AbbMessage message, CancellationToken ct);
 
+    /// <summary>
+    /// 调试用原文直发：输入内容不加 JSON 信封，按 UTF-8 编码 + 换行分帧下发
+    /// （单连接；未接入抛 InvalidOperationException 走错误链 4016）。
+    /// </summary>
+    Task SendRawAsync(string line, CancellationToken ct);
+
     /// <summary>机器人接入/断开事件（可在任意线程触发，消费方自行经 IUiDispatcher 切换）。</summary>
     event EventHandler<AbbConnectionEventArgs>? ConnectionChanged;
 

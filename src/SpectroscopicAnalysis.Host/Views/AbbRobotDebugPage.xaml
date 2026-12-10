@@ -192,6 +192,8 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <Button Grid.Row="0" Content="发送命令" Command="{Binding SendCommandCommand}" Style="{StaticResource PrimaryBtn}"
                                     HorizontalContentAlignment="Left" Margin="0,4,0,4" IsEnabled="{Binding IsNotBusy}" />
@@ -203,6 +205,13 @@
                                 <TextBox Text="{Binding CustomCommandId, UpdateSourceTrigger=PropertyChanged}" Width="72" VerticalAlignment="Center" />
                                 <Button Content="发送" Command="{Binding SendCustomJsonCommand}" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
                             </StackPanel>
+                            <TextBlock Grid.Row="4" Text="原文直发（不加 JSON 信封，内容按 UTF-8 + 换行分帧原样下发；联调排障）" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                            <DockPanel Grid.Row="5" Margin="0,4,0,0">
+                                <Button DockPanel.Dock="Right" Content="原文发送" Command="{Binding SendRawCommand}" Style="{StaticResource SecondaryBtn}"
+                                        Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" VerticalAlignment="Center" />
+                                <TextBox Text="{Binding RawInput, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
+                                         AcceptsReturn="False" VerticalAlignment="Center" />
+                            </DockPanel>
                         </Grid>
                     </Grid>
                 </Grid>

@@ -145,19 +145,15 @@
                 </Grid>
             </Border>
 
-            <!-- ③ 手动命令卡（基础收发 + 自定义 JSON） -->
+            <!-- ③ 手动命令卡（内容已清空，保留模块框架；错误提示行供全页共用） -->
             <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0">
-                        <TextBlock Text="手动命令（200 / 201 / 202 · 基础收发）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
-                        <TextBlock Text="选择命令并填入任务号/样品编号后发送；负载为最小占位格式，其余字段（动作/抓取高度/货位）待机器人侧联调确认后在自定义 JSON 中覆盖。" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
-                    </StackPanel>
+                    <TextBlock Grid.Row="0" Text="手动命令" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
 
                     <TextBlock Grid.Row="1" Text="{Binding LastError}" Foreground="{DynamicResource Brush.Status.Failed}" TextWrapping="Wrap" Margin="0,8,0,0">
                         <TextBlock.Style>
@@ -170,69 +166,6 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-
-                    <Grid Grid.Row="2" Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- 左列：入参 + 负载预览 -->
-                        <Grid Grid.Column="0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="命令" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                            <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding CommandOptions}" SelectedItem="{Binding SelectedCommand}"
-                                      DisplayMemberPath="Label" VerticalAlignment="Center" Margin="0,4,0,4" />
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="任务号" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TaskId, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="样品编号" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SampleId, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="取消原因" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,4,8,4" />
-                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding CancelReason, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="0,4,0,4" />
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="负载预览" Style="{StaticResource Text.Caption}" VerticalAlignment="Top" Margin="0,8,8,0" />
-                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding PayloadPreview, Mode=OneWay}" FontFamily="Consolas" IsReadOnly="True"
-                                     TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="96" VerticalAlignment="Center" Margin="0,4,0,4" />
-                        </Grid>
-
-                        <!-- 右列：发送按钮 + 自定义 JSON 直发 -->
-                        <Grid Grid.Column="1" Margin="12,0,0,0">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <Button Grid.Row="0" Content="发送命令" Command="{Binding SendCommandCommand}" Style="{StaticResource PrimaryBtn}"
-                                    HorizontalContentAlignment="Left" Margin="0,4,0,4" IsEnabled="{Binding IsNotBusy}" />
-                            <TextBlock Grid.Row="1" Text="自定义 JSON 直发（联调排障；负载须单行，换行将被剔除）" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                            <TextBox Grid.Row="2" Text="{Binding CustomPayload, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
-                                     AcceptsReturn="False" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="96" Margin="0,4,0,4" />
-                            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,4,0,0">
-                                <TextBlock Text="命令号" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <TextBox Text="{Binding CustomCommandId, UpdateSourceTrigger=PropertyChanged}" Width="72" VerticalAlignment="Center" />
-                                <Button Content="发送" Command="{Binding SendCustomJsonCommand}" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" />
-                            </StackPanel>
-                            <TextBlock Grid.Row="4" Text="原文直发（不加 JSON 信封，内容按 UTF-8 + 换行分帧原样下发；联调排障）" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                            <DockPanel Grid.Row="5" Margin="0,4,0,0">
-                                <Button DockPanel.Dock="Right" Content="原文发送" Command="{Binding SendRawCommand}" Style="{StaticResource SecondaryBtn}"
-                                        Margin="8,0,0,0" IsEnabled="{Binding IsNotBusy}" VerticalAlignment="Center" />
-                                <TextBox Text="{Binding RawInput, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
-                                         AcceptsReturn="False" VerticalAlignment="Center" />
-                            </DockPanel>
-                        </Grid>
-                    </Grid>
                 </Grid>
             </Border>
 

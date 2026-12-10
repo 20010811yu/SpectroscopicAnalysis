@@ -8,9 +8,9 @@ using SpectroscopicAnalysis.Host.Ui;
 namespace SpectroscopicAnalysis.Host.ViewModels;
 
 /// <summary>
-/// 调试页·机器人调试面板（ABB 机器人直连 TCP 服务端联调入口，协议见 docs/ABB机器人通信协议.md）。
-/// 职责：连接配置（测试连接=配置校验/保存热更新）+ 手动命令（200/201/202 基础收发与自定义 JSON 直发、原文直发）
-/// + 收发报文监控（100–103 上报展示）。设备交互经 IAbbRobotServer/IDeviceSettingsService 接口，
+/// 调试页·机器人调试面板（ABB 机器人直连 TCP 服务端联调入口）。
+/// 职责：连接配置（测试连接=配置校验/保存热更新/已接入时原文下发测试内容 + 接收数据显示）
+/// + 收发报文监控。设备交互经 IAbbRobotServer/IDeviceSettingsService 接口，
 /// VM 不持有 WPF 类型（开发规范 3.3），异常统一写 LastError 展示不吞异常。
 /// </summary>
 public sealed partial class AbbRobotDebugViewModel : ObservableObject
@@ -36,8 +36,6 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
         });
 
         ReloadFromOptions();
-        _selectedCommand = CommandOptions[0]; // 默认 200 任务下发（构造期直接赋值，随后手动刷新预览）
-        RefreshPayloadPreview();
     }
 
     // ===== 连接状态（服务端监听 + 机器人接入） =====
@@ -174,6 +172,8 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
             }
 
             await _abbServer.SendRawAsync(line, ct);
+            LastSentJson = line;
+            LastMessageTime = DateTime.Now.ToString("HH:mm:ss");
             AbbTestStatus = baseStatus + $"；已原文下发：{line}";
         }
         catch (Exception ex)
@@ -203,181 +203,6 @@ public sealed partial class AbbRobotDebugViewModel : ObservableObject
         catch (Exception ex)
         {
             LastError = $"保存失败：{ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    // ===== 手动命令（200/201/202 基础收发） =====
-
-    /// <summary>手动命令选项（命令号 + 中文标签；协议命令号为占位草案，联调确认后以 AbbCommandIds 为准）。</summary>
-    public sealed record AbbCommandOption(int Id, string Label);
-
-    /// <summary>手动命令下拉数据源。</summary>
-    public IReadOnlyList<AbbCommandOption> CommandOptions { get; } =
-    [
-        new(AbbCommandIds.TaskDispatch, "200 · 任务下发"),
-        new(AbbCommandIds.MeasureHeightDispatch, "201 · 测高指令"),
-        new(AbbCommandIds.TaskCancelDispatch, "202 · 任务取消"),
-    ];
-
-    /// <summary>当前选中命令（构造中默认 200 任务下发）。</summary>
-    [ObservableProperty]
-    private AbbCommandOption _selectedCommand;
-
-    /// <summary>任务号（200/201/202 共用；幂等键）。</summary>
-    [ObservableProperty]
-    private string _taskId = string.Empty;
-
-    /// <summary>样品编号（200/201 用）。</summary>
-    [ObservableProperty]
-    private string _sampleId = string.Empty;
-
-    /// <summary>取消原因（202 用：OVERRANGE/ESTOP/MANUAL/TIMEOUT）。</summary>
-    [ObservableProperty]
-    private string _cancelReason = "MANUAL";
-
-    /// <summary>负载 JSON 预览（随入参即时生成，只读展示）。</summary>
-    [ObservableProperty]
-    private string _payloadPreview = "{}";
-
-    partial void OnSelectedCommandChanged(AbbCommandOption value) => RefreshPayloadPreview();
-
-    partial void OnTaskIdChanged(string value) => RefreshPayloadPreview();
-
-    partial void OnSampleIdChanged(string value) => RefreshPayloadPreview();
-
-    partial void OnCancelReasonChanged(string value) => RefreshPayloadPreview();
-
-    /// <summary>按选中命令生成最小占位负载（协议 docs/ABB机器人通信协议.md 第四节；其余字段联调确认后再扩展）。</summary>
-    private string BuildPayload()
-    {
-        return SelectedCommand?.Id switch
-        {
-            AbbCommandIds.TaskDispatch =>
-                $$"""{"task_id":"{{TaskId}}","task_type":1,"sample_id":"{{SampleId}}","action":"PLACE","grip_height_mm":0,"source_slot":"","target_slot":""}""",
-            AbbCommandIds.MeasureHeightDispatch =>
-                $$"""{"task_id":"{{TaskId}}","sample_id":"{{SampleId}}"}""",
-            AbbCommandIds.TaskCancelDispatch =>
-                $$"""{"task_id":"{{TaskId}}","reason":"{{CancelReason}}"}""",
-            _ => "{}",
-        };
-    }
-
-    /// <summary>刷新负载预览（入参任一变化即调用）。</summary>
-    private void RefreshPayloadPreview() => PayloadPreview = BuildPayload();
-
-    /// <summary>发送手动命令（未接入时 SendAsync 抛 InvalidOperationException，错误码 4016，就地红字）。</summary>
-    [RelayCommand]
-    private async Task SendCommandAsync(CancellationToken ct)
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        LastError = null;
-        try
-        {
-            var message = new AbbMessage
-            {
-                IdCommand = SelectedCommand?.Id ?? 0,
-                Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                Data = BuildPayload(),
-            };
-            await _abbServer.SendAsync(message, ct);
-            LastSentJson = message.ToLine();
-            LastMessageTime = DateTime.Now.ToString("HH:mm:ss");
-        }
-        catch (Exception ex)
-        {
-            LastError = $"命令发送失败：{ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    // ===== 自定义 JSON 直发（联调排障：robot 侧按定序字段裁切解析时核对原始报文） =====
-
-    /// <summary>自定义命令号。</summary>
-    [ObservableProperty]
-    private int _customCommandId;
-
-    /// <summary>自定义负载 JSON 文本（单行，不得含换行——换行分帧）。</summary>
-    [ObservableProperty]
-    private string _customPayload = "{}";
-
-    /// <summary>发送自定义 JSON 报文（信封照常填充命令号/时间戳；负载不合规范由接收方解析失败暴露）。</summary>
-    [RelayCommand]
-    private async Task SendCustomJsonAsync(CancellationToken ct)
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        LastError = null;
-        try
-        {
-            var payload = CustomPayload.ReplaceLineEndings("").Trim();
-            var message = new AbbMessage
-            {
-                IdCommand = CustomCommandId,
-                Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                Data = payload,
-            };
-            await _abbServer.SendAsync(message, ct);
-            LastSentJson = message.ToLine();
-            LastMessageTime = DateTime.Now.ToString("HH:mm:ss");
-        }
-        catch (Exception ex)
-        {
-            LastError = $"自定义发送失败：{ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    // ===== 原文直发（联调排障：不加 JSON 信封，内容按 UTF-8 + 换行分帧原样下发） =====
-
-    /// <summary>原文直发输入内容（发送时去除首尾换行，内部不得含换行——换行分帧）。</summary>
-    [ObservableProperty]
-    private string _rawInput = string.Empty;
-
-    /// <summary>原文直发（内容不加信封原样发送；未接入时 SendRawAsync 抛 InvalidOperationException，错误码 4016，就地红字）。</summary>
-    [RelayCommand]
-    private async Task SendRawAsync(CancellationToken ct)
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        LastError = null;
-        try
-        {
-            var line = RawInput.ReplaceLineEndings("").Trim();
-            if (line.Length == 0)
-            {
-                LastError = "原文发送失败：输入内容为空";
-                return;
-            }
-            await _abbServer.SendRawAsync(line, ct);
-            LastSentJson = line;
-            LastMessageTime = DateTime.Now.ToString("HH:mm:ss");
-        }
-        catch (Exception ex)
-        {
-            LastError = $"原文发送失败：{ex.Message}";
         }
         finally
         {

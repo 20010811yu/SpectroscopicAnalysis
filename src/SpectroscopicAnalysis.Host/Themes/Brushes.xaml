@@ -41,6 +41,11 @@
     <SolidColorBrush x:Key="Brush.Badge.ManualDisabled.Bg" Color="{StaticResource Color.Badge.ManualDisabled.Bg}" />
     <SolidColorBrush x:Key="Brush.Badge.ManualDisabled.Fg" Color="{StaticResource Color.Badge.ManualDisabled.Fg}" />
 
+    <!-- 机器人三维材质（外观层次，非状态语义） -->
+    <SolidColorBrush x:Key="Brush.Robot.Base" Color="{StaticResource Color.Robot.Base}" />
+    <SolidColorBrush x:Key="Brush.Robot.Body" Color="{StaticResource Color.Robot.Body}" />
+    <SolidColorBrush x:Key="Brush.Robot.Wrist" Color="{StaticResource Color.Robot.Wrist}" />
+
     <!-- HandyControl 主题键覆盖（核心集；合并顺序保证覆盖生效） -->
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Color.Primary}" />
     <SolidColorBrush x:Key="DarkPrimaryBrush" Color="{StaticResource Color.Primary.Hover}" />

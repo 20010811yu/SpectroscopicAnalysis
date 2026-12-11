@@ -37,12 +37,14 @@ public sealed partial class ConsoleViewModel : ObservableObject, IPageLifecycle
     private readonly IUiDispatcher _ui;
     private readonly ISampleDataChangeNotifier _sampleDataChanged;
     private readonly LaserMarkingViewModel _laserMarking;
+    private readonly RobotAnimationViewModel _robotAnimation;
 
     private PeriodicTimer? _refreshTimer;
 
     public ConsoleViewModel(IErrorCollector errors, ISystemLogCollector systemLog,
         ISctSampleRepository samples, IProductionSampleRepository production,
         ISctPolicyStore policyStore, IUiDispatcher ui, LaserMarkingViewModel laserMarking,
+        RobotAnimationViewModel robotAnimation,
         IWorkflowOrchestrator orchestrator, ISampleDataChangeNotifier sampleDataChanged)
     {
         _errors = errors;
@@ -53,7 +55,9 @@ public sealed partial class ConsoleViewModel : ObservableObject, IPageLifecycle
         _ui = ui;
         _sampleDataChanged = sampleDataChanged;
         _laserMarking = laserMarking;
+        _robotAnimation = robotAnimation;
         Laser = laserMarking;
+        Robot = robotAnimation;
         // 日志写入即时刷新（事件驱动；Log 可能在任意线程，经 IUiDispatcher 切回 UI 线程）
         systemLog.EntryLogged += () => _ui.Invoke(RefreshSystemLogs);
         // 报警产生即时刷新报警面板（掉线等报警不再滞后 30 秒定时刷新；Collect 可能在任意线程）
@@ -361,6 +365,9 @@ public sealed partial class ConsoleViewModel : ObservableObject, IPageLifecycle
     /// <summary>激光打标 ViewModel（DI 单例；面板直接绑定其属性与命令，编辑/切换即时生效）。</summary>
     public LaserMarkingViewModel Laser { get; }
 
+    /// <summary>机器人三维监控 ViewModel（DI 单例；三维卡绑定关节角/动作文案/点位按钮命令）。</summary>
+    public RobotAnimationViewModel Robot { get; }
+
     // ==================== 生命周期与定时刷新 ====================
 
     /// <summary>启动定时刷新循环（重复导航防重启；取消/异常静默收尾——宿主关闭路径）。</summary>
@@ -404,6 +411,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IPageLifecycle
     {
         RefreshAll();
         _laserMarking.OnNavigatedTo();
+        _robotAnimation.OnNavigatedTo();
         StartRefreshTimer();
     }
 

@@ -23,6 +23,7 @@ public sealed class ConsoleViewModelTests
             samples ?? new FakeSampleRepository(), production ?? new FakeProductionSampleRepository(),
             policy ?? new FakeSctPolicyStore(),
             new FakeUiDispatcher(), new LaserMarkingViewModel(new FakeLaserMarkingService(), new MainViewModelTests.FakeEzCad2Controller(), new FakeUiDispatcher()),
+            new RobotAnimationViewModel(orchestrator ?? new FakeWorkflowOrchestrator(), new FakeUiDispatcher()),
             orchestrator ?? new FakeWorkflowOrchestrator(), notifier ?? new SampleDataChangeNotifier());
     }
 

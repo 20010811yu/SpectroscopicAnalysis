@@ -147,6 +147,8 @@ public partial class App
                 services.AddSingleton<ViewModels.DebugViewModel>();
                 services.AddSingleton<ViewModels.SettingsViewModel>();
                 services.AddSingleton<ViewModels.LaserMarkingViewModel>();
+                // 机器人三维监控（主控台子 VM：状态编排动画 + 手动点位按钮；渲染在 Robot3DViewport View 层）
+                services.AddSingleton<ViewModels.RobotAnimationViewModel>();
                 // 激光打标：打标文本内容读取服务（页面经接口消费，后续打标指令下发在同接口扩展）
                 services.AddSingleton<Vision.ILaserMarkingService, Vision.LaserMarkingService>();
                 services.AddSingleton<ViewModels.MainViewModel>();

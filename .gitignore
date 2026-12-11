@@ -67,3 +67,10 @@ desktop.ini
 
 # 测试临时备用输出（程序运行锁定 bin 时使用）
 bin-alt/
+
+# 机器人模型资产工作区（STEP 原件/转换中间产物/预览图/便携运行时不入库；
+# 仅 *.py 转换脚本与 rig.json 随仓库版本化，最终 STL 在 src/.../Assets/Robot 入库）
+tools/robot-assets/*
+!tools/robot-assets/*.py
+!tools/robot-assets/rig.json
+!tools/robot-assets/ui-probe.ps1

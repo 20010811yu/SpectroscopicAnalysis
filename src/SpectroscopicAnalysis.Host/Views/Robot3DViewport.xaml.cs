@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using HelixToolkit.Wpf;
+using SpectroscopicAnalysis.Host.RobotMonitor;
 using SpectroscopicAnalysis.Host.ViewModels;
 
 namespace SpectroscopicAnalysis.Host.Views;
@@ -24,8 +25,12 @@ public partial class Robot3DViewport
         public JointNode? Child { get; set; }
     }
 
-    /// <summary>分件渲染信息（模型 + 所属关节节点）。</summary>
-    private readonly List<(Model3D Model, string? Joint)> _parts = new();
+    /// <summary>工位标记（名称 → 需换色的几何件；高亮时统一换刷）。</summary>
+    private readonly Dictionary<string, List<GeometryModel3D>> _stationMarkers = new();
+
+    /// <summary>工位标记高亮/空闲刷（主题资源，加载时取一次）。</summary>
+    private Brush? _markerIdleBrush;
+    private Brush? _markerActiveBrush;
 
     private JointNode? _chainHead;
 
@@ -48,6 +53,8 @@ public partial class Robot3DViewport
             FarPlaneDistance = 30000,
         };
         GroundGrid.Fill = (TryFindResource("Brush.Border.Default") as Brush) ?? Brushes.LightGray;
+        _markerIdleBrush = (TryFindResource("Brush.Text.Disabled") as Brush) ?? Brushes.LightGray;
+        _markerActiveBrush = (TryFindResource("Brush.Robot.Wrist") as Brush) ?? Brushes.DodgerBlue;
 
         if (DataContext is not RobotAnimationViewModel vm)
         {
@@ -55,6 +62,7 @@ public partial class Robot3DViewport
         }
 
         vm.PropertyChanged += OnViewModelPropertyChanged;
+        BuildStationMarkers();
         await LoadRobotAsync();
         // 加载完成立即应用当前关节角（VM 可能在加载期间已推进动画）
         ApplyJointAngles(vm.JointAngles);
@@ -133,7 +141,7 @@ public partial class Robot3DViewport
                 robotRoot.Content = staticGroup;
             }
 
-            RobotRoot.Children.Clear();
+            // 不清空 RobotRoot：工位标记已在加载前构建（BuildStationMarkers），此处只追加机器人本体
             RobotRoot.Children.Add(robotRoot);
             LoadingHint.Visibility = Visibility.Collapsed;
         }
@@ -163,13 +171,146 @@ public partial class Robot3DViewport
         return null;
     }
 
-    /// <summary>VM 关节角变化 → 应用到关节链（每帧 6 次角度赋值，代价可忽略）。</summary>
+    /// <summary>VM 关节角/工位变化 → 应用到关节链与标记高亮（每帧 6 次角度赋值，代价可忽略）。</summary>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(RobotAnimationViewModel.JointAngles)
-            && sender is RobotAnimationViewModel vm)
+        if (sender is not RobotAnimationViewModel vm)
+        {
+            return;
+        }
+
+        if (e.PropertyName == nameof(RobotAnimationViewModel.JointAngles))
         {
             ApplyJointAngles(vm.JointAngles);
+        }
+        else if (e.PropertyName == nameof(RobotAnimationViewModel.ActiveStationName))
+        {
+            UpdateStationHighlight(vm.ActiveStationName);
+        }
+    }
+
+    /// <summary>构建虚拟工位标记：立柱（地面→标记点）+ 悬停托板 + 3D 文字标签（原点无标记）。</summary>
+    private void BuildStationMarkers()
+    {
+        var markersRoot = new ModelVisual3D();
+        var labelBrush = (TryFindResource("Brush.Text.Secondary") as Brush) ?? Brushes.Gray;
+        foreach (var station in RobotStations.Points)
+        {
+            var isHome = station.MarkerX == 0 && station.MarkerY == 0 && station.MarkerZ == 0;
+            if (isHome || _markerIdleBrush is null || _markerActiveBrush is null)
+            {
+                continue;
+            }
+
+            var group = new Model3DGroup();
+            var geometries = new List<GeometryModel3D>();
+
+            // 立柱：地面到标记点下沿的细方柱
+            var pole = CreateBoxModel(
+                new Point3D(station.MarkerX, station.MarkerY, (station.MarkerZ - 5) / 2),
+                8, 8, station.MarkerZ - 5, _markerIdleBrush);
+            geometries.Add(pole);
+            group.Children.Add(pole);
+
+            // 悬停托板：标记点处的薄板（法兰对位目标）
+            var pad = CreateBoxModel(
+                new Point3D(station.MarkerX, station.MarkerY, station.MarkerZ - 5),
+                90, 90, 10, _markerIdleBrush);
+            geometries.Add(pad);
+            group.Children.Add(pad);
+
+            // 文字标签：托板上方
+            var label = new TextVisual3D
+            {
+                Text = station.Name,
+                Foreground = labelBrush,
+                Height = 48,
+                Position = new Point3D(station.MarkerX, station.MarkerY, station.MarkerZ + 55),
+                TextDirection = new Vector3D(1, 0, 0),
+                UpDirection = new Vector3D(0, 0, 1),
+            };
+
+            _stationMarkers[station.Name] = geometries;
+            // 几何件入 Model3DGroup，3D 文字标签是 Visual3D——统一挂到 ModelVisual3D 下
+            var stationVisual = new ModelVisual3D { Content = group };
+            stationVisual.Children.Add(label);
+            markersRoot.Children.Add(stationVisual);
+        }
+
+        RobotRoot.Children.Add(markersRoot);
+    }
+
+    /// <summary>生成中心对齐的轴对齐长方体网格模型（网格冻结；材质共享刷便于高亮换色）。</summary>
+    private static GeometryModel3D CreateBoxModel(Point3D center, double sizeX, double sizeY, double sizeZ, Brush brush)
+    {
+        var hx = sizeX / 2;
+        var hy = sizeY / 2;
+        var hz = sizeZ / 2;
+        var x0 = center.X - hx;
+        var x1 = center.X + hx;
+        var y0 = center.Y - hy;
+        var y1 = center.Y + hy;
+        var z0 = center.Z - hz;
+        var z1 = center.Z + hz;
+
+        var mesh = new MeshGeometry3D();
+        Point3D p(double x, double y, double z) => new(x, y, z);
+        void AddQuad(Point3D a, Point3D b, Point3D c, Point3D d)
+        {
+            mesh.Positions.Add(a);
+            mesh.Positions.Add(b);
+            mesh.Positions.Add(c);
+            mesh.Positions.Add(d);
+            var baseIndex = mesh.Positions.Count - 4;
+            mesh.TriangleIndices.Add(baseIndex);
+            mesh.TriangleIndices.Add(baseIndex + 1);
+            mesh.TriangleIndices.Add(baseIndex + 2);
+            mesh.TriangleIndices.Add(baseIndex);
+            mesh.TriangleIndices.Add(baseIndex + 2);
+            mesh.TriangleIndices.Add(baseIndex + 3);
+        }
+
+        // 六个面（外向绕序）
+        AddQuad(p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1));   // 顶
+        AddQuad(p(x0, y1, z0), p(x1, y1, z0), p(x1, y0, z0), p(x0, y0, z0));   // 底
+        AddQuad(p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1));   // -Y
+        AddQuad(p(x1, y1, z0), p(x0, y1, z0), p(x0, y1, z1), p(x1, y1, z1));   // +Y
+        AddQuad(p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1));   // +X
+        AddQuad(p(x0, y1, z0), p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1));   // -X
+
+        var model = new GeometryModel3D
+        {
+            Geometry = mesh,
+            Material = new DiffuseMaterial { Brush = brush },
+            BackMaterial = new DiffuseMaterial { Brush = brush },
+        };
+        // 只冻结几何（解除线程亲和），材质保持可写以支持高亮换色
+        if (mesh.CanFreeze)
+        {
+            mesh.Freeze();
+        }
+
+        return model;
+    }
+
+    /// <summary>按当前工位切换标记高亮（作业工位主色，其余空闲灰）。</summary>
+    private void UpdateStationHighlight(string? activeStation)
+    {
+        foreach (var (name, geometries) in _stationMarkers)
+        {
+            var brush = name == activeStation ? _markerActiveBrush : _markerIdleBrush;
+            if (brush is null)
+            {
+                continue;
+            }
+
+            foreach (var geometry in geometries)
+            {
+                if (geometry.Material is DiffuseMaterial material)
+                {
+                    material.Brush = brush;
+                }
+            }
         }
     }
 

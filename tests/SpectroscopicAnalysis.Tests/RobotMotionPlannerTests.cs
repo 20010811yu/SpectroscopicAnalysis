@@ -26,16 +26,44 @@ public class RobotMotionPlannerTests
     }
 
     [Fact]
-    public void MoveTo_ReachesTargetExactly()
+    public void MoveTo_GestureEndsAtTransitPose()
     {
+        // 完整作业动作（前往→到位→驻留→抬起）终点为接近姿态（悬停在标记上方）
         var planner = new RobotMotionPlanner();
         Assert.True(planner.MoveTo("抓取位"));
+        Assert.False(string.IsNullOrEmpty(planner.CurrentStationName));
+
         AdvanceUntilIdle(planner);
 
-        var target = RobotStations.Points.First(p => p.Name == "抓取位").Pose;
-        Assert.Equal(target, planner.Current);
+        var station = RobotStations.Points.First(p => p.Name == "抓取位");
+        Assert.Equal(station.Transit, planner.Current);
         Assert.False(planner.IsMoving);
         Assert.Equal("待机", planner.CurrentAction);
+        Assert.Null(planner.CurrentStationName);
+    }
+
+    [Fact]
+    public void MoveTo_GesturePassesThroughWorkPose()
+    {
+        // 序列中存在法兰落到标记的工作姿态段：驻留段起终点均为 Work
+        var planner = new RobotMotionPlanner();
+        var station = RobotStations.Points.First(p => p.Name == "光谱仪位");
+        planner.MoveTo(station.Name);
+
+        // 推进足够长时间后必经过 Work 位姿（驻留段全程保持 Work）；
+        // 逐小步推进并在 Work 附近取样
+        var reachedWork = false;
+        for (var i = 0; i < 400 && planner.IsMoving; i++)
+        {
+            planner.Advance(0.04);
+            if (planner.Current.MaxDelta(station.Work) < 1e-6)
+            {
+                reachedWork = true;
+                break;
+            }
+        }
+
+        Assert.True(reachedWork, "动作序列未经过工作位姿（法兰未落到标记）");
     }
 
     [Fact]
@@ -146,10 +174,27 @@ public class RobotMotionPlannerTests
         planner.ApplyWorkflowState(TaskState.Preparing);
         planner.Advance(0.3);
 
-        // 手动点位接管：目标点必达（序列被清空）
+        // 手动点位接管：完整动作终点为接近姿态（序列被清空）
         Assert.True(planner.MoveTo("归档位"));
         AdvanceUntilIdle(planner);
-        Assert.Equal(RobotStations.Points.First(p => p.Name == "归档位").Pose, planner.Current);
+        Assert.Equal(RobotStations.Points.First(p => p.Name == "归档位").Transit, planner.Current);
+    }
+
+    [Fact]
+    public void MoveTo_ManualGestureSurvivesWorkflowStates()
+    {
+        // 手动作业未走完时，工作流状态编排挂起（仅 Failed 打断）——点击动作保证完整执行
+        var planner = new RobotMotionPlanner();
+        Assert.True(planner.MoveTo("光谱仪位"));
+        planner.ApplyWorkflowState(TaskState.Preparing);
+        planner.Advance(0.5);
+        Assert.True(planner.IsMoving);
+
+        // 推进到走完手动序列：期间不受 Preparing 序列影响，终点为光谱仪位接近姿态
+        AdvanceUntilIdle(planner);
+        var station = RobotStations.Points.First(p => p.Name == "光谱仪位");
+        Assert.Equal(station.Transit, planner.Current);
+        Assert.Null(planner.CurrentStationName);
     }
 
     [Fact]
@@ -171,7 +216,7 @@ public class RobotMotionPlannerTests
         // smoothstep(0.5)=0.5：半程时刻位姿应恰为起终点中点（经公共 API 验证插值与缓动）
         var planner = new RobotMotionPlanner();
         planner.MoveTo("铣削位");   // J1: 0 → 42
-        var target = RobotStations.Points.First(p => p.Name == "铣削位").Pose;
+        var target = RobotStations.Points.First(p => p.Name == "铣削位").Work;
         var duration = RobotStations.MoveDuration(RobotPose.Home, target);
         planner.Advance(duration / 2);
         Assert.Equal(target.J1 / 2, planner.Current.J1, 6);

@@ -6,14 +6,16 @@ namespace SpectroscopicAnalysis.Host.RobotMonitor;
 /// 机器人运动规划器（纯 C# 计算核心，xUnit 可测）：
 /// 关键帧插值 + 两类驱动源——
 /// ① 工作流编排：按 WorkflowSnapshot.TaskState 播放对应工位动作序列（本期主驱动，用户选定方案）；
-/// ② 手动点位：MoveTo(点位名) 立即从当前位姿接管转向目标点（按钮演示）。
+/// ② 手动点位：MoveTo(点位名) 播放完整作业动作（前往接近位→下降到位→驻留作业→抬起）。
+/// 每个工位对应场景中的虚拟位置标记（RobotStations.StationPoint 坐标），动作即「到虚拟位置执行作业」。
 /// 工作流状态变化优先于手动队列：新状态到来时重排队列；Failed 冻结一切运动，新指令/新任务解冻。
 /// 单线程使用约定：ApplyWorkflowState / MoveTo / Advance 均在 UI 线程调用（由 ViewModel 保证）。
 /// </summary>
 public sealed class RobotMotionPlanner
 {
     /// <summary>插值段：起点位姿 → 终点位姿，段内按 smoothstep 缓动；起点=终点时为「驻留段」（时长即停留）。</summary>
-    private sealed record Segment(RobotPose Start, RobotPose End, double DurationSeconds, string ActionText);
+    private sealed record Segment(
+        RobotPose Start, RobotPose End, double DurationSeconds, string ActionText, string? StationName = null);
 
     /// <summary>待执行的插值段队列（当前段执行完毕后依次出队）。</summary>
     private readonly Queue<Segment> _queue = new();
@@ -33,32 +35,54 @@ public sealed class RobotMotionPlanner
     /// <summary>当前动作文案（静止时「待机」；运动/驻留中显示动作名）。</summary>
     public string CurrentAction { get; private set; } = "待机";
 
+    /// <summary>当前作业工位名（在工位动作序列中非空；用于场景标记高亮；原点/空闲为 null）。</summary>
+    public string? CurrentStationName { get; private set; }
+
     /// <summary>是否运动中（有待执行段或当前段未走完；冻结时恒 false）。</summary>
     public bool IsMoving => !_frozen && (_current is not null || _queue.Count > 0);
 
-    /// <summary>手动移动到指定点位（未知点位忽略并返回 false）。立即从当前插值位姿接管运动，清空既有队列。</summary>
+    /// <summary>手动执行工位作业（未知点位忽略并返回 false）。立即从当前插值位姿接管：前往→到位→作业→抬起。
+    /// 手动序列未走完期间，工作流编排挂起（仅 Failed 急停可打断）。</summary>
     public bool MoveTo(string stationName)
     {
-        if (!RobotStations.TryGet(stationName, out var target))
+        if (!RobotStations.TryGet(stationName, out var station))
         {
             return false;
         }
 
-        var start = CurrentInterpolated();
-        _current = new Segment(start, target, RobotStations.MoveDuration(start, target), $"移动至{stationName}");
-        _currentElapsed = 0;
         _queue.Clear();
+        var start = CurrentInterpolated();
+        foreach (var seg in BuildStationGesture(start, station))
+        {
+            _queue.Enqueue(seg);
+        }
+
+        _current = _queue.Dequeue();
+        _currentElapsed = 0;
         _frozen = false;
+        _manualPending = true;
         CurrentAction = _current.ActionText;
+        CurrentStationName = _current.StationName;
         return true;
     }
 
+    /// <summary>手动作业序列未走完标志（Advance 耗尽队列时清除；期间工作流编排挂起）。</summary>
+    private bool _manualPending;
+
     /// <summary>
     /// 按工作流状态编排动作序列（状态机常量见 WorkflowStates.TaskState）。
-    /// 相同状态的重复调用不重复编排（主循环 500ms 一次的快照推送会重复触发）。
+    /// 相同状态的重复调用不重复编排（主循环 500ms 一次的快照推送会重复触发）；
+    /// 手动作业未走完时仅响应 Failed 急停，其余状态跳过（保持手动演示完整）。
     /// </summary>
     public void ApplyWorkflowState(string taskState)
     {
+        if (_manualPending && taskState != TaskState.Failed)
+        {
+            // 手动优先：跳过编排（仍记录状态避免手动结束后重复补放过期序列）
+            _lastAppliedState = taskState;
+            return;
+        }
+
         if (taskState == _lastAppliedState && taskState is not (TaskState.Completed or TaskState.Idle))
         {
             return;   // 同状态幂等；Completed/Idle 不记忆（连续任务间两次完成都要回原点）
@@ -76,32 +100,32 @@ public sealed class RobotMotionPlanner
             // 已下发：不打断进行中动作（原点待命由前一状态序列自然收尾）
             case TaskState.Registered:
                 return;
-            // 准备中（抓取）：抓取位 → 驻留 → 原点
+            // 准备中（抓取）：抓取位完整作业 → 原点
             case TaskState.Preparing:
-                EnqueueSequence("抓取", ("抓取位", 0.6), ("原点", 0.0));
+                EnqueueSequence("抓取位", "原点");
                 break;
-            // 铣削中：铣削位驻留 → 原点（人工上下料演示）
+            // 铣削中：铣削位作业 → 原点（人工上下料演示）
             case TaskState.Milling:
-                EnqueueSequence("铣削上下料", ("铣削位", 1.0), ("原点", 0.0));
+                EnqueueSequence("铣削位", "原点");
                 break;
-            // 放置中（放置/激发）：SCT 放置位驻留 → 原点
+            // 放置中（放置/激发）：SCT 放置位作业 → 原点
             case TaskState.Placing:
-                EnqueueSequence("放置激发", ("SCT放置位", 1.2), ("原点", 0.0));
+                EnqueueSequence("SCT放置位", "原点");
                 break;
             // 激发分析中：回原点等待
             case TaskState.Analyzing:
-                EnqueueSequence("等待分析", ("原点", 0.0));
+                EnqueueSequence("原点");
                 break;
-            // 归档中：归档位驻留 → 原点
+            // 归档中：归档位作业 → 原点
             case TaskState.Archiving:
-                EnqueueSequence("归档", ("归档位", 0.8), ("原点", 0.0));
+                EnqueueSequence("归档位", "原点");
                 break;
             // 完成 / 空闲：回原点（并解除冻结——失败后人工复位或新任务自然恢复）
             case TaskState.Completed:
-                EnqueueSequence("任务完成", ("原点", 0.0));
+                EnqueueSequence("原点");
                 break;
             case TaskState.Idle:
-                EnqueueSequence("待机", ("原点", 0.0));
+                EnqueueSequence("原点");
                 break;
         }
 
@@ -112,7 +136,7 @@ public sealed class RobotMotionPlanner
     private string? _lastAppliedState;
 
     /// <summary>
-    /// 推进时钟（UI 定时器调用，deltaSeconds 为距上次推进的秒数），刷新 Current/CurrentAction。
+    /// 推进时钟（UI 定时器调用，deltaSeconds 为距上次推进的秒数），刷新 Current/CurrentAction/CurrentStationName。
     /// 冻结时不推进（位姿保持，视觉急停）。
     /// </summary>
     public void Advance(double deltaSeconds)
@@ -135,6 +159,7 @@ public sealed class RobotMotionPlanner
                 _current = _queue.Dequeue();
                 _currentElapsed = 0;
                 CurrentAction = _current.ActionText;
+                CurrentStationName = _current.StationName;
             }
 
             var seg = _current!;
@@ -151,12 +176,14 @@ public sealed class RobotMotionPlanner
                 if (_queue.Count == 0)
                 {
                     CurrentAction = "待机";
+                    CurrentStationName = null;
+                    _manualPending = false;
                 }
             }
         }
     }
 
-    /// <summary>当前实际位姿：无进行中段取 Current；有段则取段内插值位置（MoveTo 平滑转向用）。</summary>
+    /// <summary>当前实际位姿：无进行中段取 Current；有段则取段内插值位置（平滑转向用）。</summary>
     private RobotPose CurrentInterpolated()
     {
         if (_current is null)
@@ -170,25 +197,61 @@ public sealed class RobotMotionPlanner
     }
 
     /// <summary>
-    /// 按「点位 + 驻留时长」序列编排动作（actionText 为整段动作名）。
-    /// 序列首段从段边界衔接（进行中段走完终点后开始，不中途转向）；后续段依次首尾相接。
+    /// 工位作业动作段序列：前往接近位 → 下降到位 → 驻留作业 → 抬回接近位。
+    /// startPose 为段边界起点（进行中段取其终点）；原点工位无作业语义，仅前往（不抬臂）。
     /// </summary>
-    private void EnqueueSequence(string actionText, params (string Station, double DwellSeconds)[] steps)
+    private static List<Segment> BuildStationGesture(RobotPose startPose, StationPoint station)
+    {
+        var segments = new List<Segment>();
+        var isHome = station.MarkerX == 0 && station.MarkerY == 0 && station.MarkerZ == 0;
+        segments.Add(new Segment(startPose, station.Transit,
+            RobotStations.MoveDuration(startPose, station.Transit), $"前往{station.Name}",
+            isHome ? null : station.Name));
+        if (isHome)
+        {
+            return segments;
+        }
+
+        segments.Add(new Segment(station.Transit, station.Work,
+            RobotStations.MoveDuration(station.Transit, station.Work), $"{station.Name}·到位", station.Name));
+        if (station.DwellSeconds > 0)
+        {
+            segments.Add(new Segment(station.Work, station.Work, station.DwellSeconds,
+                $"{station.Name}·作业", station.Name));
+        }
+
+        segments.Add(new Segment(station.Work, station.Transit,
+            RobotStations.MoveDuration(station.Work, station.Transit), $"{station.Name}·抬起", station.Name));
+        return segments;
+    }
+
+    /// <summary>
+    /// 按「工位名序列」编排动作：序列首段从段边界衔接（进行中段走完终点后开始，不中途转向）；
+    /// 末位工位播放完整作业动作（到位→驻留→抬起），中间工位与原点只前往（保持流程节奏）。
+    /// </summary>
+    private void EnqueueSequence(params string[] stations)
     {
         _queue.Clear();
         var startPose = _current?.End ?? Current;
-        foreach (var (station, dwell) in steps)
+        foreach (var stationName in stations)
         {
-            if (!RobotStations.TryGet(station, out var target))
+            if (!RobotStations.TryGet(stationName, out var station))
             {
                 continue;
             }
 
-            _queue.Enqueue(new Segment(startPose, target, RobotStations.MoveDuration(startPose, target), actionText));
-            startPose = target;
-            if (dwell > 0)
+            var isHome = station.MarkerX == 0 && station.MarkerY == 0 && station.MarkerZ == 0;
+            var isLast = stationName == stations[^1];
+            var gesture = BuildStationGesture(startPose, station);
+            if (isHome || !isLast)
             {
-                _queue.Enqueue(new Segment(target, target, dwell, $"{actionText}·驻留"));
+                gesture = [gesture[0]];   // 只保留前往段（作业语义仅保留给末位真实工位）
+            }
+
+            foreach (var seg in gesture)
+            {
+                _queue.Enqueue(seg);
+                startPose = seg.End;
             }
         }
 
@@ -197,6 +260,7 @@ public sealed class RobotMotionPlanner
             _current = _queue.Dequeue();
             _currentElapsed = 0;
             CurrentAction = _current.ActionText;
+            CurrentStationName = _current.StationName;
         }
     }
 

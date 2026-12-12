@@ -74,3 +74,4 @@ tools/robot-assets/*
 !tools/robot-assets/*.py
 !tools/robot-assets/rig.json
 !tools/robot-assets/ui-probe.ps1
+!tools/robot-assets/burst_shot.ps1

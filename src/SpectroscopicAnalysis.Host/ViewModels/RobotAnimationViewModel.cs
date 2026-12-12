@@ -29,9 +29,9 @@ public sealed partial class RobotAnimationViewModel : ObservableObject, IPageLif
         _ui = ui;
         // 工作流状态变化即时编排（事件可能在任意线程，经 IUiDispatcher 切回 UI；同状态由规划器幂等吸收）
         _orchestrator.StateChanged += (_, e) => _ui.Invoke(() => _planner.ApplyWorkflowState(e.Snapshot.TaskState));
-        foreach (var (name, _) in RobotStations.Points)
+        foreach (var point in RobotStations.Points)
         {
-            Stations.Add(name);
+            Stations.Add(point.Name);
         }
 
         StartTickTimer();
@@ -50,6 +50,10 @@ public sealed partial class RobotAnimationViewModel : ObservableObject, IPageLif
     /// <summary>是否运动中（驱动动作徽章绿/灰切换）。</summary>
     [ObservableProperty]
     private bool _isMoving;
+
+    /// <summary>当前作业工位名（场景标记高亮用；原点/空闲为 null）。</summary>
+    [ObservableProperty]
+    private string? _activeStationName;
 
     /// <summary>可点击的演示点位名称（按钮顺序 = 点位库定义顺序）。</summary>
     public ObservableCollection<string> Stations { get; } = new();
@@ -95,11 +99,13 @@ public sealed partial class RobotAnimationViewModel : ObservableObject, IPageLif
                 var pose = _planner.Current;
                 var action = _planner.CurrentAction;
                 var moving = _planner.IsMoving;
+                var station = _planner.CurrentStationName;
                 _ui.Invoke(() =>
                 {
                     JointAngles = [pose.J1, pose.J2, pose.J3, pose.J4, pose.J5, pose.J6];
                     CurrentActionText = action;
                     IsMoving = moving;
+                    ActiveStationName = station;
                 });
             }
         }

@@ -204,8 +204,8 @@ public partial class Robot3DViewport
 
     /// <summary>
     /// 构建货架三维示意（参照设备实照侧面/正面图：垂直立柱 + 水平悬臂托板 + 外端 U 形挡块）。
-    /// 布局与抓取点位共用 <see cref="RackLayout"/>：货架 1（A01–E05）/ 货架 2（P01–P25）
-    /// 分列 +Y / -Y 侧，托板伸向机器人，样品平放板上（抓取点 = 托板中心上方）。
+    /// 布局与抓取点位共用 <see cref="RackLayout"/>：货架 2（P01–P25）在机器人正前方（+X），
+    /// 货架 1（A01–E05）在机器人右侧（-Y，正前方布局绕 Z 旋转 -90° 后平移，与点位变换一致）。
     /// 本期为静态示意，占用状态高亮留待后续接入 RackDirectory。
     /// </summary>
     private void BuildRacks()
@@ -220,25 +220,36 @@ public partial class Robot3DViewport
             ?? (TryFindResource("Brush.Text.Secondary") as Brush) ?? Brushes.SlateGray;
         var racksRoot = new ModelVisual3D();
 
-        foreach (var (rackSign, label) in new[] { (1.0, "货架1"), (-1.0, "货架2") })
+        foreach (var (label, isRightRack) in new[] { ("货架1", true), ("货架2", false) })
         {
             var rackGroup = new ModelVisual3D();
-            var labelY = RackLayout.ColumnY(RackLayout.ColumnCount - 1) * rackSign;
 
-            // 货架标签（最外侧列立柱顶）
+            // 货架 1（右侧）：正前方布局绕 Z 旋转 -90° 后平移（与 RackLayout.ToRightRack 点位变换一致）
+            if (isRightRack)
+            {
+                var group = new Transform3DGroup();
+                group.Children.Add(new RotateTransform3D(
+                    new AxisAngleRotation3D(new Vector3D(0, 0, 1), RackLayout.RightRackRotateDeg), new Point3D(0, 0, 0)));
+                group.Children.Add(new TranslateTransform3D(
+                    RackLayout.RightRackTranslateX, RackLayout.RightRackTranslateY, 0));
+                rackGroup.Transform = group;
+            }
+
+            // 货架标签（最外侧列立柱顶；随组变换自动落到实际位置）
             rackGroup.Children.Add(new TextVisual3D
             {
                 Text = label,
                 Foreground = labelBrush,
                 Height = 44,
-                Position = new Point3D(RackLayout.PostX, labelY, RackLayout.PostHeight + 50),
+                Position = new Point3D(
+                    RackLayout.PostX, RackLayout.ColumnY(RackLayout.ColumnCount - 1), RackLayout.PostHeight + 50),
                 TextDirection = new Vector3D(1, 0, 0),
                 UpDirection = new Vector3D(0, 0, 1),
             });
 
             for (var c = 0; c < RackLayout.ColumnCount; c++)
             {
-                var y = RackLayout.ColumnY(c) * rackSign;
+                var y = RackLayout.ColumnY(c);
 
                 // 垂直立柱
                 rackGroup.Children.Add(new ModelVisual3D
@@ -250,7 +261,6 @@ public partial class Robot3DViewport
                 for (var l = 0; l < RackLayout.LevelCount; l++)
                 {
                     var plateZ = RackLayout.LevelZ(l);
-                    var plateTopZ = plateZ + RackLayout.PlateThickness / 2.0;
                     // 水平悬臂托板（样品放置面，抓取点在其中心上方）
                     rackGroup.Children.Add(new ModelVisual3D
                     {
@@ -262,7 +272,7 @@ public partial class Robot3DViewport
                     rackGroup.Children.Add(new ModelVisual3D
                     {
                         Content = CreateBoxModel(
-                            new Point3D(RackLayout.PlateCenterX - RackLayout.PlateLengthX / 2.0 + 20, y, plateTopZ + 27),
+                            new Point3D(RackLayout.PlateCenterX - RackLayout.PlateLengthX / 2.0 + 20, y, plateZ + RackLayout.PlateThickness / 2.0 + 27),
                             36, RackLayout.PlateWidthY - 20, 55, bracketBrush),
                     });
                 }

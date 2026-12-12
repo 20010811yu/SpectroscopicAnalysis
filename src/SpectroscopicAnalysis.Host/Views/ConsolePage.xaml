@@ -210,7 +210,7 @@
                         <DockPanel Margin="0,0,0,8" LastChildFill="False">
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
                                        Text="{Binding RackOutOfRangeCount, StringFormat='范围外 {0} 位'}" ToolTip="示意范围外架位占用数" />
-                            <TextBlock Text="SCT货架（5×5）" Style="{StaticResource Text.CardTitle}" VerticalAlignment="Center" />
+                            <TextBlock Text="货架1（5×5）" Style="{StaticResource Text.CardTitle}" VerticalAlignment="Center" />
                         </DockPanel>
 
                         <ItemsControl ItemsSource="{Binding RackRows}">
@@ -338,7 +338,7 @@
                         <DockPanel Margin="0,0,0,8" LastChildFill="False">
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
                                        Text="{Binding ProdOutOfRangeCount, StringFormat='范围外 {0} 位'}" ToolTip="示意范围外架位占用数" />
-                            <TextBlock Text="分析样货架（5×5）" Style="{StaticResource Text.CardTitle}" VerticalAlignment="Center" />
+                            <TextBlock Text="货架2（5×5）" Style="{StaticResource Text.CardTitle}" VerticalAlignment="Center" />
                         </DockPanel>
 
                         <ItemsControl ItemsSource="{Binding ProductionRows}">
@@ -434,50 +434,50 @@
                 </Border>
             </Grid>
 
-            <!-- 机器人三维监控 + 运行日志（全流程） + 报警面板：同一容器三列排列（3D 位于光谱仪/激光打标列下方） -->
+            <!-- 机器人三维监控：整行模块（光谱仪/激光打标行下方；日志与报警在其下方一行两列） -->
+            <Border Style="{StaticResource Card}" Margin="{DynamicResource Spacing.CardGap}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}"
+                                   Text="左键旋转 · 滚轮缩放" />
+                        <TextBlock Text="机器人三维监控" Style="{StaticResource Text.CardTitle}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <!-- 3D 视口需显式高度（页面为纵向滚动布局，StackPanel 不约束子项高度） -->
+                    <views:Robot3DViewport Grid.Row="1" DataContext="{Binding Robot}" Height="460" />
+                    <!-- 手动点位按钮行（点击后机器人动画移动至对应点位） -->
+                    <ItemsControl Grid.Row="2" ItemsSource="{Binding Robot.Stations}" Margin="0,8,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding}" Margin="0,0,8,4" Padding="12,5"
+                                        Command="{Binding DataContext.Robot.MoveToPointCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource SecondaryBtn}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+
+            <!-- 运行日志（全流程） + 报警面板：机器人三维模块下方，一行两列 -->
             <Grid Margin="{DynamicResource Spacing.CardGap}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.1*" MinWidth="360" />
-                    <ColumnDefinition Width="1.1*" MinWidth="360" />
-                    <ColumnDefinition Width="0.9*" MinWidth="280" />
+                    <ColumnDefinition Width="1.2*" MinWidth="360" />
+                    <ColumnDefinition Width="1*" MinWidth="300" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 列0：机器人三维监控（IRB1200 模型动画：工作流状态编排 + 手动点位按钮） -->
+                <!-- 列0：运行日志（全流程）：SystemLogCollector（应用/PLC连接/VM方案加载/设备操作/报警），最新在前 -->
                 <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,6,0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
-                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource Brush.Text.Secondary}"
-                                       Text="左键旋转 · 滚轮缩放" />
-                            <TextBlock Text="机器人三维监控" Style="{StaticResource Text.CardTitle}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <views:Robot3DViewport Grid.Row="1" DataContext="{Binding Robot}" MinHeight="220" />
-                        <!-- 手动点位按钮行（点击后机器人动画移动至对应点位） -->
-                        <ItemsControl Grid.Row="2" ItemsSource="{Binding Robot.Stations}" Margin="0,8,0,0">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding}" Margin="0,0,8,4" Padding="12,5"
-                                            Command="{Binding DataContext.Robot.MoveToPointCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding}"
-                                            Style="{StaticResource SecondaryBtn}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </Border>
-
-                <!-- 列1：运行日志（全流程）：SystemLogCollector（应用/PLC连接/VM方案加载/设备操作/报警），最新在前 -->
-                <Border Grid.Column="1" Style="{StaticResource Card}" Margin="6,0,6,0">
                 <StackPanel>
                     <TextBlock Text="运行日志（全流程）" Style="{StaticResource Text.CardTitle}" Margin="0,0,0,8" />
                     <TextBlock Text="暂无日志记录" Style="{StaticResource Text.Caption}"
@@ -527,7 +527,7 @@
 
 
             <!-- 报警面板（ErrorCollector 内存报警表，最新在前；单条/全部确认） -->
-            <Border Grid.Column="2" Style="{StaticResource Card}" Margin="6,0,0,0">
+            <Border Grid.Column="1" Style="{StaticResource Card}" Margin="6,0,0,0">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,8" LastChildFill="False">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">

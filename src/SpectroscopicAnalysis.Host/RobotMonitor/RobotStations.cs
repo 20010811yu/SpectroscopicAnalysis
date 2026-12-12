@@ -2,7 +2,8 @@ namespace SpectroscopicAnalysis.Host.RobotMonitor;
 
 /// <summary>
 /// 虚拟工位定义：场景标记坐标（装配位姿世界系 mm）+ 对应关节姿态组。
-/// 姿态经 FK 正解网格搜索反推（tools/robot-assets/fk_tool.py），使法兰盘精确落在标记坐标。
+/// 姿态由 <see cref="RobotKinematics.SolveReach"/> 按标记坐标精确反解（误差 < 0.001mm），
+/// Work 落在标记点、Transit 悬停在标记正上方 140mm。
 /// </summary>
 /// <param name="Name">工位名（按钮文案）。</param>
 /// <param name="Transit">接近姿态：法兰悬停在标记正上方 140mm（过渡/完成停留位）。</param>
@@ -22,8 +23,10 @@ public sealed record StationPoint(
 
 /// <summary>
 /// 机器人虚拟工位库：按钮名 → 场景坐标 + 姿态组。
-/// 布局围绕机器人（面向 +X）按方位角展开：抓取位(-34°) / SCT放置位(-12°) / 光谱仪位(+10°) /
-/// 归档位(+25°) / 铣削位(+41°)；半径与高度按臂展 FK 可达域取值（570-640mm，300-560mm）。
+/// 布局围绕机器人（面向 +X）按方位角展开：抓取位 / SCT放置位 / 光谱仪位 / 归档位 / 铣削位；
+/// 半径与高度按臂展 FK 可达域取值（570-640mm，300-560mm）。
+/// 工作/接近姿态在静态初始化时由标记坐标经 IK 精确解算（seed 取 fk_tool 网格搜索的历史近似值，
+/// 用于锁定肘部构型分支），保证法兰盘精确落在标记上（<see cref="RobotKinematics"/>）。
 /// </summary>
 public static class RobotStations
 {
@@ -32,31 +35,11 @@ public static class RobotStations
     public const double MinMoveSeconds = 0.8;
     public const double MaxMoveSeconds = 2.5;
 
-    /// <summary>点位定义（顺序即界面按钮顺序）。</summary>
-    public static readonly IReadOnlyList<StationPoint> Points = new List<StationPoint>
-    {
-        new("原点", RobotPose.Home, RobotPose.Home, 0.0, 0.0, 0.0, 0.0),
-        new("抓取位",
-            new RobotPose(J1: -38, J2: 58, J3: -23, J4: 0, J5: 50, J6: 0),
-            new RobotPose(J1: -38, J2: 28, J3: 24, J4: 0, J5: 21.5, J6: 0),
-            0.8, 489, -327, 320),
-        new("铣削位",
-            new RobotPose(J1: 44, J2: 25.5, J3: 7.5, J4: 0, J5: 41, J6: 0),
-            new RobotPose(J1: 44, J2: 32.5, J3: 12, J4: 0, J5: 34, J6: 0),
-            1.0, 432, 369, 430),
-        new("光谱仪位",
-            new RobotPose(J1: 10, J2: 27.5, J3: -13, J4: 0, J5: 50.5, J6: 0),
-            new RobotPose(J1: 10, J2: 28, J3: -1, J4: 0, J5: 37, J6: 0),
-            1.2, 552, 92, 500),
-        new("SCT放置位",
-            new RobotPose(J1: -14, J2: 50, J3: -47.5, J4: 0, J5: 82.5, J6: 0),
-            new RobotPose(J1: -14, J2: 13.5, J3: 13.5, J4: 0, J5: 16, J6: 0),
-            1.2, 621, -128, 560),
-        new("归档位",
-            new RobotPose(J1: 28, J2: 15, J3: 24.5, J4: 0, J5: 19, J6: 0),
-            new RobotPose(J1: 28, J2: 23, J3: 27.5, J4: 0, J5: 16.5, J6: 0),
-            0.8, 547, 249, 301),
-    };
+    /// <summary>接近位悬停高度（标记正上方，mm）。</summary>
+    public const double TransitHoverHeight = 140.0;
+
+    /// <summary>点位定义（顺序即界面按钮顺序）。姿态解算失败的工位抛异常（布局改动必须重新确认可达性，不允许静默错位）。</summary>
+    public static readonly IReadOnlyList<StationPoint> Points = BuildPoints();
 
     /// <summary>按名称取工位（未登记返回 false，调用方记录日志忽略）。</summary>
     public static bool TryGet(string name, out StationPoint point)
@@ -79,5 +62,42 @@ public static class RobotStations
     {
         var seconds = from.MaxDelta(to) / DegreesPerSecond;
         return Math.Clamp(seconds, MinMoveSeconds, MaxMoveSeconds);
+    }
+
+    /// <summary>
+    /// 构建工位定义：Work = IK(标记)，Transit = IK(标记上方 140mm)。
+    /// seed 取历史 fk_tool 网格搜索近似姿态（锁定肘部构型分支，避免反解翻转臂型导致路径突变）。
+    /// </summary>
+    private static IReadOnlyList<StationPoint> BuildPoints()
+    {
+        // 标记坐标为布局真值；seed 为历史 fk_tool 网格搜索近似工作姿态（仅作 IK 初值）
+        (string Name, double Mx, double My, double Mz, double Dwell, RobotPose SeedWork)[] defs =
+        [
+            ("原点", 0.0, 0.0, 0.0, 0.0, RobotPose.Home),
+            ("抓取位", 489, -327, 320, 0.8, new RobotPose(-38, 28, 24, 0, 21.5, 0)),
+            ("铣削位", 432, 369, 430, 1.0, new RobotPose(44, 32.5, 12, 0, 34, 0)),
+            ("光谱仪位", 552, 92, 500, 1.2, new RobotPose(10, 28, -1, 0, 37, 0)),
+            ("SCT放置位", 621, -128, 560, 1.2, new RobotPose(-14, 13.5, 13.5, 0, 16, 0)),
+            ("归档位", 547, 249, 301, 0.8, new RobotPose(28, 23, 27.5, 0, 16.5, 0)),
+        ];
+
+        var points = new List<StationPoint>(defs.Length);
+        foreach (var (name, mx, my, mz, dwell, seedWork) in defs)
+        {
+            // 原点无作业语义（BuildStationGesture 以零标记判定），直接用机械零位
+            if (mx == 0 && my == 0 && mz == 0)
+            {
+                points.Add(new StationPoint(name, RobotPose.Home, RobotPose.Home, dwell, mx, my, mz));
+                continue;
+            }
+
+            var work = RobotKinematics.SolveReach(mx, my, mz, seedWork)
+                ?? throw new InvalidOperationException($"工位「{name}」工作姿态反解失败：标记 ({mx},{my},{mz}) 超出可达域");
+            var transit = RobotKinematics.SolveReach(mx, my, mz + TransitHoverHeight, work)
+                ?? throw new InvalidOperationException($"工位「{name}」接近姿态反解失败：标记 ({mx},{my},{mz}) 上方悬停位超出可达域");
+            points.Add(new StationPoint(name, transit, work, dwell, mx, my, mz));
+        }
+
+        return points;
     }
 }

@@ -105,7 +105,8 @@ public static class RobotStations
         // 动作序列 = 前往→预接近→悬停→下探到位→驻留→抬起
         foreach (var slot in RackLayout.Slots())
         {
-            var seed = new RobotPose(0, 25, 10, 0, 30, 0);
+            // seed 取腕部弯曲构型：解算收敛到 J5 大角度分支，腕部视觉明显下压（落点精度不受分支影响）
+            var seed = new RobotPose(0, 35, 20, 0, 75, 0);
             var work = RobotKinematics.SolveReach(slot.X, slot.Y, slot.Z, seed)
                 ?? throw new InvalidOperationException($"货位「{slot.Name}」抓取姿态反解失败：({slot.X:F0},{slot.Y:F0},{slot.Z:F0}) 超出可达域");
             var transit = RobotKinematics.SolveReach(slot.X, slot.Y, slot.Z + TransitHoverHeight, work)

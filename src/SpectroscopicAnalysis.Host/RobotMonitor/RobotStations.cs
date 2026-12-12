@@ -98,6 +98,18 @@ public static class RobotStations
             points.Add(new StationPoint(name, transit, work, dwell, mx, my, mz));
         }
 
+        // 货架货位点（货架 1 A01–E05 / 货架 2 P01–P25，坐标见 RackLayout）：
+        // 抓取语义同工位（前往→到位→驻留→抬起），姿态由货位坐标即时精确解算
+        foreach (var slot in RackLayout.Slots())
+        {
+            var seed = new RobotPose(0, 25, 10, 0, 30, 0);
+            var work = RobotKinematics.SolveReach(slot.X, slot.Y, slot.Z, seed)
+                ?? throw new InvalidOperationException($"货位「{slot.Name}」抓取姿态反解失败：({slot.X:F0},{slot.Y:F0},{slot.Z:F0}) 超出可达域");
+            var transit = RobotKinematics.SolveReach(slot.X, slot.Y, slot.Z + TransitHoverHeight, work)
+                ?? throw new InvalidOperationException($"货位「{slot.Name}」接近姿态反解失败：货位上方悬停位超出可达域");
+            points.Add(new StationPoint(slot.Name, transit, work, 0.8, slot.X, slot.Y, slot.Z));
+        }
+
         return points;
     }
 }

@@ -11,6 +11,23 @@ public class RobotKinematicsTests
     /// <summary>落点精度阈值（mm）：双精度牛顿迭代收敛后应远小于该值。</summary>
     private const double ToleranceMm = 0.001;
 
+    /// <summary>货架货位：2 货架 × 5 列 × 5 层 = 50 个，命名 A01–E05 / P01–P25，全部进入点位库。</summary>
+    [Fact]
+    public void RobotStations_货架货位_50个且命名正确()
+    {
+        var names = RobotStations.Points.Select(p => p.Name).ToList();
+        Assert.Equal(50, RackLayout.ColumnCount * RackLayout.LevelCount * 2);
+        foreach (var slot in RackLayout.Slots())
+        {
+            Assert.Contains(slot.Name, names);
+            Assert.True(RobotStations.TryGet(slot.Name, out _), $"货位 {slot.Name} 未进入点位库");
+        }
+
+        Assert.Equal("A01", RackLayout.Slots().First().Name);
+        Assert.Equal("P25", RackLayout.Slots().Last().Name);
+        Assert.Equal(56, names.Count); // 6 工位 + 50 货位
+    }
+
     [Fact]
     public void FlangePosition_Home_装配位姿法兰中心()
     {

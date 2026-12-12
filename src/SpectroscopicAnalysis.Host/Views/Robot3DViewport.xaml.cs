@@ -25,12 +25,8 @@ public partial class Robot3DViewport
         public JointNode? Child { get; set; }
     }
 
-    /// <summary>工位标记（名称 → 需换色的几何件；高亮时统一换刷）。</summary>
-    private readonly Dictionary<string, List<GeometryModel3D>> _stationMarkers = new();
-
-    /// <summary>工位标记高亮/空闲刷（主题资源，加载时取一次）。</summary>
+    /// <summary>货架/标记空闲刷（主题资源，加载时取一次）。</summary>
     private Brush? _markerIdleBrush;
-    private Brush? _markerActiveBrush;
 
     private JointNode? _chainHead;
 
@@ -54,7 +50,6 @@ public partial class Robot3DViewport
         };
         GroundGrid.Fill = (TryFindResource("Brush.Border.Default") as Brush) ?? Brushes.LightGray;
         _markerIdleBrush = (TryFindResource("Brush.Text.Disabled") as Brush) ?? Brushes.LightGray;
-        _markerActiveBrush = (TryFindResource("Brush.Robot.Wrist") as Brush) ?? Brushes.DodgerBlue;
 
         if (DataContext is not RobotAnimationViewModel vm)
         {
@@ -71,7 +66,6 @@ public partial class Robot3DViewport
 
         _sceneReady = true; // 提前置位防并发重入（加载期间 Loaded 再次触发不会二次构建）
         vm.PropertyChanged += OnViewModelPropertyChanged;
-        BuildStationMarkers();
         BuildRacks();
         if (!await LoadRobotAsync())
         {
@@ -160,7 +154,7 @@ public partial class Robot3DViewport
                 robotRoot.Content = staticGroup;
             }
 
-            // 不清空 RobotRoot：工位标记已在加载前构建（BuildStationMarkers），场景由 _sceneReady 保证只构建一次
+            // 不清空 RobotRoot：货架已在加载前构建（BuildRacks），场景由 _sceneReady 保证只构建一次
             RobotRoot.Children.Add(robotRoot);
             LoadingHint.Visibility = Visibility.Collapsed;
             return true;
@@ -192,7 +186,7 @@ public partial class Robot3DViewport
         return null;
     }
 
-    /// <summary>VM 关节角/工位变化 → 应用到关节链与标记高亮（每帧 6 次角度赋值，代价可忽略）。</summary>
+    /// <summary>VM 关节角变化 → 应用到关节链（每帧 6 次角度赋值，代价可忽略）。</summary>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (sender is not RobotAnimationViewModel vm)
@@ -204,67 +198,15 @@ public partial class Robot3DViewport
         {
             ApplyJointAngles(vm.JointAngles);
         }
-        else if (e.PropertyName == nameof(RobotAnimationViewModel.ActiveStationName))
-        {
-            UpdateStationHighlight(vm.ActiveStationName);
-        }
-    }
 
-    /// <summary>构建虚拟工位标记：立柱（地面→标记点）+ 悬停托板 + 3D 文字标签（原点无标记）。</summary>
-    private void BuildStationMarkers()
-    {
-        var markersRoot = new ModelVisual3D();
-        var labelBrush = (TryFindResource("Brush.Text.Secondary") as Brush) ?? Brushes.Gray;
-        foreach (var station in RobotStations.Points)
-        {
-            var isHome = station.MarkerX == 0 && station.MarkerY == 0 && station.MarkerZ == 0;
-            if (isHome || _markerIdleBrush is null || _markerActiveBrush is null)
-            {
-                continue;
-            }
-
-            var group = new Model3DGroup();
-            var geometries = new List<GeometryModel3D>();
-
-            // 立柱：地面到标记点下沿的细方柱
-            var pole = CreateBoxModel(
-                new Point3D(station.MarkerX, station.MarkerY, (station.MarkerZ - 5) / 2),
-                8, 8, station.MarkerZ - 5, _markerIdleBrush);
-            geometries.Add(pole);
-            group.Children.Add(pole);
-
-            // 悬停托板：标记点处的薄板（法兰对位目标）
-            var pad = CreateBoxModel(
-                new Point3D(station.MarkerX, station.MarkerY, station.MarkerZ - 5),
-                90, 90, 10, _markerIdleBrush);
-            geometries.Add(pad);
-            group.Children.Add(pad);
-
-            // 文字标签：托板上方
-            var label = new TextVisual3D
-            {
-                Text = station.Name,
-                Foreground = labelBrush,
-                Height = 48,
-                Position = new Point3D(station.MarkerX, station.MarkerY, station.MarkerZ + 55),
-                TextDirection = new Vector3D(1, 0, 0),
-                UpDirection = new Vector3D(0, 0, 1),
-            };
-
-            _stationMarkers[station.Name] = geometries;
-            // 几何件入 Model3DGroup，3D 文字标签是 Visual3D——统一挂到 ModelVisual3D 下
-            var stationVisual = new ModelVisual3D { Content = group };
-            stationVisual.Children.Add(label);
-            markersRoot.Children.Add(stationVisual);
-        }
-
-        RobotRoot.Children.Add(markersRoot);
+        // ActiveStationName 变化不再处理：工位标记已移除，按钮/徽标仍由 VM 状态驱动
     }
 
     /// <summary>
-    /// 构建货架三维示意（参考设备实照：每货架 5 列 × 5 层 U 形样品托架 + 立柱 + 基座横梁）。
-    /// 两个货架对应软件货架 1（A01–E05）/ 货架 2（P01–P25），布置在工位标记后方 +X 侧、托架朝向机器人。
-    /// 配色用中性灰（与工位高亮蓝色区分语义）；本期为静态示意，占用状态高亮留待后续接入 RackDirectory。
+    /// 构建货架三维示意（参考设备实照：每货架 5 列 × 5 层 U 形样品托架 + 立柱）。
+    /// 布局与抓取点位共用 <see cref="RackLayout"/>（列沿方位角弧形排列，托臂朝向机器人），
+    /// 货架 1（A01–E05）/ 货架 2（P01–P25）分列 +Y / -Y 侧。本期为静态示意，
+    /// 占用状态高亮留待后续接入 RackDirectory。
     /// </summary>
     private void BuildRacks()
     {
@@ -278,68 +220,64 @@ public partial class Robot3DViewport
             ?? (TryFindResource("Brush.Text.Secondary") as Brush) ?? Brushes.SlateGray;
         var racksRoot = new ModelVisual3D();
 
-        // 货架几何参数（装配位姿世界系 mm）：5 列沿 Y 间距 120，5 层沿 Z 间距 115
-        const double columnCount = 5;
-        const double levelCount = 5;
-        const double columnPitch = 120.0;
-        const double levelPitch = 115.0;
-        const double rackHeight = 760.0;      // 立柱高度
-        const double baseZ = 20.0;            // 基座横梁中心高度
-        (double X, double YCenter, string Label)[] racks =
-        [
-            (980.0, 860.0, "货架1"),   // A01–E05
-            (980.0, -860.0, "货架2"),  // P01–P25
-        ];
+        const double rackHeight = 760.0;   // 立柱高度（mm）
 
-        foreach (var (rackX, yCenter, label) in racks)
+        foreach (var (rackIndex, rackSign, label) in new[] { (0, 1.0, "货架1"), (1, -1.0, "货架2") })
         {
-            var group = new ModelVisual3D();
+            var rackGroup = new ModelVisual3D();
+            var baseAzimuth = RackLayout.ColumnAzimuths[^1] * rackSign;
+            var labelAzimuth = baseAzimuth * Math.PI / 180.0;
 
-            // 基座横梁：沿 Y 贯通 5 列
-            group.Children.Add(new ModelVisual3D
-            {
-                Content = CreateBoxModel(
-                    new Point3D(rackX, yCenter, baseZ), 60, columnPitch * columnCount + 40, 40, _markerIdleBrush),
-            });
-
-            // 5 列立柱 + 每列 5 层 U 形托架（底板 + 背板，托臂朝 -X 伸向机器人）
-            for (var c = 0; c < columnCount; c++)
-            {
-                var y = yCenter + (c - (columnCount - 1) / 2) * columnPitch;
-                group.Children.Add(new ModelVisual3D
-                {
-                    Content = CreateBoxModel(
-                        new Point3D(rackX, y, rackHeight / 2 + baseZ), 40, 40, rackHeight, _markerIdleBrush),
-                });
-
-                for (var l = 0; l < levelCount; l++)
-                {
-                    var z = 150.0 + l * levelPitch;
-                    // 托架底板（样品放置面）
-                    group.Children.Add(new ModelVisual3D
-                    {
-                        Content = CreateBoxModel(new Point3D(rackX - 45, y, z), 90, 90, 8, bracketBrush),
-                    });
-                    // 托架背板（U 形槽立沿，靠立柱侧）
-                    group.Children.Add(new ModelVisual3D
-                    {
-                        Content = CreateBoxModel(new Point3D(rackX - 85, y, z + 25), 10, 90, 50, bracketBrush),
-                    });
-                }
-            }
-
-            // 货架标签（顶部）
-            group.Children.Add(new TextVisual3D
+            // 货架标签（最外侧列立柱顶）
+            rackGroup.Children.Add(new TextVisual3D
             {
                 Text = label,
                 Foreground = labelBrush,
                 Height = 44,
-                Position = new Point3D(rackX, yCenter, rackHeight + baseZ + 50),
+                Position = new Point3D(
+                    RackLayout.PostRadius * Math.Cos(labelAzimuth),
+                    RackLayout.PostRadius * Math.Sin(labelAzimuth),
+                    rackHeight + 50),
                 TextDirection = new Vector3D(1, 0, 0),
                 UpDirection = new Vector3D(0, 0, 1),
             });
 
-            racksRoot.Children.Add(group);
+            foreach (var azimuthDeg in RackLayout.ColumnAzimuths)
+            {
+                // 列组沿 +X 轴构建（立柱在 (R,0)，托臂朝 -X 伸向机器人），再绕 Z 轴旋转到列方位角
+                var columnGroup = new ModelVisual3D
+                {
+                    Transform = new RotateTransform3D(
+                        new AxisAngleRotation3D(new Vector3D(0, 0, 1), azimuthDeg * rackSign), new Point3D(0, 0, 0)),
+                };
+
+                columnGroup.Children.Add(new ModelVisual3D
+                {
+                    Content = CreateBoxModel(
+                        new Point3D(RackLayout.PostRadius, 0, rackHeight / 2), 40, 40, rackHeight, _markerIdleBrush),
+                });
+
+                for (var l = 0; l < RackLayout.LevelCount; l++)
+                {
+                    var z = RackLayout.BaseLevelZ + l * RackLayout.LevelPitch;
+                    // 托架底板（样品放置面，抓取点在其上方）
+                    columnGroup.Children.Add(new ModelVisual3D
+                    {
+                        Content = CreateBoxModel(
+                            new Point3D(RackLayout.PostRadius - RackLayout.BracketOffset, 0, z), 90, 90, RackLayout.PlateThickness, bracketBrush),
+                    });
+                    // 托架背板（U 形槽立沿，靠立柱侧）
+                    columnGroup.Children.Add(new ModelVisual3D
+                    {
+                        Content = CreateBoxModel(
+                            new Point3D(RackLayout.PostRadius - RackLayout.BracketOffset - 40, 0, z + 25), 10, 90, 50, bracketBrush),
+                    });
+                }
+
+                rackGroup.Children.Add(columnGroup);
+            }
+
+            racksRoot.Children.Add(rackGroup);
         }
 
         RobotRoot.Children.Add(racksRoot);
@@ -396,27 +334,6 @@ public partial class Robot3DViewport
         }
 
         return model;
-    }
-
-    /// <summary>按当前工位切换标记高亮（作业工位主色，其余空闲灰）。</summary>
-    private void UpdateStationHighlight(string? activeStation)
-    {
-        foreach (var (name, geometries) in _stationMarkers)
-        {
-            var brush = name == activeStation ? _markerActiveBrush : _markerIdleBrush;
-            if (brush is null)
-            {
-                continue;
-            }
-
-            foreach (var geometry in geometries)
-            {
-                if (geometry.Material is DiffuseMaterial material)
-                {
-                    material.Brush = brush;
-                }
-            }
-        }
     }
 
     private void ApplyJointAngles(double[] angles)

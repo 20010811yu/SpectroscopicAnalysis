@@ -203,10 +203,10 @@ public partial class Robot3DViewport
     }
 
     /// <summary>
-    /// 构建货架三维示意（参考设备实照：每货架 5 列 × 5 层 U 形样品托架 + 立柱）。
-    /// 布局与抓取点位共用 <see cref="RackLayout"/>（列沿方位角弧形排列，托臂朝向机器人），
-    /// 货架 1（A01–E05）/ 货架 2（P01–P25）分列 +Y / -Y 侧。本期为静态示意，
-    /// 占用状态高亮留待后续接入 RackDirectory。
+    /// 构建货架三维示意（参照设备实照侧面/正面图：垂直立柱 + 水平悬臂托板 + 外端 U 形挡块）。
+    /// 布局与抓取点位共用 <see cref="RackLayout"/>：货架 1（A01–E05）/ 货架 2（P01–P25）
+    /// 分列 +Y / -Y 侧，托板伸向机器人，样品平放板上（抓取点 = 托板中心上方）。
+    /// 本期为静态示意，占用状态高亮留待后续接入 RackDirectory。
     /// </summary>
     private void BuildRacks()
     {
@@ -220,13 +220,10 @@ public partial class Robot3DViewport
             ?? (TryFindResource("Brush.Text.Secondary") as Brush) ?? Brushes.SlateGray;
         var racksRoot = new ModelVisual3D();
 
-        const double rackHeight = 760.0;   // 立柱高度（mm）
-
-        foreach (var (rackIndex, rackSign, label) in new[] { (0, 1.0, "货架1"), (1, -1.0, "货架2") })
+        foreach (var (rackSign, label) in new[] { (1.0, "货架1"), (-1.0, "货架2") })
         {
             var rackGroup = new ModelVisual3D();
-            var baseAzimuth = RackLayout.ColumnAzimuths[^1] * rackSign;
-            var labelAzimuth = baseAzimuth * Math.PI / 180.0;
+            var labelY = RackLayout.ColumnY(RackLayout.ColumnCount - 1) * rackSign;
 
             // 货架标签（最外侧列立柱顶）
             rackGroup.Children.Add(new TextVisual3D
@@ -234,47 +231,41 @@ public partial class Robot3DViewport
                 Text = label,
                 Foreground = labelBrush,
                 Height = 44,
-                Position = new Point3D(
-                    RackLayout.PostRadius * Math.Cos(labelAzimuth),
-                    RackLayout.PostRadius * Math.Sin(labelAzimuth),
-                    rackHeight + 50),
+                Position = new Point3D(RackLayout.PostX, labelY, RackLayout.PostHeight + 50),
                 TextDirection = new Vector3D(1, 0, 0),
                 UpDirection = new Vector3D(0, 0, 1),
             });
 
-            foreach (var azimuthDeg in RackLayout.ColumnAzimuths)
+            for (var c = 0; c < RackLayout.ColumnCount; c++)
             {
-                // 列组沿 +X 轴构建（立柱在 (R,0)，托臂朝 -X 伸向机器人），再绕 Z 轴旋转到列方位角
-                var columnGroup = new ModelVisual3D
-                {
-                    Transform = new RotateTransform3D(
-                        new AxisAngleRotation3D(new Vector3D(0, 0, 1), azimuthDeg * rackSign), new Point3D(0, 0, 0)),
-                };
+                var y = RackLayout.ColumnY(c) * rackSign;
 
-                columnGroup.Children.Add(new ModelVisual3D
+                // 垂直立柱
+                rackGroup.Children.Add(new ModelVisual3D
                 {
                     Content = CreateBoxModel(
-                        new Point3D(RackLayout.PostRadius, 0, rackHeight / 2), 40, 40, rackHeight, _markerIdleBrush),
+                        new Point3D(RackLayout.PostX, y, RackLayout.PostHeight / 2), 40, 40, RackLayout.PostHeight, _markerIdleBrush),
                 });
 
                 for (var l = 0; l < RackLayout.LevelCount; l++)
                 {
-                    var z = RackLayout.BaseLevelZ + l * RackLayout.LevelPitch;
-                    // 托架底板（样品放置面，抓取点在其上方）
-                    columnGroup.Children.Add(new ModelVisual3D
+                    var plateZ = RackLayout.LevelZ(l);
+                    var plateTopZ = plateZ + RackLayout.PlateThickness / 2.0;
+                    // 水平悬臂托板（样品放置面，抓取点在其中心上方）
+                    rackGroup.Children.Add(new ModelVisual3D
                     {
                         Content = CreateBoxModel(
-                            new Point3D(RackLayout.PostRadius - RackLayout.BracketOffset, 0, z), 90, 90, RackLayout.PlateThickness, bracketBrush),
+                            new Point3D(RackLayout.PlateCenterX, y, plateZ),
+                            RackLayout.PlateLengthX, RackLayout.PlateWidthY, RackLayout.PlateThickness, bracketBrush),
                     });
-                    // 托架背板（U 形槽立沿，靠立柱侧）
-                    columnGroup.Children.Add(new ModelVisual3D
+                    // U 形挡块（托板外端立沿，防止样品滑出）
+                    rackGroup.Children.Add(new ModelVisual3D
                     {
                         Content = CreateBoxModel(
-                            new Point3D(RackLayout.PostRadius - RackLayout.BracketOffset - 40, 0, z + 25), 10, 90, 50, bracketBrush),
+                            new Point3D(RackLayout.PlateCenterX - RackLayout.PlateLengthX / 2.0 + 20, y, plateTopZ + 27),
+                            36, RackLayout.PlateWidthY - 20, 55, bracketBrush),
                     });
                 }
-
-                rackGroup.Children.Add(columnGroup);
             }
 
             racksRoot.Children.Add(rackGroup);

@@ -72,6 +72,7 @@ public partial class Robot3DViewport
         _sceneReady = true; // 提前置位防并发重入（加载期间 Loaded 再次触发不会二次构建）
         vm.PropertyChanged += OnViewModelPropertyChanged;
         BuildStationMarkers();
+        BuildRacks();
         if (!await LoadRobotAsync())
         {
             _sceneReady = false; // 加载失败允许下次挂载时重试
@@ -258,6 +259,90 @@ public partial class Robot3DViewport
         }
 
         RobotRoot.Children.Add(markersRoot);
+    }
+
+    /// <summary>
+    /// 构建货架三维示意（参考设备实照：每货架 5 列 × 5 层 U 形样品托架 + 立柱 + 基座横梁）。
+    /// 两个货架对应软件货架 1（A01–E05）/ 货架 2（P01–P25），布置在工位标记后方 +X 侧、托架朝向机器人。
+    /// 配色用中性灰（与工位高亮蓝色区分语义）；本期为静态示意，占用状态高亮留待后续接入 RackDirectory。
+    /// </summary>
+    private void BuildRacks()
+    {
+        if (_markerIdleBrush is null)
+        {
+            return;
+        }
+
+        var labelBrush = (TryFindResource("Brush.Text.Secondary") as Brush) ?? Brushes.Gray;
+        var bracketBrush = (TryFindResource("Brush.Border.Strong") as Brush)
+            ?? (TryFindResource("Brush.Text.Secondary") as Brush) ?? Brushes.SlateGray;
+        var racksRoot = new ModelVisual3D();
+
+        // 货架几何参数（装配位姿世界系 mm）：5 列沿 Y 间距 120，5 层沿 Z 间距 115
+        const double columnCount = 5;
+        const double levelCount = 5;
+        const double columnPitch = 120.0;
+        const double levelPitch = 115.0;
+        const double rackHeight = 760.0;      // 立柱高度
+        const double baseZ = 20.0;            // 基座横梁中心高度
+        (double X, double YCenter, string Label)[] racks =
+        [
+            (980.0, 860.0, "货架1"),   // A01–E05
+            (980.0, -860.0, "货架2"),  // P01–P25
+        ];
+
+        foreach (var (rackX, yCenter, label) in racks)
+        {
+            var group = new ModelVisual3D();
+
+            // 基座横梁：沿 Y 贯通 5 列
+            group.Children.Add(new ModelVisual3D
+            {
+                Content = CreateBoxModel(
+                    new Point3D(rackX, yCenter, baseZ), 60, columnPitch * columnCount + 40, 40, _markerIdleBrush),
+            });
+
+            // 5 列立柱 + 每列 5 层 U 形托架（底板 + 背板，托臂朝 -X 伸向机器人）
+            for (var c = 0; c < columnCount; c++)
+            {
+                var y = yCenter + (c - (columnCount - 1) / 2) * columnPitch;
+                group.Children.Add(new ModelVisual3D
+                {
+                    Content = CreateBoxModel(
+                        new Point3D(rackX, y, rackHeight / 2 + baseZ), 40, 40, rackHeight, _markerIdleBrush),
+                });
+
+                for (var l = 0; l < levelCount; l++)
+                {
+                    var z = 150.0 + l * levelPitch;
+                    // 托架底板（样品放置面）
+                    group.Children.Add(new ModelVisual3D
+                    {
+                        Content = CreateBoxModel(new Point3D(rackX - 45, y, z), 90, 90, 8, bracketBrush),
+                    });
+                    // 托架背板（U 形槽立沿，靠立柱侧）
+                    group.Children.Add(new ModelVisual3D
+                    {
+                        Content = CreateBoxModel(new Point3D(rackX - 85, y, z + 25), 10, 90, 50, bracketBrush),
+                    });
+                }
+            }
+
+            // 货架标签（顶部）
+            group.Children.Add(new TextVisual3D
+            {
+                Text = label,
+                Foreground = labelBrush,
+                Height = 44,
+                Position = new Point3D(rackX, yCenter, rackHeight + baseZ + 50),
+                TextDirection = new Vector3D(1, 0, 0),
+                UpDirection = new Vector3D(0, 0, 1),
+            });
+
+            racksRoot.Children.Add(group);
+        }
+
+        RobotRoot.Children.Add(racksRoot);
     }
 
     /// <summary>生成中心对齐的轴对齐长方体网格模型（网格冻结；材质共享刷便于高亮换色）。</summary>

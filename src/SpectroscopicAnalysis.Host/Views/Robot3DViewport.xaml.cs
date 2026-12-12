@@ -61,15 +61,32 @@ public partial class Robot3DViewport
             return;
         }
 
+        // Loaded 在控件每次重新挂回视觉树时触发（页面/标签切换往返）：场景只构建一次，
+        // 重复触发直接按当前关节角刷新，避免机器人/标记被重复叠加出现“两个机器人”
+        if (_sceneReady)
+        {
+            ApplyJointAngles(vm.JointAngles);
+            return;
+        }
+
+        _sceneReady = true; // 提前置位防并发重入（加载期间 Loaded 再次触发不会二次构建）
         vm.PropertyChanged += OnViewModelPropertyChanged;
         BuildStationMarkers();
-        await LoadRobotAsync();
+        if (!await LoadRobotAsync())
+        {
+            _sceneReady = false; // 加载失败允许下次挂载时重试
+            return;
+        }
+
         // 加载完成立即应用当前关节角（VM 可能在加载期间已推进动画）
         ApplyJointAngles(vm.JointAngles);
     }
 
-    /// <summary>异步加载 rig.json 与各分件 STL（I/O 与网格解析在后台线程；组合在 UI 线程）。</summary>
-    private async Task LoadRobotAsync()
+    /// <summary>场景（相机/标记/机器人模型）是否已构建完成（幂等加载守卫）。</summary>
+    private bool _sceneReady;
+
+    /// <summary>异步加载 rig.json 与各分件 STL（I/O 与网格解析在后台线程；组合在 UI 线程）。返回是否加载成功。</summary>
+    private async Task<bool> LoadRobotAsync()
     {
         try
         {
@@ -142,14 +159,16 @@ public partial class Robot3DViewport
                 robotRoot.Content = staticGroup;
             }
 
-            // 不清空 RobotRoot：工位标记已在加载前构建（BuildStationMarkers），此处只追加机器人本体
+            // 不清空 RobotRoot：工位标记已在加载前构建（BuildStationMarkers），场景由 _sceneReady 保证只构建一次
             RobotRoot.Children.Add(robotRoot);
             LoadingHint.Visibility = Visibility.Collapsed;
+            return true;
         }
         catch (Exception)
         {
             // 资产缺失/损坏不阻断主控台：保留加载提示为错误文案（模型动画降级为不可用）
             LoadingHint.Text = "机器人模型加载失败（资产缺失）";
+            return false;
         }
     }
 

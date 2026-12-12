@@ -14,8 +14,8 @@ public static class RackLayout
     public const int ColumnCount = 5;
     public const int LevelCount = 5;
 
-    /// <summary>标准朝向（正前方布局）立柱中心 X（托板朝 -X 伸向机器人）。</summary>
-    public const double PostX = 640.0;
+    /// <summary>标准朝向（正前方布局）立柱中心 X（托板朝 -X 伸向机器人；加大与基座距离，手臂前伸抓取）。</summary>
+    public const double PostX = 720.0;
 
     /// <summary>立柱高度（mm）。</summary>
     public const double PostHeight = 760.0;
@@ -59,7 +59,7 @@ public static class RackLayout
     /// <summary>货架 1（右侧）位姿变换参数：绕 Z 旋转 -90° 后平移（与 3D 渲染共用，保证点位与模型一致）。</summary>
     public const double RightRackRotateDeg = -90.0;
     public const double RightRackTranslateX = 320.0;
-    public const double RightRackTranslateY = 140.0;
+    public const double RightRackTranslateY = 200.0;
 
     /// <summary>把正前方布局坐标变换到货架 1（右侧）位置：绕原点旋转 -90°，再平移。</summary>
     public static (double X, double Y) ToRightRack(double x, double y)

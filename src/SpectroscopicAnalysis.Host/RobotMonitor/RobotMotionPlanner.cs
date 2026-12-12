@@ -197,7 +197,7 @@ public sealed class RobotMotionPlanner
     }
 
     /// <summary>
-    /// 工位作业动作段序列：前往接近位 → 下降到位 → 驻留作业 → 抬回接近位。
+    /// 工位作业动作段序列：前往接近位 →（有预接近位时先到货位外侧再水平插入）→ 下降到位 → 驻留作业 → 抬回接近位。
     /// startPose 为段边界起点（进行中段取其终点）；原点工位无作业语义，仅前往（不抬臂）。
     /// </summary>
     private static List<Segment> BuildStationGesture(RobotPose startPose, StationPoint station)
@@ -210,6 +210,15 @@ public sealed class RobotMotionPlanner
         if (isHome)
         {
             return segments;
+        }
+
+        // 预接近段：货位类点位先到外侧过渡点再水平插入悬停位（避免关节插值直穿货架结构）
+        if (station.Pre is { } pre)
+        {
+            segments.Add(new Segment(station.Transit, pre,
+                RobotStations.MoveDuration(station.Transit, pre), $"{station.Name}·接近", station.Name));
+            segments.Add(new Segment(pre, station.Transit,
+                RobotStations.MoveDuration(pre, station.Transit), $"{station.Name}·插入", station.Name));
         }
 
         segments.Add(new Segment(station.Transit, station.Work,

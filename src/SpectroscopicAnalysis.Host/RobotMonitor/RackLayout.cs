@@ -37,6 +37,13 @@ public static class RackLayout
     /// <summary>抓取点距板面高度：以法兰末端为抓取点校位（末端贴合样品顶面）。</summary>
     public const double GraspHoverZ = 8.0;
 
+    /// <summary>U 形挡块尺寸：厚（X）× 宽（Y）× 高（Z），立沿在托板外端，样品立插槽内。</summary>
+    public const double BlockThicknessX = 36.0;
+    public const double BlockHeightZ = 55.0;
+
+    /// <summary>U 形挡块中心 X（托板外端内收 20mm，与视口渲染一致）。</summary>
+    public static double BlockCenterX => PlateCenterX - PlateLengthX / 2.0 + BlockThicknessX / 2.0;   // 540
+
     /// <summary>标准朝向托板中心 X（立柱 - 板厚/2 - 伸出长/2）。</summary>
     public static double PlateCenterX => PostX - 20.0 - PlateLengthX / 2.0;   // 570
 
@@ -46,8 +53,8 @@ public static class RackLayout
     /// <summary>第 level 层托板面高度 Z。</summary>
     public static double LevelZ(int level) => BaseLevelZ + level * LevelPitch;
 
-    /// <summary>单个货位定义：名称 + 法兰抓取对位点（世界系 mm）。</summary>
-    public sealed record SlotPoint(string Name, double X, double Y, double Z);
+    /// <summary>单个货位定义：名称 + 法兰抓取对位点（U 形挡块上方，世界系 mm）+ 预接近点（水平插入路径起点）。</summary>
+    public sealed record SlotPoint(string Name, double X, double Y, double Z, double PreX, double PreY, double PreZ);
 
     /// <summary>货架 1（右侧）位姿变换参数：绕 Z 旋转 -90° 后平移（与 3D 渲染共用，保证点位与模型一致）。</summary>
     public const double RightRackRotateDeg = -90.0;
@@ -73,13 +80,15 @@ public static class RackLayout
                 var cy = ColumnY(c);
                 for (var l = 0; l < LevelCount; l++)
                 {
-                    var gz = LevelZ(l) + PlateThickness / 2.0 + GraspHoverZ;
+                    // 抓取点 = U 形挡块顶面上方（样品立插 U 槽，法兰末端贴合样品顶）
+                    var gz = LevelZ(l) + PlateThickness / 2.0 + BlockHeightZ + GraspHoverZ;
                     var name = rack == 0
                         ? $"{(char)('A' + l)}{c + 1:D2}"          // A01–E05（右侧）
                         : $"P{l * ColumnCount + c + 1:D2}";       // P01–P25（正前方）
-                    // 抓取点 = 标准朝向托板中心 (570, cy)，货架 1 经右侧位姿变换
-                    var (gx, gy) = rack == 0 ? ToRightRack(PlateCenterX, cy) : (PlateCenterX, cy);
-                    yield return new SlotPoint(name, gx, gy, gz);
+                    // 抓取点/预接近点 = 标准朝向 (540, cy)（U 块）与其外侧 100mm/上方 30mm，货架 1 经右侧位姿变换
+                    var (gx, gy) = rack == 0 ? ToRightRack(BlockCenterX, cy) : (BlockCenterX, cy);
+                    var (px, py) = rack == 0 ? ToRightRack(BlockCenterX + 100.0, cy) : (BlockCenterX + 100.0, cy);
+                    yield return new SlotPoint(name, gx, gy, gz, px, py, gz + 30.0);
                 }
             }
         }

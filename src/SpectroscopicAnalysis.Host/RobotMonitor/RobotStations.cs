@@ -12,6 +12,7 @@ namespace SpectroscopicAnalysis.Host.RobotMonitor;
 /// <param name="MarkerX">标记 X（mm）。</param>
 /// <param name="MarkerY">标记 Y（mm）。</param>
 /// <param name="MarkerZ">标记 Z（mm，法兰对位点高度）。</param>
+/// <param name="Pre">预接近姿态（可选）：货位类点位水平插入路径起点（货位外侧），避免关节插值直穿货架。</param>
 public sealed record StationPoint(
     string Name,
     RobotPose Transit,
@@ -19,7 +20,8 @@ public sealed record StationPoint(
     double DwellSeconds,
     double MarkerX,
     double MarkerY,
-    double MarkerZ);
+    double MarkerZ,
+    RobotPose? Pre = null);
 
 /// <summary>
 /// 机器人虚拟工位库：按钮名 → 场景坐标 + 姿态组。
@@ -99,7 +101,8 @@ public static class RobotStations
         }
 
         // 货架货位点（货架 1 A01–E05 / 货架 2 P01–P25，坐标见 RackLayout）：
-        // 抓取语义同工位（前往→到位→驻留→抬起），姿态由货位坐标即时精确解算
+        // 抓取语义同工位，另解算预接近姿态（货位外侧水平插入路径起点，避免穿模）：
+        // 动作序列 = 前往→预接近→悬停→下探到位→驻留→抬起
         foreach (var slot in RackLayout.Slots())
         {
             var seed = new RobotPose(0, 25, 10, 0, 30, 0);
@@ -107,7 +110,9 @@ public static class RobotStations
                 ?? throw new InvalidOperationException($"货位「{slot.Name}」抓取姿态反解失败：({slot.X:F0},{slot.Y:F0},{slot.Z:F0}) 超出可达域");
             var transit = RobotKinematics.SolveReach(slot.X, slot.Y, slot.Z + TransitHoverHeight, work)
                 ?? throw new InvalidOperationException($"货位「{slot.Name}」接近姿态反解失败：货位上方悬停位超出可达域");
-            points.Add(new StationPoint(slot.Name, transit, work, 0.8, slot.X, slot.Y, slot.Z));
+            var pre = RobotKinematics.SolveReach(slot.PreX, slot.PreY, slot.PreZ, work)
+                ?? throw new InvalidOperationException($"货位「{slot.Name}」预接近姿态反解失败：({slot.PreX:F0},{slot.PreY:F0}) 超出可达域");
+            points.Add(new StationPoint(slot.Name, transit, work, 0.8, slot.X, slot.Y, slot.Z, pre));
         }
 
         return points;

@@ -13,8 +13,8 @@ public static class RackLayout
     public const int ColumnCount = 5;
     public const int LevelCount = 5;
 
-    /// <summary>立柱中心 X（托板朝 -X 伸向机器人）。</summary>
-    public const double PostX = 560.0;
+    /// <summary>立柱中心 X（托板朝 -X 伸向机器人；外移使臂前伸抓取而非俯越货架）。</summary>
+    public const double PostX = 640.0;
 
     /// <summary>立柱高度（mm）。</summary>
     public const double PostHeight = 760.0;
@@ -33,8 +33,8 @@ public static class RackLayout
     public const double PlateWidthY = 90.0;
     public const double PlateThickness = 8.0;
 
-    /// <summary>抓取点距板面高度（法兰对位略高于板面，样品平放板上）。</summary>
-    public const double GraspHoverZ = 15.0;
+    /// <summary>抓取点距板面高度：以法兰末端为抓取点校位（末端贴合样品顶面，中心点略高）。</summary>
+    public const double GraspHoverZ = 8.0;
 
     /// <summary>托板中心 X（立柱 - 板厚/2 - 伸出长/2）。</summary>
     public static double PlateCenterX => PostX - 20.0 - PlateLengthX / 2.0;   // 500

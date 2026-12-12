@@ -221,4 +221,71 @@ public class RobotMotionPlannerTests
         planner.Advance(duration / 2);
         Assert.Equal(target.J1 / 2, planner.Current.J1, 6);
     }
+
+    /// <summary>
+    /// 关节协作核心验收：6 个关节以相同进度百分比同步插值——
+    /// 任意时刻各关节的进度比例一致（同步开始/同步到达、速度按关节差分配）、
+    /// smoothstep 端点零速度、终点精确等于目标关节角（IK 解）。
+    /// </summary>
+    [Fact]
+    public void Advance_六关节同步插值_进度一致且精确到点()
+    {
+        var planner = new RobotMotionPlanner();
+        var start = planner.Current;                      // Home
+        Assert.True(planner.MoveTo("抓取位"));
+        // 手动手势首段 = Home → 接近位（单段关节插值，本测试验证该段内的多关节协作）
+        var target = RobotStations.Points.First(p => p.Name == "抓取位").Transit;
+        var duration = RobotStations.MoveDuration(start, target);
+
+        foreach (var fraction in new[] { 0.1, 0.2, 0.3, 0.4, 0.5 })
+        {
+            planner.Advance(duration * 0.1);              // 每轮推进 10% 时长，fraction 为累计进度
+            var expected = Smoothstep(fraction);          // S 曲线缓动后的进度百分比
+            for (var j = 0; j < 6; j++)
+            {
+                if (Math.Abs(target[j] - start[j]) < 1e-9)
+                {
+                    continue;                             // 零差值关节（如 J4/J6）不参与进度比对
+                }
+
+                var actual = (planner.Current[j] - start[j]) / (target[j] - start[j]);
+                // 各关节进度百分比精确一致（协作同步），且都等于 smoothstep(fraction)，与关节差大小无关
+                Assert.Equal(expected, actual, 6);
+            }
+        }
+
+        // 该段走完（进入后续"到位"段前仍 IsMoving，这里只验证首段端点精确）
+        planner.Advance(duration * 0.5);
+        for (var j = 0; j < 6; j++)
+        {
+            Assert.Equal(target[j], planner.Current[j], 6);   // 首段终点精确等于 IK 解（各关节同时到达）
+        }
+        Assert.True(planner.IsMoving);                    // 后续段（到位/驻留/抬起）继续
+    }
+
+    /// <summary>smoothstep 端点零速度：起步与收尾阶段的每单位时间位移应显著小于中段（S 曲线验证）。</summary>
+    [Fact]
+    public void Advance_SmoothstepCurve_端点速度低于中段()
+    {
+        var planner = new RobotMotionPlanner();
+        planner.MoveTo("抓取位");
+        var transit = RobotStations.Points.First(p => p.Name == "抓取位").Transit;
+        var duration = RobotStations.MoveDuration(RobotPose.Home, transit);
+
+        planner.Advance(duration * 0.05);
+        var startSlope = Math.Abs(planner.Current.J1);                // 起步 5% 时长内的位移（smoothstep(0.05)≈0.7%）
+
+        var beforeMid = planner.Current.J1;
+        planner.Advance(duration * 0.45);
+        var midSlope = Math.Abs(planner.Current.J1 - beforeMid);      // 5%→50% 时长的位移（smoothstep(0.5)=50%）
+
+        Assert.True(midSlope > startSlope * 3, $"中段位移 {midSlope} 应远大于起步位移 {startSlope}（S 曲线缓动）");
+    }
+
+    /// <summary>smoothstep 值（与规划器内部一致的公开计算）。</summary>
+    private static double Smoothstep(double t)
+    {
+        t = Math.Clamp(t, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
 }

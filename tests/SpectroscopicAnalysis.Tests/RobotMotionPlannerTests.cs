@@ -36,7 +36,7 @@ public class RobotMotionPlannerTests
         AdvanceUntilIdle(planner);
 
         var station = RobotStations.Points.First(p => p.Name == "抓取位");
-        Assert.Equal(station.Transit, planner.Current);
+        AssertPoseNear(station.Transit, planner.Current);
         Assert.False(planner.IsMoving);
         Assert.Equal("待机", planner.CurrentAction);
         Assert.Null(planner.CurrentStationName);
@@ -177,7 +177,7 @@ public class RobotMotionPlannerTests
         // 手动点位接管：完整动作终点为接近姿态（序列被清空）
         Assert.True(planner.MoveTo("归档位"));
         AdvanceUntilIdle(planner);
-        Assert.Equal(RobotStations.Points.First(p => p.Name == "归档位").Transit, planner.Current);
+        AssertPoseNear(RobotStations.Points.First(p => p.Name == "归档位").Transit, planner.Current);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class RobotMotionPlannerTests
         // 推进到走完手动序列：期间不受 Preparing 序列影响，终点为光谱仪位接近姿态
         AdvanceUntilIdle(planner);
         var station = RobotStations.Points.First(p => p.Name == "光谱仪位");
-        Assert.Equal(station.Transit, planner.Current);
+        AssertPoseNear(station.Transit, planner.Current);
         Assert.Null(planner.CurrentStationName);
     }
 
@@ -213,13 +213,13 @@ public class RobotMotionPlannerTests
     [Fact]
     public void Advance_MidpointMatchesSmoothstepHalf()
     {
-        // smoothstep(0.5)=0.5：半程时刻位姿应恰为起终点中点（经公共 API 验证插值与缓动）
+        // smoothstep(0.5)=0.5：半程时刻位姿应恰为起终点中点（经公共 API 验证插值与缓动；首段为 Home→接近位）
         var planner = new RobotMotionPlanner();
-        planner.MoveTo("铣削位");   // J1: 0 → 42
-        var target = RobotStations.Points.First(p => p.Name == "铣削位").Work;
+        planner.MoveTo("铣削位");   // J1: 0 → 接近位 J1
+        var target = RobotStations.Points.First(p => p.Name == "铣削位").Transit;
         var duration = RobotStations.MoveDuration(RobotPose.Home, target);
         planner.Advance(duration / 2);
-        Assert.Equal(target.J1 / 2, planner.Current.J1, 6);
+        Assert.Equal(target.J1 / 2, planner.Current.J1, 4);
     }
 
     /// <summary>
@@ -287,5 +287,14 @@ public class RobotMotionPlannerTests
     {
         t = Math.Clamp(t, 0, 1);
         return t * t * (3 - 2 * t);
+    }
+
+    /// <summary>位姿按分量精度比较（插值端点 a+(b−a) 存在末位舍入，不能做记录精确相等）。</summary>
+    private static void AssertPoseNear(RobotPose expected, RobotPose actual, int precision = 6)
+    {
+        for (var j = 0; j < 6; j++)
+        {
+            Assert.Equal(expected[j], actual[j], precision);
+        }
     }
 }

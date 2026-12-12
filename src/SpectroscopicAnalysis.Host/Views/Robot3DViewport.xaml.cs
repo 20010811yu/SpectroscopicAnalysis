@@ -101,6 +101,7 @@ public partial class Robot3DViewport
                 else
                 {
                     tail.Visual.Children.Add(node.Visual);
+                    tail.Child = node;   // 维护链引用：分件挂载与关节角应用都沿 Child 查找
                 }
 
                 tail = node;
